@@ -13,7 +13,7 @@ Open **http://localhost:4173**. On your first visit, choose Hindi, Bengali, Hing
 
 To try it on another phone or computer on the same Wi-Fi, find this computer's local network address and open `http://COMPUTER-ADDRESS:4173`. Allow port 4173 through the computer's network firewall if needed. Phone browsers generally need a secure HTTPS address before allowing the microphone or camera. Browsers allow these features on `localhost`; they may block them on an ordinary network address.
 
-For a temporary secure phone link, build the app and run `docker compose --profile phone-link up -d`, then open the link printed by `docker compose logs phone-link`. This preview uses HTTPS and deliberately has no paid AI keys; speech and packet scanning use built-in fallbacks. It has no sign-in, so anyone with its temporary link can open the demonstration. Stop it with `docker compose --profile phone-link down`.
+For a temporary secure phone link, create `.phone-preview.env` with random `PHONE_PREVIEW_USER` and `PHONE_PREVIEW_PASSWORD` values, then run `docker compose --profile phone-link up -d` and open the link printed by `docker compose logs phone-link`. The preview asks for that sign-in before loading the page and can use the provider keys from `.env`. Do not share the credentials or commit either private environment file. Stop the link with `docker compose --profile phone-link down`.
 
 ## Run with Docker
 

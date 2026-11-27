@@ -178,6 +178,8 @@ p {
   min-width: 0;
 }
 
+.brand-logo { display: block; width: clamp(110px, 38vw, 170px); height: 48px; flex: 0 1 auto; object-fit: contain; object-position: left center; }
+
 .brand-mark {
   flex: 0 0 auto;
   width: 43px;
@@ -212,6 +214,8 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.pitch-wordmark { display: block; width: clamp(140px, 32vw, 200px); height: 52px; object-fit: contain; object-position: left center; }
 
 .top-actions {
   display: flex;
@@ -2121,6 +2125,10 @@ body.sheet-open {
 }
 
 @media (max-width: 390px) {
+  .brand-row { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .brand-logo { width: clamp(82px, calc(100vw - 260px), 130px); height: 42px; }
+  .top-actions { gap: 4px; }
+  .top-actions .icon-btn { width: 40px; height: 40px; }
   .brand-text small {
     max-width: 185px;
   }

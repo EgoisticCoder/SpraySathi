@@ -18,6 +18,11 @@ services:
     image: spraysathi-spray-sathi:latest
     profiles: [phone-link]
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: true
+      - path: .phone-preview.env
+        required: true
     environment:
       HOST: 0.0.0.0
       PORT: 4173

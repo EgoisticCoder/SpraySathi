@@ -1,5 +1,6 @@
 .env
 .env.local
+.phone-preview.env
 .spraysathi-git/
 .cache/
 node_modules/
