@@ -1864,15 +1864,7 @@ function reminderCard(entry) {
 
 function notificationsSheet() {
   const t = pack();
-  const permission = N.permission();
-  const enabled = N.isEnabled();
   const reminders = N.upcomingReminders(state.diary);
-  const install = !N.isStandalone();
-  let note = t.notifyHint;
-  if (permission === 'insecure') note = t.secureContextHint;
-  else if (permission === 'denied') note = t.notifyBlocked;
-  else if (permission === 'unsupported') note = t.notifyUnsupported;
-
   const reminderList = reminders.length
     ? reminders.map(reminderCard).join('')
     : `<div class="empty"><span aria-hidden="true">🌱</span><p>${esc(t.noReminders)}</p></div>`;
@@ -1888,18 +1880,32 @@ function notificationsSheet() {
         <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}">✕</button>
       </div>
       <div class="sheet-body">
-        <div class="notify-card">
-          <div>
-            <strong>${esc(t.notifyTitle)}</strong>
-            <p>${esc(note)}</p>
-          </div>
-          <button class="switch" data-act="toggleNotify" role="switch"
-            aria-checked="${enabled}" aria-label="${esc(t.notifyTitle)}"><span></span></button>
-        </div>
-
-        <h3 class="sheet-section-title">${esc(t.reminders)}</h3>
         <div class="reminder-list">${reminderList}</div>
+      </div>
+    </section>`;
+}
 
+function settingsSheet() {
+  const t = pack();
+  const permission = N.permission();
+  const enabled = N.isEnabled();
+  const install = !N.isStandalone();
+  let note = t.notifyHint;
+  if (permission === 'insecure') note = t.secureContextHint;
+  else if (permission === 'denied') note = t.notifyBlocked;
+  else if (permission === 'unsupported') note = t.notifyUnsupported;
+  return `
+    <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
+    <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+      <div class="sheet-head">
+        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.settingsTitle)}</h2></div>
+        <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="notify-card">
+          <div><strong>${esc(t.notifyTitle)}</strong><p>${esc(note)}</p></div>
+          <button class="switch" data-act="toggleNotify" role="switch" aria-checked="${enabled}" aria-label="${esc(t.notifyTitle)}" type="button"><span></span></button>
+        </div>
         <div class="voice-status-card">
           <span aria-hidden="true">${state.server.tts ? '🗣️' : '📱'}</span>
           <div>
@@ -1930,7 +1936,7 @@ function renderSheet() {
     return;
   }
   host.hidden = false;
-  host.innerHTML = notificationsSheet();
+  host.innerHTML = state.sheet === 'settings' ? settingsSheet() : notificationsSheet();
 }
 
 function openSheet(kind = 'notifications') {
@@ -2041,6 +2047,9 @@ function bindEvents() {
         break;
       case 'notifyPanel':
         openSheet('notifications');
+        break;
+      case 'settingsPanel':
+        openSheet('settings');
         break;
       case 'closeSheet':
         closeSheet();
