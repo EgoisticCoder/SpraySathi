@@ -466,6 +466,11 @@ p {
 }
 
 .orb.compact .orb-caption { letter-spacing: 0.035em; }
+.camera-shortcut { min-height: 54px; font-size: 16px; }
+.suggestion-note { max-width: 42rem; margin: 12px auto; font-weight: 750; line-height: 1.45; }
+.suggestion-list { display: grid; gap: 10px; width: min(100%, 520px); margin: 0 auto 14px; }
+.suggestion { min-height: 64px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; text-align: left; }
+.suggestion small { font-size: 13px; opacity: .85; }
 
 .wave {
   height: 54px;

@@ -54,6 +54,36 @@
       }
     },
     {
+      "id": "ridomil-gold",
+      "brand": "Ridomil Gold",
+      "aliases": [
+        "ridomil", "ribomil", "ridomel", "redomil", "ridomil gold", "rido mil", "metalaxyl", "metalaxyl mancozeb",
+        "রিডোমিল", "रिडोमिल", "ரிடோமில் கோல்ட்", "రిడోమిల్ గోల్డ్"
+      ],
+      "localNames": {
+        "bn": "রিডোমিল গোল্ড", "hi": "रिडोमिल गोल्ड", "hinglish": "Ridomil Gold",
+        "mr": "रिडोमिल गोल्ड", "ta": "ரிடோமில் கோல்ட்", "te": "రిడోమిల్ గోల్డ్", "en": "Ridomil Gold"
+      },
+      "slang": [
+        { "text": "nabi dhasa oshudh", "lang": "bn", "gloss": "late blight medicine" },
+        { "text": "jhulsa ka bada dawa", "lang": "hinglish", "gloss": "late blight medicine" }
+      ],
+      "chemical": "Metalaxyl-M 4% + Mancozeb 64% WP",
+      "formulation": "Wettable powder",
+      "crops": ["Potato"],
+      "pests": ["Late Blight"],
+      "dosePerLiter": 2.5,
+      "doseUnit": "g",
+      "phiDays": 8,
+      "status": "approved",
+      "packet": {
+        "color": "white and gold", "band": "green", "shape": "sachet",
+        "hints": {
+          "en": "White and gold sachet", "bn": "সাদা ও সোনালি প্যাকেট", "hi": "सफेद और सुनहरा पैकेट", "hinglish": "White-gold packet"
+        }
+      }
+    },
+    {
       "id": "coragen",
       "brand": "Coragen",
       "aliases": [

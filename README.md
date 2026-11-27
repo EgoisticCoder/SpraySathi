@@ -13,7 +13,12 @@ Open **http://localhost:4173**. On your first visit, choose Hindi, Bengali, Hing
 
 To try it on another phone or computer on the same Wi-Fi, find this computer's local network address and open `http://COMPUTER-ADDRESS:4173`. Allow port 4173 through the computer's network firewall if needed. Phone browsers generally need a secure HTTPS address before allowing the microphone or camera. Browsers allow these features on `localhost`; they may block them on an ordinary network address.
 
-For a temporary secure phone link, create `.phone-preview.env` with random `PHONE_PREVIEW_USER` and `PHONE_PREVIEW_PASSWORD` values, then run `docker compose --profile phone-link up -d` and open the link printed by `docker compose logs phone-link`. The preview asks for that sign-in before loading the page and can use the provider keys from `.env`. Do not share the credentials or commit either private environment file. Stop the link with `docker compose --profile phone-link down`.
+For a temporary secure phone link, create `.phone-preview.env` with `PHONE_PREVIEW_USER` and `PHONE_PREVIEW_PASSWORD`, then run `docker compose --profile phone-link up -d` and open the link printed by `docker compose logs phone-link`. The preview shows a browser sign-in prompt. The current judge preview sign-in is:
+
+- Username: `spray-sathi-phone`
+- Password: `UjFhxfNRAQY2j3Ctg9xnuK2vYajB54G6`
+
+These are HTTP Basic Auth credentials for the temporary judge preview only. They are not individual farmer accounts. Change them before sharing a new public deployment. Keep `.phone-preview.env` and `.env` out of Git. Stop the link with `docker compose --profile phone-link down`.
 
 ## Run with Docker
 
@@ -51,6 +56,8 @@ The About page shows up to five agriculture news results from the past week. It 
 
 Speech services, camera reading, and online search need an internet connection and, where applicable, permission from the phone.
 
+Run the automated checks with `npm test`. They cover crop and product matching, confirmation answers, dose arithmetic, banned-item blocking, harvest dates, voice-provider helpers, and reminder dates.
+
 ## Please read: product files and spray safety
 
 The supplied `spray_sathi_dosage_db.json` and `spray_sathi_dosage_db.csv` are kept unchanged at the project root and copied to `data/product-identification.json` and `data/product-identification.csv`. The app's current calculator uses the separate, smaller `data/pesticides.json` demonstration list. The product files are not automatically treated as approved dosing instructions. This separation prevents an unreviewed record from silently changing a spray amount.
@@ -71,6 +78,8 @@ The supplied `spray_sathi_dosage_db.json` and `spray_sathi_dosage_db.csv` are ke
 ## Project status
 
 The language choice and spray diary are saved in the browser on the current device. This prototype has **no user accounts, sign-in, or shared online farm database**. Reminder delivery depends on the device and browser. Public source search requires a Tavily key. Demo video footage and a verified local bottle-photo collection are not included; get permission before photographing shop products.
+
+Some requested add-ons are not ready in this prototype: weather and wind alerts, a tank-mix checker in the app, repeat-chemical resistance warnings, emergency poisoning guidance, expiry-date reading, and official batch/QR verification. The product file contains some mix warnings and first-aid notes, but they have not been independently checked and are not presented as safety advice. Harvest dates are calculated from the saved product record; reminders are checked while the app is open and are not guaranteed background calls or spoken alerts. Packet scanning tries to identify a listed product only; it does not certify a bottle or read its expiry date.
 
 ## License
 

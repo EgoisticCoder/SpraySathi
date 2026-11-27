@@ -470,6 +470,8 @@ export async function startCapture({
   let cancelled = false;
   let speechStartedAt = 0;
   let lastVoiceAt = performance.now();
+  let noiseFloor = 0.006;
+  let voicedFrames = 0;
   const startedAt = performance.now();
   let raf = 0;
   let safety = 0;
@@ -544,10 +546,23 @@ export async function startCapture({
         const value = (data[i] - 128) / 128;
         sum += value * value;
       }
-      const level = Math.min(1, Math.sqrt(sum / data.length) * 4.5);
+      const rms = Math.sqrt(sum / data.length);
+      const level = Math.min(1, rms * 4.5);
       onLevel?.(level);
       const now = performance.now();
-      if (level > 0.075) {
+      // Estimate steady background during the initial calibration window, then
+      // require energy clearly above that floor. Browser DSP also requests
+      // noise suppression, echo cancellation, and automatic gain control.
+      if (!speechStartedAt && now - startedAt < 650) {
+        noiseFloor = noiseFloor * 0.88 + rms * 0.12;
+      }
+      const voiceThreshold = Math.max(0.014, Math.min(0.16, noiseFloor * 2.25));
+      if (rms > voiceThreshold) {
+        voicedFrames += 1;
+      } else {
+        voicedFrames = Math.max(0, voicedFrames - 1);
+      }
+      if (voicedFrames >= 2) {
         if (!speechStartedAt) speechStartedAt = now;
         lastVoiceAt = now;
       }
@@ -575,13 +590,16 @@ export async function startCapture({
   return { done, stop: () => stop(true), mimeType: recorder.mimeType || mimeType };
 }
 
-export async function transcribe(blob, mime) {
+export async function transcribe(blob, mime, language = 'en') {
   if (!blob?.size) throw new Error('empty-audio');
   let response;
   try {
     response = await fetch('/api/stt', {
       method: 'POST',
-      headers: { 'Content-Type': mime || blob.type || 'application/octet-stream' },
+      headers: {
+        'Content-Type': mime || blob.type || 'application/octet-stream',
+        'X-Speech-Language': ({ hi: 'hi-IN', bn: 'bn-IN', en: 'en-IN', hinglish: 'hinglish' })[language] || 'unknown'
+      },
       body: blob,
       signal: AbortSignal.timeout(35000)
     });

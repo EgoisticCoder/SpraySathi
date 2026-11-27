@@ -334,6 +334,15 @@ export function parseYesNo(raw) {
   return null;
 }
 
+/** Return only exact crop and target matches from approved local label records. */
+export function recommendProducts(crop, pest, products = []) {
+  if (!crop || !pest || !Array.isArray(products)) return [];
+  const key = (value) => normalize(value).toLocaleLowerCase();
+  return products.filter((product) => product?.status === 'approved' &&
+    (product.crops || []).some((value) => key(value) === key(crop)) &&
+    (product.pests || []).some((value) => key(value) === key(pest)));
+}
+
 export function round(value, places = 2) {
   const f = 10 ** places;
   return Math.round((value + Number.EPSILON) * f) / f;

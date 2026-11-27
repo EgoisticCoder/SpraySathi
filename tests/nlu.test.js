@@ -9,6 +9,7 @@ import {
   parseUtterance,
   mergeSlots,
   parseYesNo,
+  recommendProducts,
   parseSpokenQuantity,
   computeDose,
   formatNumber,
@@ -66,6 +67,10 @@ test('resolves a clear brand with mispronunciation', () => {
   const corajen = parseUtterance('Corajen 16 liter pump for shoot borer', products);
   assert.equal(corajen.product?.id, 'coragen');
   assert.equal(corajen.tank, 16);
+
+  const ribomil = parseUtterance('Ribomil potato late blight 15 liter tank', products);
+  assert.equal(ribomil.product?.id, 'ridomil-gold');
+  assert.equal(ribomil.crop, 'Potato');
 });
 
 test('keeps ambiguous yellow-medicine slang ambiguous for camera fallback', () => {
@@ -118,6 +123,12 @@ test('understands yes and no across languages', () => {
   assert.equal(parseYesNo('இல்லை'), 'no');
   assert.equal(parseYesNo('కాదు'), 'no');
   assert.equal(parseYesNo('what is this'), null);
+});
+
+test('product suggestions require exact crop and target matches and exclude banned records', () => {
+  assert.deepEqual(recommendProducts('Potato', 'Late Blight', products).map((p) => p.id), ['dithane-m45', 'ridomil-gold']);
+  assert.deepEqual(recommendProducts('Potato', 'unknown disease', products), []);
+  assert.deepEqual(recommendProducts('', 'Late Blight', products), []);
 });
 
 test('computes exact Dithane tank math from the label rule', () => {

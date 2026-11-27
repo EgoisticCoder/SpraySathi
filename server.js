@@ -386,7 +386,13 @@ async function handleApi(req, res, url) {
     if (limited(req, res, 'stt', 30, 60_000)) return true;
     try {
       const audio = await readBody(req, 12 * 1024 * 1024);
-      const result = await transcribe({ buffer: audio, contentType: req.headers['content-type'] });
+      const requestedLanguage = String(req.headers['x-speech-language'] || 'unknown');
+      const result = await transcribe({
+        buffer: audio,
+        contentType: req.headers['content-type'],
+        languageCode: ['hi-IN', 'bn-IN', 'en-IN'].includes(requestedLanguage) ? requestedLanguage : 'unknown',
+        mode: requestedLanguage === 'hinglish' ? 'codemix' : 'transcribe'
+      });
       sendJson(res, 200, result);
     } catch (error) {
       if (error.status === 413) {

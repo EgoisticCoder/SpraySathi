@@ -13,6 +13,7 @@ import {
   parseUtterance,
   mergeSlots,
   parseYesNo,
+  recommendProducts,
   computeDose,
   formatNumber,
   safeHarvestDate
@@ -575,6 +576,7 @@ function idleView() {
       </div>
       ${orbMarkup('idle', 'talk', t.tap, `${MIC_SVG}${waveHtml}`)}
       <p class="tap-hint">${esc(t.tap)}</p>
+      <button class="btn ghost camera-shortcut" data-act="scanFromHome">📷 ${esc(t.openCamera)}</button>
       ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
       <p class="example">💡 ${esc(t.example)}</p>
       <p class="trust-row">
@@ -608,6 +610,7 @@ function listeningView() {
 
 function askView() {
   const t = pack();
+  const suggestions = recommendProducts(state.slots.crop, state.slots.pest, state.products);
   return `
     <section class="hero hero-ask">
       <div class="ask-bubble"><span aria-hidden="true">🌬️</span>
@@ -615,6 +618,7 @@ function askView() {
       </div>
       ${orbMarkup('ask', 'talk', t.tap, `<span class="orb-glyph">🎤</span>${waveHtml}`, 'compact')}
       <p class="tap-hint">${esc(t.tap)}</p>
+      ${suggestions.length ? `<p class="suggestion-note">${esc(t.savedMatches)}</p><div class="suggestion-list">${suggestions.map((p) => `<button class="btn suggestion" data-act="suggestProduct" data-id="${esc(p.id)}">${esc(productLabel(p))}<small>${esc(p.chemical)}</small></button>`).join('')}</div>` : ''}
       <button class="btn ghost" data-act="new">↺ ${esc(t.newSpray)}</button>
     </section>`;
 }
@@ -753,7 +757,7 @@ function bannedView() {
   const t = pack();
   const result = state.result;
   if (!result?.product) return idleView();
-  const { product, crop, tank } = result;
+  const { product } = result;
   return `
     <section class="result banned">
       <div class="result-head">
@@ -775,8 +779,6 @@ function bannedView() {
         <span class="calling" id="callStatus">${esc(state.callStatus)}</span>
       </div>
 
-      <p class="context-line">${esc(cropLabel(crop))} · ${formatNumber(tank)} L</p>
-
       <div class="row-actions">
         <button class="btn ghost" data-act="replay">🔊 ${esc(t.speakAgain)}</button>
         <button class="btn primary" data-act="new">＋ ${esc(t.newSpray)}</button>
@@ -796,7 +798,7 @@ function entryCard(entry) {
       <button class="spk" data-act="replayEntry" data-id="${esc(entry.id)}" aria-label="${esc(t.replay)}">🔊</button>
       <div>
         <small>${esc(dateLabel(entry.createdAt))}</small>
-        <strong>${esc(cropLabel(entry.crop))} · ${esc(entry.product)}</strong>
+        <strong>${entry.status === 'banned' ? esc(entry.product) : `${esc(cropLabel(entry.crop))} · ${esc(entry.product)}`}</strong>
         <span>${esc(detail)}</span>
       </div>
     </article>`;
@@ -1046,9 +1048,9 @@ async function startCloudListening({ question = null } = {}) {
       onLevel(level) {
         if (session === state.session) setWaveLevel(level);
       },
-      maxMs: 12000,
-      silenceMs: 1250,
-      noSpeechMs: 7000
+      maxMs: 30000,
+      silenceMs: 3000,
+      noSpeechMs: 12000
     });
   } catch (error) {
     if (session !== state.session) return;
@@ -1081,7 +1083,7 @@ async function startCloudListening({ question = null } = {}) {
   render();
 
   try {
-    const result = await S.transcribe(capture.blob, capture.mime);
+    const result = await S.transcribe(capture.blob, capture.mime, state.lang);
     if (session !== state.session) return;
     if (!result.text) {
       askQuestion(t.noSpeech, { listen: false });
@@ -1202,6 +1204,11 @@ function handleUtterance(text, { fromMic = false, demo = null } = {}) {
   state.slots = mergeSlots(state.slots, parsed);
   const { product, crop, tank } = state.slots;
 
+  if (!product && crop && state.slots.pest) {
+    askQuestion(t.savedMatches, { listen: false });
+    return;
+  }
+
   if (!product && crop && tank) {
     askQuestion(fmt(t.missingMed, { crop: cropLabel(crop), tank: formatNumber(tank) }), { listen: fromMic });
     return;
@@ -1240,7 +1247,11 @@ function handleYesNoText(text) {
   const answer = parseYesNo(text);
   if (answer === 'yes') confirmYes();
   else if (answer === 'no') confirmNo();
-  else showToast(t.notUnderstood);
+  else {
+    state.youSaid = String(text || '').trim();
+    render();
+    showToast(t.notUnderstood);
+  }
 }
 
 function showYnStatus(text) {
@@ -1275,7 +1286,7 @@ async function startCloudYesNo() {
 
   let controller;
   try {
-    controller = await S.startCapture({ maxMs: 8000, silenceMs: 1700, noSpeechMs: 5500 });
+    controller = await S.startCapture({ maxMs: 15000, silenceMs: 2500, noSpeechMs: 10000 });
   } catch {
     showYnStatus('');
     showToast(t.micDenied, 5000);
@@ -1297,7 +1308,7 @@ async function startCloudYesNo() {
 
   showYnStatus(t.understanding);
   try {
-    const result = await S.transcribe(capture.blob, capture.mime);
+    const result = await S.transcribe(capture.blob, capture.mime, state.lang);
     if (session !== state.session || state.phase !== 'confirm') return;
     showYnStatus('');
     if (!result.text) {
@@ -2082,9 +2093,17 @@ function bindEvents() {
       case 'openCam':
         openCamera();
         break;
+      case 'scanFromHome':
+        if (state.phase === 'idle') startVision(state.products, { demo: false });
+        break;
       case 'packet':
         choosePacket(target.dataset.id);
         break;
+      case 'suggestProduct': {
+        const product = state.products.find((item) => item.id === target.dataset.id && item.status === 'approved');
+        if (product) showConfirm(product);
+        break;
+      }
       case 'replayEntry':
         replayDiaryEntry(target.dataset.id);
         break;
