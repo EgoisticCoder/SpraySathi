@@ -325,8 +325,12 @@ export function parseYesNo(raw) {
     'चूक', 'না', 'নাহ', 'இல்லை', 'வேண்டாம்', 'కాదు', 'వద్దు'
   ];
   const tokens = text.split(' ');
-  if (tokens.some((tok) => yes.includes(tok))) return 'yes';
-  if (tokens.some((tok) => no.includes(tok))) return 'no';
+  const hasYes = tokens.some((tok) => yes.includes(tok));
+  const hasNo = tokens.some((tok) => no.includes(tok));
+  // ASR may add a short politeness phrase. Never decide when the transcript
+  // contains both answers or unrelated content; confirmation buttons remain available.
+  if (hasYes && !hasNo && tokens.length <= 2 && yes.includes(tokens[0])) return 'yes';
+  if (hasNo && !hasYes && tokens.length <= 2 && no.includes(tokens[0])) return 'no';
   return null;
 }
 

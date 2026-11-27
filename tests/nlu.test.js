@@ -109,6 +109,10 @@ test('understands yes and no across languages', () => {
   assert.equal(parseYesNo('ஆம்'), 'yes');
   assert.equal(parseYesNo('అవును'), 'yes');
   assert.equal(parseYesNo('Naa'), 'no');
+  assert.equal(parseYesNo('Haan ji'), 'yes');
+  assert.equal(parseYesNo('No, that is wrong'), null);
+  assert.equal(parseYesNo('yes no'), null);
+  assert.equal(parseYesNo('I think this is the correct product'), null);
   assert.equal(parseYesNo('না'), 'no');
   assert.equal(parseYesNo('नहीं'), 'no');
   assert.equal(parseYesNo('இல்லை'), 'no');

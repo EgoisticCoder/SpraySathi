@@ -1,16 +1,13 @@
 /* Spray Sathi offline shell + cached voice clips. */
-const VERSION = 'spray-sathi-v7';
+const VERSION = 'spray-sathi-v8';
 const SHELL = [
   './',
   './index.html',
   './about.html',
   './styles.css',
   './manifest.webmanifest',
-  './icon.svg',
   './brand/spray-sathi-wordmark.png',
   './brand/spray-sathi-mark.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
   './icons/spray-sathi-192.png',
   './icons/spray-sathi-512.png',
   './icons/spray-sathi-maskable-512.png',

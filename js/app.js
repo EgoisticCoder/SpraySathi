@@ -1275,7 +1275,7 @@ async function startCloudYesNo() {
 
   let controller;
   try {
-    controller = await S.startCapture({ maxMs: 4500, silenceMs: 850, noSpeechMs: 3500 });
+    controller = await S.startCapture({ maxMs: 8000, silenceMs: 1700, noSpeechMs: 5500 });
   } catch {
     showYnStatus('');
     showToast(t.micDenied, 5000);

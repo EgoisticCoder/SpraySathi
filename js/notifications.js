@@ -5,7 +5,7 @@
 
 const PREF_KEY = 'spraysathi.notify.v1';
 const SEEN_KEY = 'spraysathi.notify.seen.v1';
-const ICON = './icons/icon-192.png';
+const ICON = './icons/spray-sathi-192.png';
 
 function readJson(key, fallback) {
   try {
