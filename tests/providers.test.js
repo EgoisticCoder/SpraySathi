@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cacheKey, parseVisionResult, speechConfig } from '../lib/providers.js';
+import { daysUntil, dueReminders, upcomingReminders } from '../js/notifications.js';
+
+const candidates = [
+  { id: 'dithane-m45' },
+  { id: 'sulphur-80' }
+];
+
+test('accepts a confident, known vision packet id', () => {
+  const result = parseVisionResult(
+    '{"productId":"dithane-m45","confidence":0.96,"visibleText":"DITHANE M-45"}',
+    candidates
+  );
+  assert.equal(result.productId, 'dithane-m45');
+  assert.equal(result.confidence, 0.96);
+});
+
+test('refuses low-confidence, unknown and malformed vision answers', () => {
+  assert.equal(parseVisionResult('{"productId":"dithane-m45","confidence":0.3}', candidates).productId, null);
+  assert.equal(parseVisionResult('{"productId":"other","confidence":0.99}', candidates).productId, null);
+  assert.equal(parseVisionResult('<html>', candidates).productId, null);
+});
+
+test('accepts fenced JSON from a vision model', () => {
+  const result = parseVisionResult(
+    '```json\n{"productId":"sulphur-80","confidence":0.82,"visibleText":"SULPHUR"}\n```',
+    candidates
+  );
+  assert.equal(result.productId, 'sulphur-80');
+});
+
+test('maps Hinglish to the code-mixed Sarvam persona', () => {
+  const config = speechConfig('hinglish');
+  assert.equal(config.code, 'hi-IN');
+  assert.equal(config.voice, 'simran_enhi_customer');
+});
+
+test('voice cache keys include text, language, voice and pace', () => {
+  const base = { text: 'नमस्ते', language: 'hi-IN', voice: 'aparna_hi_customer', pace: 0.9 };
+  assert.equal(cacheKey(base), cacheKey({ ...base }));
+  assert.notEqual(cacheKey(base), cacheKey({ ...base, text: 'नमस्कार' }));
+  assert.notEqual(cacheKey(base), cacheKey({ ...base, pace: 0.8 }));
+});
+
+test('harvest reminders ignore banned sprays and de-duplicate dates', () => {
+  const now = new Date('2026-11-21T10:00:00+05:30');
+  const diary = [
+    { id: 'a', crop: 'Potato', product: 'Dithane', status: 'safe', safeDateISO: '2026-11-21T00:00:00.000Z' },
+    { id: 'b', crop: 'Tomato', product: 'Dithane', status: 'safe', safeDateISO: '2026-11-21T12:00:00.000Z' },
+    { id: 'c', crop: 'Chilli', product: 'Confidor', status: 'safe', safeDateISO: '2026-11-24T00:00:00.000Z' },
+    { id: 'd', crop: 'Brinjal', product: 'Monocrotophos', status: 'banned', safeDateISO: null }
+  ];
+  assert.equal(dueReminders(diary, now).length, 1);
+  assert.equal(upcomingReminders(diary, now, 45).length, 2);
+});
+
+test('daysUntil works on the local calendar day', () => {
+  const now = new Date('2026-11-21T23:00:00+05:30');
+  assert.equal(daysUntil('2026-11-22T01:00:00+05:30', now), 1);
+  assert.equal(daysUntil('2026-11-20T23:00:00+05:30', now), -1);
+});

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Spray Sathi">
+  <rect width="512" height="512" fill="#2F6B45"/>
+  <circle cx="256" cy="248" r="148" fill="#F7F4EA"/>
+  <path d="M256 160a30 30 0 0 1 30 30v68a30 30 0 0 1-60 0v-68a30 30 0 0 1 30-30Z" fill="#2F6B45"/>
+  <path d="M192 252a64 64 0 0 0 128 0M256 316v34M225 349h62" fill="none" stroke="#2F6B45" stroke-width="16" stroke-linecap="round"/>
+  <path d="M334 142c20 7 36 24 41 47-24-4-44-18-54-38 5-4 9-6 13-9Z" fill="#B98328"/>
+  <path d="M174 144c-19 9-32 26-36 47 23-5 42-20 50-40-5-3-10-5-14-7Z" fill="#8FB36F"/>
+</svg>

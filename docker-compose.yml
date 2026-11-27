@@ -1,0 +1,18 @@
+services:
+  spray-sathi:
+    build: .
+    container_name: spray-sathi
+    restart: unless-stopped
+    ports:
+      - "${PORT:-4173}:4173"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4173
+    volumes:
+      - spray_sathi_tts:/app/.cache
+
+volumes:
+  spray_sathi_tts:

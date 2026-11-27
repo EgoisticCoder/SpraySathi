@@ -1,0 +1,15 @@
+{
+  "name": "spray-sathi",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Voice-first pesticide dosing, label safety and spray diary for Indian smallholder farmers.",
+  "engines": {
+    "node": ">=20.12"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "warm:tts": "node scripts/warm-tts.mjs",
+    "test": "node --test tests/*.test.js"
+  }
+}

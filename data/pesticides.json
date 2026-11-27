@@ -1,0 +1,222 @@
+{
+  "meta": {
+    "version": "1.0.0",
+    "title": "Spray Sathi verified label rules (prototype extract)",
+    "source": "Central Insecticides Board (CIB) approved label claims; Kisan Call Centre 1800-180-1551",
+    "updated": "2026-11-01",
+    "disclaimer": "Prototype data for demonstration. Always verify the printed label and local agriculture officer before spraying.",
+    "units": { "cap_ml": 10, "cap_g": 10, "scoop_g": 15 }
+  },
+  "products": [
+    {
+      "id": "dithane-m45",
+      "brand": "Dithane M-45",
+      "aliases": [
+        "dithane", "dithane m-45", "dithane m45", "dithan", "daitan", "daithan",
+        "indofil m-45", "indofil m45", "indofil", "mancozeb", "mancozeb 75 wp",
+        "डाइथेन", "डाइथेन एम-45", "ডাইথেন", "டைதேன்", "డైథేన్", "டைத்தேன்"
+      ],
+      "localNames": {
+        "bn": "ডাইথেন এম-৪৫",
+        "hi": "डाइथेन एम-45",
+        "hinglish": "Dithane M-45",
+        "mr": "डायथेन एम-४५",
+        "ta": "டைதேன் எம்-45",
+        "te": "డైథేన్ ఎం-45",
+        "en": "Dithane M-45"
+      },
+      "slang": [
+        { "text": "holud oshudh", "lang": "bn", "gloss": "yellow medicine" },
+        { "text": "holud oshud", "lang": "bn", "gloss": "yellow medicine" },
+        { "text": "holud dawa", "lang": "bn", "gloss": "yellow medicine" },
+        { "text": "peeli dawa", "lang": "hi", "gloss": "yellow medicine" },
+        { "text": "peela powder", "lang": "hinglish", "gloss": "yellow powder" },
+        { "text": "yellow medicine", "lang": "en", "gloss": "yellow medicine" }
+      ],
+      "chemical": "Mancozeb 75% WP",
+      "formulation": "Wettable powder",
+      "crops": ["Potato", "Tomato"],
+      "pests": ["Late Blight"],
+      "dosePerLiter": 2.5,
+      "doseUnit": "g",
+      "phiDays": 7,
+      "status": "approved",
+      "packet": {
+        "color": "yellow",
+        "band": "red",
+        "shape": "sachet",
+        "hints": {
+          "en": "Yellow sachet, red band",
+          "bn": "হলুদ প্যাকেট, লাল দাগ",
+          "hi": "पीला पैकेट, लाल पट्टी",
+          "hinglish": "Peela packet, laal patti"
+        }
+      }
+    },
+    {
+      "id": "coragen",
+      "brand": "Coragen",
+      "aliases": [
+        "coragen", "corajen", "koragen", "korajen", "coragen 18.5", "chlorantraniliprole",
+        "कोराजेन", "কোরাজেন", "கோராஜென்", "కొరాజెన్"
+      ],
+      "localNames": {
+        "bn": "কোরাজেন",
+        "hi": "कोराजेन",
+        "hinglish": "Coragen",
+        "mr": "कोराजेन",
+        "ta": "கோராஜென்",
+        "te": "కొరాజెన్",
+        "en": "Coragen"
+      },
+      "slang": [
+        { "text": "sada chhoto sisi", "lang": "bn", "gloss": "small white bottle" },
+        { "text": "sada choto botol", "lang": "bn", "gloss": "small white bottle" },
+        { "text": "white small bottle", "lang": "hinglish", "gloss": "small white bottle" }
+      ],
+      "chemical": "Chlorantraniliprole 18.5% SC",
+      "formulation": "Suspension concentrate",
+      "crops": ["Brinjal", "Potato"],
+      "pests": ["Shoot Borer"],
+      "dosePerLiter": 0.3,
+      "doseUnit": "ml",
+      "phiDays": 5,
+      "status": "approved",
+      "packet": {
+        "color": "white",
+        "band": "blue",
+        "shape": "small bottle",
+        "hints": {
+          "en": "Small white bottle, blue label",
+          "bn": "ছোট সাদা বোতল, নীল লেবেল",
+          "hi": "छोटी सफेद बोतल, नीला लेबल"
+        }
+      }
+    },
+    {
+      "id": "confidor",
+      "brand": "Confidor",
+      "aliases": [
+        "confidor", "confider", "konfidor", "imidacloprid", "confidor 17.8",
+        "कॉन्फिडोर", "কনফিডর", "கான்ஃபிடார்", "కాన్ఫిడార్"
+      ],
+      "localNames": {
+        "bn": "কনফিডর",
+        "hi": "कॉन्फिडोर",
+        "hinglish": "Confidor",
+        "mr": "कॉन्फिडोर",
+        "ta": "கான்ஃபிடார்",
+        "te": "కాన్ఫిడార్",
+        "en": "Confidor"
+      },
+      "slang": [
+        { "text": "choshok pokar oshudh", "lang": "bn", "gloss": "sucking pest medicine" },
+        { "text": "ros pokar oshudh", "lang": "bn", "gloss": "sap-sucking pest medicine" },
+        { "text": "choosne wali keeda dawa", "lang": "hinglish", "gloss": "sucking pest medicine" }
+      ],
+      "chemical": "Imidacloprid 17.8% SL",
+      "formulation": "Soluble liquid",
+      "crops": ["Chilli", "Potato"],
+      "pests": ["Aphids"],
+      "dosePerLiter": 0.5,
+      "doseUnit": "ml",
+      "phiDays": 7,
+      "status": "approved",
+      "packet": {
+        "color": "white",
+        "band": "green",
+        "shape": "bottle",
+        "hints": {
+          "en": "White bottle, green label",
+          "bn": "সাদা বোতল, সবুজ লেবেল",
+          "hi": "सफेद बोतल, हरा लेबल"
+        }
+      }
+    },
+    {
+      "id": "sulphur-80",
+      "brand": "Sulphur 80% WDG",
+      "aliases": [
+        "sulphur", "sulfur", "sulphur 80", "sulfex", "sulphur wdg", "sulfur 80 wdg",
+        "गंधक", "সালফার", "கந்தகம்", "గంధకం"
+      ],
+      "localNames": {
+        "bn": "সালফার ৮০",
+        "hi": "सल्फर 80",
+        "hinglish": "Sulphur 80",
+        "mr": "सल्फर ८०",
+        "ta": "சல்பர் 80",
+        "te": "సల్ఫర్ 80",
+        "en": "Sulphur 80% WDG"
+      },
+      "slang": [
+        { "text": "holud oshudh", "lang": "bn", "gloss": "yellow medicine" },
+        { "text": "holud gunda", "lang": "bn", "gloss": "yellow powder" },
+        { "text": "peela powder", "lang": "hi", "gloss": "yellow powder" },
+        { "text": "yellow powder", "lang": "en", "gloss": "yellow powder" }
+      ],
+      "chemical": "Sulphur 80% WDG",
+      "formulation": "Water dispersible granules",
+      "crops": ["Potato", "Chilli"],
+      "pests": ["Powdery Mildew", "Mites"],
+      "dosePerLiter": 2,
+      "doseUnit": "g",
+      "phiDays": 7,
+      "status": "approved",
+      "packet": {
+        "color": "yellow",
+        "band": "green",
+        "shape": "bag",
+        "hints": {
+          "en": "Yellow bag, green band",
+          "bn": "হলুদ প্যাকেট, সবুজ দাগ",
+          "hi": "पीला बैग, हरा पट्टी"
+        }
+      }
+    },
+    {
+      "id": "monocrotophos-36",
+      "brand": "Monocrotophos 36% SL",
+      "aliases": [
+        "monocrotophos", "monocrotophos 36", "monocrotofas", "monocrotophus", "mono",
+        "monocrotofos", "मोनोक्रोटोफॉस", "মোনোক্রোটোফস", "மோனோகுரோட்டோபாஸ்", "మోనోక్రోటోఫాస్"
+      ],
+      "localNames": {
+        "bn": "মনোক্রোটোফস",
+        "hi": "मोनोक्रोटोफॉस",
+        "hinglish": "Monocrotophos",
+        "mr": "मोनोक्रोटोफॉस",
+        "ta": "மோனோகுரோட்டோபாஸ்",
+        "te": "మోనోక్రోటోఫాస్",
+        "en": "Monocrotophos 36% SL"
+      },
+      "slang": [
+        { "text": "lal dawa", "lang": "bn", "gloss": "red medicine" },
+        { "text": "lal oshudh", "lang": "bn", "gloss": "red medicine" },
+        { "text": "lal dawa", "lang": "hi", "gloss": "red medicine" },
+        { "text": "laal dawa", "lang": "hinglish", "gloss": "red medicine" },
+        { "text": "red medicine", "lang": "en", "gloss": "red medicine" }
+      ],
+      "chemical": "Monocrotophos 36% SL",
+      "formulation": "Soluble liquid",
+      "crops": ["Vegetables", "Potato"],
+      "pests": ["Sucking pests"],
+      "dosePerLiter": null,
+      "doseUnit": null,
+      "phiDays": null,
+      "status": "banned",
+      "bannedCrops": ["Vegetables", "Potato", "Brinjal", "Tomato", "Chilli"],
+      "bannedNote": "Banned on vegetables in India. Highly toxic to humans; do not mix or spray.",
+      "packet": {
+        "color": "red",
+        "band": "red",
+        "shape": "bottle",
+        "hints": {
+          "en": "Red bottle, red label",
+          "bn": "লাল বোতল, লাল লেবেল",
+          "hi": "लाल बोतल, लाल लेबल"
+        }
+      }
+    }
+  ]
+}

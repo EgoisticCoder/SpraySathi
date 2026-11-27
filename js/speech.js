@@ -1,0 +1,719 @@
+/**
+ * Browser voice I/O with cloud-first, offline-safe fallbacks.
+ *
+ * - Speech out: Sarvam MP3 via /api/tts, cached in Cache Storage and on the
+ *   server. Falls back to the device's speechSynthesis voice.
+ * - Speech in: MediaRecorder -> compact WebM/Opus -> /api/stt. Falls back to
+ *   the Web Speech API when cloud speech is unavailable.
+ * - Camera frame capture for the Groq packet check.
+ */
+
+const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
+let cachedVoices = [];
+let cloud = { tts: false, stt: false };
+let activeAudio = null;
+let activeAudioUrl = null;
+let activeAbort = null;
+let speakSeq = 0;
+
+export function setCloudCapabilities(next = {}) {
+  cloud = { tts: Boolean(next.tts), stt: Boolean(next.stt) };
+}
+
+export function cloudCapabilities() {
+  return { ...cloud };
+}
+
+export function initVoices(onReady) {
+  if (!synth) return;
+  const load = () => {
+    cachedVoices = synth.getVoices() || [];
+    if (onReady) onReady(cachedVoices);
+  };
+  load();
+  try {
+    synth.addEventListener('voiceschanged', load);
+  } catch {
+    synth.onvoiceschanged = load;
+  }
+}
+
+function pickVoice(lang) {
+  const voices = cachedVoices.length ? cachedVoices : (synth?.getVoices?.() || []);
+  if (!voices.length) return null;
+  const target = String(lang || 'en-IN').toLowerCase();
+  const prefix = target.split('-')[0];
+  const exact = voices.filter((v) => String(v.lang || '').toLowerCase() === target);
+  if (exact.length) return exact.find((v) => /natural|google|online/i.test(v.name)) || exact[0];
+  const sameLanguage = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith(prefix));
+  if (sameLanguage.length) return sameLanguage[0];
+  return null;
+}
+
+export function stopSpeech() {
+  speakSeq += 1;
+  try {
+    activeAbort?.abort();
+  } catch {
+    /* noop */
+  }
+  activeAbort = null;
+  stopActiveAudio();
+  if (!synth) return;
+  try {
+    synth.cancel();
+  } catch {
+    /* noop */
+  }
+}
+
+function stopActiveAudio() {
+  if (activeAudio) {
+    try {
+      activeAudio.pause();
+      activeAudio.src = '';
+    } catch {
+      /* noop */
+    }
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    try {
+      URL.revokeObjectURL(activeAudioUrl);
+    } catch {
+      /* noop */
+    }
+    activeAudioUrl = null;
+  }
+}
+
+export function isSpeaking() {
+  return Boolean(activeAudio) || !!synth?.speaking;
+}
+
+function normalizeLang(lang) {
+  if (lang && typeof lang === 'object') {
+    return {
+      speech: lang.speech || 'hi-IN',
+      cloud: lang.sarvam || (lang.speech ? lang.speech.split('-')[0] : 'hi'),
+      voice: lang.voice || ''
+    };
+  }
+  const speech = String(lang || 'hi-IN');
+  return { speech, cloud: speech.split('-')[0] || 'hi', voice: '' };
+}
+
+function ttsUrl(text, lang, rate) {
+  const params = new URLSearchParams({
+    text,
+    lang: lang.cloud,
+    pace: String(rate)
+  });
+  if (lang.voice) params.set('voice', lang.voice);
+  return `/api/tts?${params.toString()}`;
+}
+
+async function cachedResponse(url) {
+  if (typeof caches === 'undefined') return null;
+  try {
+    return await caches.match(url);
+  } catch {
+    return null;
+  }
+}
+
+async function putCachedResponse(url, response) {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open('spray-sathi-tts-v1');
+    await cache.put(url, response);
+  } catch {
+    /* Cache quota is best-effort. */
+  }
+}
+
+async function playBlob(blob, seq, timeoutMs) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer = 0;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (seq === speakSeq) stopActiveAudio();
+      resolve(ok);
+    };
+
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    activeAudio = audio;
+    activeAudioUrl = url;
+    audio.preload = 'auto';
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
+    timer = setTimeout(() => finish(false), Math.max(5000, timeoutMs));
+
+    audio.play().catch(() => finish(false));
+  });
+}
+
+async function speakCloud(text, lang, rate, seq) {
+  if (!cloud.tts) return false;
+  const url = ttsUrl(text, lang, rate);
+  if (url.length > 7000) return false;
+
+  let response = await cachedResponse(url);
+  if (!response?.ok) {
+    const controller = new AbortController();
+    activeAbort = controller;
+    const timer = setTimeout(() => controller.abort(), 9000);
+    try {
+      response = await fetch(url, { signal: controller.signal, headers: { Accept: 'audio/mpeg' } });
+    } finally {
+      clearTimeout(timer);
+      if (activeAbort === controller) activeAbort = null;
+    }
+    if (!response.ok) return false;
+    putCachedResponse(url, response.clone());
+  }
+
+  const blob = await response.blob();
+  if (!blob.size || seq !== speakSeq) return false;
+  return playBlob(blob, seq, 4500 + text.length * 90);
+}
+
+function speakBrowser(text, speechLang, rate, pitch, seq) {
+  return new Promise((resolve) => {
+    if (!synth || seq !== speakSeq) return resolve(false);
+    try {
+      synth.cancel();
+    } catch {
+      /* noop */
+    }
+    const utter = new SpeechSynthesisUtterance(String(text));
+    const voice = pickVoice(speechLang);
+    if (voice) utter.voice = voice;
+    utter.lang = speechLang;
+    utter.rate = rate;
+    utter.pitch = pitch;
+    utter.volume = 1;
+
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(watchdog);
+      resolve(seq === speakSeq);
+    };
+    utter.onend = finish;
+    utter.onerror = finish;
+
+    const watchdog = setTimeout(finish, Math.min(45000, 5000 + String(text).length * 110));
+    try {
+      synth.speak(utter);
+    } catch {
+      finish();
+    }
+  });
+}
+
+export async function speak(text, lang = 'hi-IN', { rate = 0.9, pitch = 1 } = {}) {
+  if (!text) return false;
+  const seq = ++speakSeq;
+  stopActiveAudio();
+  try {
+    activeAbort?.abort();
+  } catch {
+    /* noop */
+  }
+  activeAbort = null;
+  if (synth) {
+    try {
+      synth.cancel();
+    } catch {
+      /* noop */
+    }
+  }
+
+  const normalized = normalizeLang(lang);
+  if (cloud.tts) {
+    try {
+      if (await speakCloud(String(text), normalized, rate, seq)) return true;
+    } catch {
+      /* fall through to the phone voice */
+    }
+    if (seq !== speakSeq) return false;
+  }
+  return speakBrowser(String(text), normalized.speech, rate, pitch, seq);
+}
+
+export function configureForSpeech(rate = 0.86) {
+  return { rate, pitch: 1 };
+}
+
+/* ------------------------------------------------------------------ */
+/* Web Speech fallback                                                 */
+/* ------------------------------------------------------------------ */
+
+const Recognition = typeof window !== 'undefined'
+  ? window.SpeechRecognition || window.webkitSpeechRecognition
+  : null;
+
+export function recognitionSupported() {
+  return !!Recognition;
+}
+
+let activeRecognition = null;
+
+export function stopRecognition() {
+  if (!activeRecognition) return;
+  try {
+    activeRecognition.onresult = null;
+    activeRecognition.onerror = null;
+    activeRecognition.onend = null;
+    activeRecognition.stop();
+  } catch {
+    /* noop */
+  }
+  activeRecognition = null;
+}
+
+export function startRecognition({ lang = 'en-IN', onInterim, onFinal, onError, onEnd } = {}) {
+  if (!Recognition) {
+    onError?.('unsupported');
+    return false;
+  }
+  stopRecognition();
+
+  let rec;
+  try {
+    rec = new Recognition();
+  } catch {
+    onError?.('unsupported');
+    return false;
+  }
+  activeRecognition = rec;
+  rec.lang = lang;
+  rec.interimResults = true;
+  rec.continuous = false;
+  rec.maxAlternatives = 3;
+
+  let finalText = '';
+  let delivered = false;
+  let errored = false;
+
+  rec.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i += 1) {
+      const result = event.results[i];
+      const piece = result[0]?.transcript || '';
+      if (result.isFinal) finalText += ` ${piece}`;
+      else interim += ` ${piece}`;
+    }
+    if (interim.trim() && onInterim) onInterim(interim.trim());
+    if (finalText.trim() && !delivered) {
+      delivered = true;
+      const text = finalText.trim();
+      try {
+        rec.stop();
+      } catch {
+        /* noop */
+      }
+      onFinal?.(text);
+    }
+  };
+
+  rec.onerror = (event) => {
+    const code = event?.error || 'unknown';
+    if (code === 'no-speech' || code === 'aborted') {
+      if (!delivered && onEnd) onEnd(code);
+      return;
+    }
+    errored = true;
+    onError?.(code);
+  };
+
+  rec.onend = () => {
+    if (activeRecognition === rec) activeRecognition = null;
+    if (!delivered && !errored) onEnd?.();
+  };
+
+  try {
+    rec.start();
+    return true;
+  } catch {
+    activeRecognition = null;
+    onError?.('start-failed');
+    return false;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Microphone level meter (browser fallback)                           */
+/* ------------------------------------------------------------------ */
+
+export async function startMeter(onLevel) {
+  if (!navigator?.mediaDevices?.getUserMedia || typeof AudioContext === 'undefined') return null;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    return null;
+  }
+  let audioContext;
+  try {
+    audioContext = new AudioContext();
+    const source = audioContext.createMediaStreamSource(stream);
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    let raf = 0;
+    let stopped = false;
+
+    const tick = () => {
+      if (stopped) return;
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 1) {
+        const value = (data[i] - 128) / 128;
+        sum += value * value;
+      }
+      onLevel?.(Math.min(1, Math.sqrt(sum / data.length) * 4.5));
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+
+    return {
+      stop() {
+        stopped = true;
+        cancelAnimationFrame(raf);
+        stream.getTracks().forEach((track) => track.stop());
+        audioContext.close().catch(() => {});
+      }
+    };
+  } catch {
+    stream.getTracks().forEach((track) => track.stop());
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cloud speech capture                                                */
+/* ------------------------------------------------------------------ */
+
+function pickAudioMime() {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/ogg;codecs=opus',
+    'audio/mp4',
+    'audio/webm'
+  ];
+  for (const type of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(type)) return type;
+    } catch {
+      /* keep trying */
+    }
+  }
+  return '';
+}
+
+export function captureSupported() {
+  return Boolean(navigator?.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined');
+}
+
+/**
+ * Records a short utterance and finishes automatically after silence.
+ * Returns `{ done, stop, mimeType }`; `done` resolves with the recorded blob.
+ */
+export async function startCapture({
+  onLevel,
+  maxMs = 12000,
+  silenceMs = 1250,
+  noSpeechMs = 7000
+} = {}) {
+  if (!captureSupported()) throw new Error('unsupported');
+
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: {
+      channelCount: 1,
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true
+    }
+  });
+
+  const mimeType = pickAudioMime();
+  let recorder;
+  try {
+    recorder = new MediaRecorder(
+      stream,
+      mimeType ? { mimeType, audioBitsPerSecond: 24000 } : undefined
+    );
+  } catch {
+    recorder = new MediaRecorder(stream);
+  }
+
+  const chunks = [];
+  recorder.ondataavailable = (event) => {
+    if (event.data?.size) chunks.push(event.data);
+  };
+
+  let resolveDone;
+  const done = new Promise((resolve) => {
+    resolveDone = resolve;
+  });
+
+  let finished = false;
+  let cancelled = false;
+  let speechStartedAt = 0;
+  let lastVoiceAt = performance.now();
+  const startedAt = performance.now();
+  let raf = 0;
+  let safety = 0;
+  let audioContext = null;
+
+  const cleanup = () => {
+    cancelAnimationFrame(raf);
+    clearTimeout(safety);
+    try {
+      stream.getTracks().forEach((track) => track.stop());
+    } catch {
+      /* noop */
+    }
+    if (audioContext) audioContext.close().catch(() => {});
+  };
+
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    cleanup();
+    let blob = null;
+    try {
+      blob = new Blob(chunks, { type: recorder.mimeType || mimeType || 'audio/webm' });
+    } catch {
+      blob = null;
+    }
+    resolveDone({
+      blob,
+      mime: recorder.mimeType || mimeType || blob?.type || 'audio/webm',
+      empty: !speechStartedAt || !blob || blob.size < 900,
+      cancelled,
+      durationMs: Math.round(performance.now() - startedAt)
+    });
+  };
+
+  const stop = (isCancel = false) => {
+    if (finished) return;
+    cancelled = cancelled || isCancel;
+    try {
+      if (recorder.state !== 'inactive') recorder.stop();
+      else finish();
+    } catch {
+      finish();
+    }
+  };
+
+  recorder.onstop = finish;
+  recorder.onerror = finish;
+
+  try {
+    recorder.start(250);
+  } catch {
+    cleanup();
+    throw new Error('recorder-start-failed');
+  }
+
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    audioContext = new Ctx();
+    await audioContext.resume?.();
+    const source = audioContext.createMediaStreamSource(stream);
+    const analyser = audioContext.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+
+    const tick = () => {
+      if (finished) return;
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 1) {
+        const value = (data[i] - 128) / 128;
+        sum += value * value;
+      }
+      const level = Math.min(1, Math.sqrt(sum / data.length) * 4.5);
+      onLevel?.(level);
+      const now = performance.now();
+      if (level > 0.075) {
+        if (!speechStartedAt) speechStartedAt = now;
+        lastVoiceAt = now;
+      }
+      if (speechStartedAt && now - lastVoiceAt > silenceMs) {
+        stop(false);
+        return;
+      }
+      if (!speechStartedAt && now - startedAt > noSpeechMs) {
+        stop(false);
+        return;
+      }
+      if (now - startedAt > maxMs) {
+        stop(false);
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch {
+    // Recording still works; the orb just uses its CSS waveform.
+  }
+
+  safety = setTimeout(() => stop(false), maxMs + 1000);
+
+  return { done, stop: () => stop(true), mimeType: recorder.mimeType || mimeType };
+}
+
+export async function transcribe(blob, mime) {
+  if (!blob?.size) throw new Error('empty-audio');
+  let response;
+  try {
+    response = await fetch('/api/stt', {
+      method: 'POST',
+      headers: { 'Content-Type': mime || blob.type || 'application/octet-stream' },
+      body: blob,
+      signal: AbortSignal.timeout(35000)
+    });
+  } catch {
+    throw new Error('network');
+  }
+
+  if (!response.ok) throw new Error(`stt-${response.status}`);
+  const payload = await response.json();
+  return {
+    text: String(payload?.text || '').trim(),
+    language: payload?.language || null
+  };
+}
+
+/** Capture a small JPEG frame for the packet check. */
+export function captureFrame(video, maxWidth = 720) {
+  const width = video?.videoWidth || 0;
+  const height = video?.videoHeight || 0;
+  if (!width || !height) return null;
+  const scale = Math.min(1, maxWidth / width);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.72);
+}
+
+/** Cache common phrases ahead of time from a warm-up script. */
+export async function warmVoice(text, lang, rate = 0.9) {
+  const normalized = normalizeLang(lang);
+  const url = ttsUrl(text, normalized, rate);
+  const existing = await cachedResponse(url);
+  if (existing?.ok) return { cached: true };
+  const response = await fetch(url);
+  if (!response.ok) return { cached: false, error: response.status };
+  putCachedResponse(url, response.clone());
+  return { cached: false, bytes: (await response.blob()).size };
+}
+
+/* ------------------------------------------------------------------ */
+/* Siren + UI tones                                                    */
+/* ------------------------------------------------------------------ */
+
+let sirenCtx = null;
+
+export function startSiren(durationMs = 7000) {
+  stopSiren();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return () => {};
+  try {
+    const ctx = new Ctx();
+    sirenCtx = ctx;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+    gain.connect(ctx.destination);
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 660;
+    osc.connect(gain);
+    osc.start();
+    ctx.resume?.();
+
+    gain.gain.exponentialRampToValueAtTime(0.11, ctx.currentTime + 0.08);
+
+    let high = false;
+    const interval = setInterval(() => {
+      high = !high;
+      try {
+        osc.frequency.setTargetAtTime(high ? 880 : 620, ctx.currentTime, 0.03);
+      } catch {
+        /* noop */
+      }
+    }, 420);
+
+    let stopped = false;
+    let stopTimer = 0;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(interval);
+      clearTimeout(stopTimer);
+      try {
+        gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.05);
+        osc.stop(ctx.currentTime + 0.08);
+      } catch {
+        /* noop */
+      }
+      setTimeout(() => ctx.close().catch(() => {}), 200);
+      if (sirenCtx === ctx) sirenCtx = null;
+    };
+    stopTimer = setTimeout(stop, durationMs);
+    ctx.__stop = stop;
+    return stop;
+  } catch {
+    return () => {};
+  }
+}
+
+export function stopSiren() {
+  const ctx = sirenCtx;
+  sirenCtx = null;
+  if (!ctx?.__stop) return;
+  try {
+    ctx.__stop();
+  } catch {
+    /* noop */
+  }
+}
+
+export function beep(kind = 'tap') {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const freq = kind === 'ok' ? 880 : kind === 'warn' ? 320 : 620;
+    osc.frequency.value = freq;
+    osc.type = 'sine';
+    gain.gain.value = 0.0001;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    osc.start(now);
+    osc.stop(now + 0.2);
+    setTimeout(() => ctx.close().catch(() => {}), 400);
+  } catch {
+    /* noop */
+  }
+}

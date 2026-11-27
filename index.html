@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0D3B26">
+  <meta name="description" content="Spray Sathi — voice-first pesticide dosing, label safety and spray diary for Indian farmers.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Spray Sathi">
+  <title>Spray Sathi — voice-first pesticide dosing</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-180.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#stage">Skip to the voice assistant</a>
+
+  <div class="app">
+    <header class="topbar">
+      <div class="brand-row">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">🌾</span>
+          <div class="brand-text">
+            <h1>Spray Sathi</h1>
+            <small id="tagline">Voice-first dosing that keeps you safe</small>
+          </div>
+        </div>
+
+        <div class="top-actions">
+          <a class="icon-btn about-link" href="./about.html" aria-label="About Spray Sathi" title="About / Pitch">ℹ️</a>
+          <button class="icon-btn notify-btn" data-act="notifyPanel" aria-label="Harvest reminders" title="Harvest reminders">
+            <span aria-hidden="true">🔔</span>
+            <span class="badge" id="notifyCount" hidden>0</span>
+          </button>
+          <button class="icon-btn diary-btn" data-act="diary" aria-label="Voice spray diary" title="Voice spray diary">
+            <span aria-hidden="true">🔊</span>
+            <span class="badge" id="diaryCount" hidden>0</span>
+          </button>
+        </div>
+      </div>
+      <nav class="langs" id="langs" aria-label="Choose language"></nav>
+    </header>
+
+    <main id="stage" class="stage" tabindex="-1"></main>
+
+    <section class="demo" id="demo" aria-label="Judge demo">
+      <button class="demo-handle" data-act="demoToggle" aria-expanded="false" aria-controls="demoPanel">
+        <span class="demo-spark" aria-hidden="true">⚡</span>
+        <span id="demoTitle">Judge demo</span>
+        <span class="chev" aria-hidden="true">⌃</span>
+      </button>
+      <div class="demo-body" id="demoPanel">
+        <p class="demo-hint" id="demoHint"></p>
+        <div class="demo-grid" id="demoGrid"></div>
+        <button class="wind-btn" data-act="wind">
+          <span aria-hidden="true">🌬️</span><span id="windLabel">Wind noise test</span>
+        </button>
+      </div>
+    </section>
+
+    <div id="overlay" class="overlay" hidden></div>
+    <div id="sheet" class="sheet" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <section class="welcome" id="welcome" aria-labelledby="welcomeTitle" hidden>
+    <div class="welcome-card">
+      <p class="eyebrow">🌾 SPRAY SATHI</p>
+      <h2 id="welcomeTitle">Your field-side spray companion</h2>
+      <p id="welcomeIntro">Choose your language. Tap the large microphone and say your crop, product, and tank size. Check the result before mixing.</p>
+      <p class="welcome-label" id="welcomeLangLabel">Choose your language</p>
+      <div class="welcome-languages" role="group" aria-label="Choose a language">
+        <button class="welcome-language" data-welcome-lang="hi">हिन्दी <span>Hindi</span></button>
+        <button class="welcome-language" data-welcome-lang="bn">বাংলা <span>Bengali</span></button>
+        <button class="welcome-language" data-welcome-lang="hinglish">Hinglish</button>
+        <button class="welcome-language" data-welcome-lang="en">English</button>
+      </div>
+      <ol class="welcome-steps" id="welcomeSteps"><li>Choose the crop first</li><li>Say the product and sprayer size</li><li>Check the product before mixing</li></ol>
+      <button class="btn primary welcome-start" id="welcomeStart" type="button" disabled>Choose a language to begin</button>
+    </div>
+  </section>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/welcome.js"></script>
+</body>
+</html>
