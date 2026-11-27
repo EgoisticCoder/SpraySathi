@@ -1,5 +1,5 @@
 /* Spray Sathi offline shell + cached voice clips. */
-const VERSION = 'spray-sathi-v6';
+const VERSION = 'spray-sathi-v7';
 const SHELL = [
   './',
   './index.html',

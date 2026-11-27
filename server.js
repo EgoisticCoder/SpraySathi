@@ -72,6 +72,7 @@ const CSP = [
 ].join('; ');
 
 const rateBuckets = new Map();
+let agricultureNewsCache = null;
 
 function clientIp(req) {
   if (!trustProxy) return req.socket.remoteAddress || 'local';
@@ -271,6 +272,59 @@ async function handleApi(req, res, url) {
       models: providers.models,
       cache
     });
+    return true;
+  }
+
+  if (url.pathname === '/api/news' && req.method === 'GET') {
+    if (agricultureNewsCache && agricultureNewsCache.expiresAt > Date.now()) {
+      sendJson(res, 200, agricultureNewsCache.payload);
+      return true;
+    }
+    if (limited(req, res, 'news', 6, 60 * 60_000)) return true;
+    const apiKey = process.env.TAVILY_API_KEY;
+    if (!apiKey) {
+      sendJson(res, 503, { error: 'news_not_configured', message: 'Agriculture news is not configured on this server.' });
+      return true;
+    }
+    try {
+      const response = await fetch('https://api.tavily.com/search', {
+        method: 'POST',
+        signal: AbortSignal.timeout(12_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          api_key: apiKey,
+          query: 'India agriculture news farmers crops weather agricultural policy farm markets',
+          topic: 'news',
+          time_range: 'week',
+          search_depth: 'basic',
+          max_results: 5,
+          include_answer: false
+        })
+      });
+      if (!response.ok) {
+        console.error(`[news] Tavily returned ${response.status}`);
+        sendJson(res, 502, { error: 'news_unavailable', message: 'Agriculture news is temporarily unavailable.' });
+        return true;
+      }
+      const data = await response.json();
+      const results = Array.isArray(data.results) ? data.results.slice(0, 5).map((item) => ({
+        title: String(item.title || '').slice(0, 180),
+        url: String(item.url || ''),
+        content: String(item.content || '').slice(0, 600),
+        publishedDate: String(item.published_date || '').slice(0, 40)
+      })).filter((item) => {
+        try { return ['https:', 'http:'].includes(new URL(item.url).protocol); } catch { return false; }
+      }) : [];
+      const payload = {
+        results,
+        updatedAt: new Date().toISOString(),
+        notice: 'Recent search results for general awareness. Headlines may be incomplete. This is not crop or spray advice.'
+      };
+      agricultureNewsCache = { payload, expiresAt: Date.now() + 15 * 60_000 };
+      sendJson(res, 200, payload);
+    } catch {
+      sendJson(res, 503, { error: 'news_unavailable', message: 'Could not reach agriculture news. Please try again.' });
+    }
     return true;
   }
 

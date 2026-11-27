@@ -37,6 +37,8 @@ The basic app runs without service keys. Browser speech and manual product choic
 
 Copy `.env.example` to `.env` for all available settings. Restart the app after changing them. `npm run warm:tts` prepares commonly spoken phrases.
 
+The About page shows up to five agriculture news results from the past week. It loads the titles and source extracts together after showing a loading indicator, then caches the news response for 15 minutes. Headlines are for awareness only; they are not pesticide or spray advice.
+
 ## What a farmer can do
 
 - Choose a language on the first visit and use a large voice button instead of filling in a form.
