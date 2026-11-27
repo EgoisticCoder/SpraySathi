@@ -25,10 +25,18 @@ function writeJson(key, value) {
 }
 
 export function supported() {
-  return typeof window !== 'undefined' && 'Notification' in window;
+  if (typeof window === 'undefined') return false;
+  const secure = window.isSecureContext === true || window.location?.protocol === 'https:' ||
+    ['localhost', '127.0.0.1', '[::1]'].includes(window.location?.hostname);
+  return secure && 'Notification' in window;
 }
 
 export function permission() {
+  if (typeof window !== 'undefined' && !supported()) {
+    const secure = window.isSecureContext === true || window.location?.protocol === 'https:' ||
+      ['localhost', '127.0.0.1', '[::1]'].includes(window.location?.hostname);
+    if (!secure) return 'insecure';
+  }
   return supported() ? Notification.permission : 'unsupported';
 }
 

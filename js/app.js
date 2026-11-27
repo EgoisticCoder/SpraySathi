@@ -61,6 +61,7 @@ const state = {
   greeted: false,
   session: 0,
   cameraState: 'idle',
+  cameraBlockedByOrigin: false,
   scanState: 'idle',
   scanSource: '',
   visionBusy: false,
@@ -90,6 +91,11 @@ function emptySlots() {
 
 function pack() {
   return STRINGS[state.lang] || STRINGS.en;
+}
+
+function hasSecureBrowserContext() {
+  return window.isSecureContext === true || location.protocol === 'https:' ||
+    ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 }
 
 function esc(value) {
@@ -569,13 +575,14 @@ function idleView() {
       </div>
       ${orbMarkup('idle', 'talk', t.tap, `${MIC_SVG}${waveHtml}`)}
       <p class="tap-hint">${esc(t.tap)}</p>
+      ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
       <p class="example">💡 ${esc(t.example)}</p>
       <p class="trust-row">
         <span class="trust-item"><span class="status-dot" aria-hidden="true"></span>${esc(state.server.tts ? t.naturalVoice : t.phoneVoice)}</span>
         <span class="trust-item">📶 ${esc(t.offlineReady)}</span>
         <span class="trust-item">🛡️ ${esc(t.labelVerified)}</span>
       </p>
-      ${!state.micSupported ? `<p class="warn-box">🎤 ${esc(t.voiceUnsupported)}</p>` : ''}
+      ${!state.micSupported && hasSecureBrowserContext() ? `<p class="warn-box">🎤 ${esc(t.voiceUnsupported)}</p>` : ''}
       ${recentCard()}
     </section>`;
 }
@@ -844,6 +851,7 @@ function packetCard(product) {
 function cameraView() {
   const t = pack();
   const note = state.demoVision ? t.visionDemo : t.aiVisionNote;
+  const cameraError = state.cameraBlockedByOrigin ? t.secureContextHint : t.camDenied;
   return `
     <div class="cam-screen" data-cam="${state.cameraState}" data-scan="${state.scanState}">
       <video id="cam" autoplay playsinline muted></video>
@@ -860,7 +868,7 @@ function cameraView() {
         <h2>${esc(t.ambiguousTitle)}</h2>
         <p>${esc(t.ambiguousSay)}</p>
         <div class="scan-status" id="scanStatus">${esc(scanStatusText())}</div>
-        <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(t.camDenied)}</p>
+        <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
         <div class="packets">${state.ambiguous.map(packetCard).join('')}</div>
         <p class="vision-note">${esc(note)}</p>
         <div class="row-actions">
@@ -996,6 +1004,11 @@ function seedDiaryIfEmpty() {
 
 function startListening(options = {}) {
   const t = pack();
+  if (!hasSecureBrowserContext()) {
+    showToast(t.secureContextHint, 7000);
+    openDemo();
+    return;
+  }
   if (!state.products.length) {
     showToast('Label database is still loading. Try again in a moment.', 4000);
     return;
@@ -1552,6 +1565,7 @@ async function startVision(candidates, { demo = false } = {}) {
   state.phase = 'vision';
   state.ambiguous = candidates;
   state.cameraState = 'starting';
+  state.cameraBlockedByOrigin = false;
   state.scanState = 'scanning';
   state.scanSource = '';
   state.visionBusy = false;
@@ -1574,6 +1588,14 @@ async function openCamera() {
   }
   state.cameraState = 'starting';
   syncVision();
+
+  if (!hasSecureBrowserContext()) {
+    state.cameraState = 'denied';
+    state.cameraBlockedByOrigin = true;
+    if (!state.demoVision) state.scanState = 'fallback';
+    syncVision();
+    return;
+  }
 
   if (!navigator.mediaDevices?.getUserMedia) {
     state.cameraState = 'denied';
@@ -1847,7 +1869,8 @@ function notificationsSheet() {
   const reminders = N.upcomingReminders(state.diary);
   const install = !N.isStandalone();
   let note = t.notifyHint;
-  if (permission === 'denied') note = t.notifyBlocked;
+  if (permission === 'insecure') note = t.secureContextHint;
+  else if (permission === 'denied') note = t.notifyBlocked;
   else if (permission === 'unsupported') note = t.notifyUnsupported;
 
   const reminderList = reminders.length
@@ -1938,6 +1961,10 @@ async function toggleNotifications() {
   const permission = N.permission();
   if (permission === 'denied' || permission === 'unsupported') {
     showToast(permission === 'denied' ? t.notifyBlocked : t.notifyUnsupported, 6000);
+    return;
+  }
+  if (permission === 'insecure') {
+    showToast(t.secureContextHint, 7000);
     return;
   }
   if (permission === 'granted') {
