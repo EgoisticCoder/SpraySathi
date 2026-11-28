@@ -56,9 +56,13 @@ The About page shows up to five agriculture news results from the past week. It 
 - Get a stop screen and Kisan Call Centre number if a blocked product is matched.
 - Try camera packet reading or choose a product manually if the camera cannot read it.
 - Save checks in a spray diary, ask for harvest reminders, and repeat spoken guidance.
+- Check a coarse-location four-hour rain and wind forecast before spraying.
+- Scan a bottle for legible expiry, batch, and QR text; expired dates are flagged and any QR contents remain explicitly unverified.
+- Compare two listed products. The checker flags duplicate active ingredients and returns “unknown” when no verified pair rule exists.
+- Open an offline poisoning first-aid prompt that reads the latest diary active ingredient.
 - Install the home-screen app and reopen its saved pages without a connection after the first visit.
 
-Speech services, camera reading, and online search need an internet connection and, where applicable, permission from the phone.
+Cloud speech, camera reading, and weather need an internet connection. Browser speech recognition and speech synthesis depend on the installed browser and its language packs. Weather and camera also need their respective permissions.
 
 Run the automated checks with `npm test`. They cover crop and product matching, confirmation answers, dose arithmetic, banned-item blocking, harvest dates, voice-provider helpers, and reminder dates.
 
@@ -83,7 +87,9 @@ The supplied `spray_sathi_dosage_db.json` and `spray_sathi_dosage_db.csv` are ke
 
 The language choice and spray diary are saved in the browser on the current device. This prototype has **no user accounts, sign-in, or shared online farm database**. Reminder delivery depends on the device and browser. Public source search requires a Tavily key. Demo video footage and a verified local bottle-photo collection are not included; get permission before photographing shop products.
 
-Some requested add-ons are not ready in this prototype: weather and wind alerts, a tank-mix checker in the app, repeat-chemical resistance warnings, emergency poisoning guidance, expiry-date reading, and official batch/QR verification. The product file contains some mix warnings and first-aid notes, but they have not been independently checked and are not presented as safety advice. Harvest dates are calculated from the saved product record; reminders are checked while the app is open and are not guaranteed background calls or spoken alerts. Packet scanning tries to identify a listed product only; it does not certify a bottle or read its expiry date.
+The weather check uses device location and an online forecast; it is not a guarantee and cannot work offline. The mix checker has no independently verified compatibility rules yet: it only catches identical active-ingredient records and otherwise says compatibility is unknown. Repeat-chemical alerts compare exact active-ingredient names in the local diary; they do not know the product's resistance group or local pest history. Poisoning guidance is general first aid, not a treatment or antidote recommendation; follow the exact product label and contact emergency medical care. Reminder checks run when the app opens and require the app/browser to run; background voice calls are not supported. Bottle scanning can read expiry, batch, and QR text when legible. OCR needs the online vision provider; QR decoding works offline only in browsers that provide `BarcodeDetector`. Expiry OCR can be wrong. A QR payload is displayed as unverified data; there is no official CIBRC or manufacturer authentication integration, so the app cannot certify that a bottle is genuine.
+
+The offline PWA now refreshes cached app files after updates and falls back from a failed cloud speech-recognition request to the browser recognizer when available. Offline STT, TTS, or vision cannot be guaranteed across browsers: vision and cloud voice still require a connection, and local speech depends on device support and installed language packs.
 
 ## License
 

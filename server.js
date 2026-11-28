@@ -61,7 +61,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
-  "connect-src 'self'",
+  "connect-src 'self' https://api.open-meteo.com",
   "font-src 'self'",
   "worker-src 'self'",
   "manifest-src 'self'",
@@ -108,7 +108,7 @@ function baseHeaders(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Content-Security-Policy', CSP);
@@ -410,7 +410,7 @@ async function handleApi(req, res, url) {
     if (limited(req, res, 'vision', 15, 60_000)) return true;
     try {
       const body = await readJson(req, 5 * 1024 * 1024);
-      const result = await identifyPacket({ image: body.image, candidates: body.candidates });
+      const result = await identifyPacket({ image: body.image, candidates: body.candidates, qrText: body.qrText });
       sendJson(res, 200, result);
     } catch (error) {
       if (error.status === 413) {

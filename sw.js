@@ -1,5 +1,5 @@
 /* Spray Sathi offline shell + cached voice clips. */
-const VERSION = 'spray-sathi-v9';
+const VERSION = 'spray-sathi-v10';
 const SHELL = [
   './',
   './index.html',
@@ -35,7 +35,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key)))
+      Promise.all(keys.filter((key) => key !== VERSION && key !== 'spray-sathi-tts-v1').map((key) => caches.delete(key)))
     )
   );
   self.clients.claim();
@@ -76,20 +76,21 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  event.respondWith(
-    caches.match(request).then((hit) => {
-      const network = fetch(request)
-        .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            caches.open(VERSION).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => hit);
-      return hit || network;
-    })
-  );
+  // Serve the cached shell immediately while refreshing it in the background.
+  // Cache-first kept old JS/CSS forever on installed PWAs after deployments.
+  const refresh = caches.open(VERSION).then((cache) => fetch(request).then((response) => {
+      if (response.ok) cache.put(request, response.clone());
+      return response;
+    }));
+  event.waitUntil(refresh.then(() => undefined).catch(() => undefined));
+  event.respondWith((async () => {
+    const cache = await caches.open(VERSION);
+    const hit = await cache.match(request);
+    if (hit) {
+      return hit;
+    }
+    try { return await refresh; } catch { return Response.error(); }
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {

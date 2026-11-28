@@ -65,6 +65,8 @@ const state = {
   cameraBlockedByOrigin: false,
   scanState: 'idle',
   scanSource: '',
+  scanInspection: null,
+  expiryOverride: false,
   visionBusy: false,
   thinkingText: '',
   stream: null,
@@ -310,15 +312,66 @@ function updateNotifyBadge() {
 function checkDueReminders() {
   if (N.permission() !== 'granted' || !N.isEnabled()) return;
   const seen = N.seenIds();
-  const fresh = N.dueReminders(state.diary).filter((entry) => !seen.has(entry.id));
+  const fresh = N.upcomingReminders(state.diary, new Date(), 1).filter((entry) => !seen.has(entry.id));
   if (!fresh.length) return;
   const t = pack();
   const first = fresh[0];
   N.markSeen(fresh.map((entry) => entry.id));
   N.show(t.notifyTitle, {
-    body: `${cropLabel(first.crop)} · ${first.product} — ${t.dueToday}`,
+    body: `${cropLabel(first.crop)} · ${first.product} — ${N.daysUntil(first.safeDateISO) === 1 ? 'Waiting period ends tomorrow' : t.dueToday}`,
     tag: `harvest-${first.id}`
   });
+  if (!document.hidden) hello(`${cropLabel(first.crop)}. Your waiting period ends tomorrow. Harvest only when the printed label's waiting period has passed.`);
+}
+
+function latestChemical() {
+  const entry = state.diary.find((item) => item.status !== 'banned');
+  if (!entry) return 'No product recorded in the spray diary';
+  const product = state.products.find((item) => item.id === entry.productId);
+  return `${entry.product || product?.brand || 'Unknown product'}; active ingredient ${entry.chemical || product?.chemical || 'not recorded'}`;
+}
+
+async function poisonHelp() {
+  const message = `Poison emergency. Move away from the spray and get help now. For eye exposure, rinse gently with clean running water for at least 15 minutes and remove contact lenses. For skin, remove contaminated clothes and wash with soap and plenty of water. If swallowed, rinse the mouth; do not induce vomiting and do not give anything to an unconscious person. For breathing trouble, collapse, or seizures, call emergency services now. Take the bottle label to a doctor. Last diary chemical: ${latestChemical()}.`;
+  showToast(message, 14000);
+  await hello(message, { rate: 0.84 });
+}
+
+function weatherCheck() {
+  if (!navigator.geolocation) return showToast('Location is unavailable. Check a local forecast before spraying.', 6500);
+  showToast('Checking the local 4-hour forecast…', 3000);
+  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+    try {
+      const query = new URLSearchParams({ latitude: String(coords.latitude), longitude: String(coords.longitude), hourly: 'precipitation,wind_speed_10m', forecast_days: '1', timezone: 'auto' });
+      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
+      if (!response.ok) throw new Error('forecast');
+      const data = await response.json();
+      const hours = data.hourly?.time || [];
+      const now = Date.now();
+      const indices = hours.map((time, i) => ({ at: new Date(time).getTime(), i })).filter((x) => x.at >= now && x.at <= now + 4 * 3600000);
+      const rain = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation?.[x.i] || 0)), 0);
+      const wind = indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_speed_10m?.[x.i] || 0)), 0);
+      const message = rain >= 2 ? `Rain is forecast within 4 hours (peak ${rain} mm/hour). Delay spraying; forecast can change.` : wind >= 20 ? `Wind may reach ${wind} km/h within 4 hours. Avoid drift; check the label and local conditions.` : 'No heavy rain or strong wind is forecast in the next 4 hours. Forecasts are uncertain; check again before spraying.';
+      showToast(message, 9000);
+      hello(message);
+    } catch {
+      const message = 'Weather forecast could not be reached. Do not rely on this check; look at the sky or local forecast.';
+      showToast(message, 7500);
+      hello(message);
+    }
+  }, () => showToast('Location permission was not granted. Check your local forecast before spraying.', 6500), { enableHighAccuracy: false, timeout: 10000, maximumAge: 900000 });
+}
+
+function checkTankMix() {
+  const first = state.products.find((p) => p.id === document.getElementById('mixProductA')?.value);
+  const second = state.products.find((p) => p.id === document.getElementById('mixProductB')?.value);
+  if (!first || !second) return showToast('Choose both bottles before checking.', 4500);
+  const same = String(first.chemical || '').trim().toLowerCase() === String(second.chemical || '').trim().toLowerCase();
+  const message = same
+    ? `Warning: both products list the same active ingredient, ${first.chemical}. Do not combine them; this duplicates the chemical. Ask an agriculture officer about resistance management.`
+    : `Compatibility is unknown for ${first.brand} and ${second.brand}; this app has no verified rule for this pair. Do not tank-mix unless both printed labels explicitly allow it. Ask an agriculture officer.`;
+  showToast(message, 11000);
+  hello(message);
 }
 
 /* ------------------------------------------------------------------ */
@@ -568,6 +621,7 @@ function recentCard() {
 
 function idleView() {
   const t = pack();
+  const options = state.products.filter((p) => p.status === 'approved').map((p) => `<option value="${esc(p.id)}">${esc(p.brand)}</option>`).join('');
   return `
     <section class="hero hero-idle">
       <div class="hero-copy">
@@ -577,6 +631,16 @@ function idleView() {
       ${orbMarkup('idle', 'talk', t.tap, `${MIC_SVG}${waveHtml}`)}
       <p class="tap-hint">${esc(t.tap)}</p>
       <button class="btn ghost camera-shortcut" data-act="scanFromHome">📷 ${esc(t.openCamera)}</button>
+      <div class="field-tools" aria-label="Spray-time checks">
+        <button class="btn ghost" data-act="weatherCheck">🌦️ Check next 4 hours</button>
+        <button class="btn danger" data-act="poisonHelp">🆘 Poison first aid</button>
+      </div>
+      <details class="mix-check"><summary>🧪 Check two tank products</summary>
+        <label>First bottle<select id="mixProductA"><option value="">Choose product</option>${options}</select></label>
+        <label>Second bottle<select id="mixProductB"><option value="">Choose product</option>${options}</select></label>
+        <button class="btn ghost" data-act="mixCheck">Check compatibility</button>
+        <p>Only verified pair rules can clear a mix. If no rule is available, keep products separate and follow both labels.</p>
+      </details>
       ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
       <p class="example">💡 ${esc(t.example)}</p>
       <p class="trust-row">
@@ -652,6 +716,8 @@ function confirmView() {
           <span>${esc(product.chemical)}${pest ? ` · ${esc(pest)}` : ''}</span>
         </div>
       </article>
+      ${inspectionCard(state.scanInspection)}
+      ${scannedExpiryExpired() && !state.expiryOverride ? '<button class="btn ghost" data-act="confirmExpiry">I checked the printed date; the scan was wrong</button>' : ''}
 
       ${identificationCard(product)}
 
@@ -691,6 +757,9 @@ function safeView() {
   const total = formatNumber(dose.total);
   const unit = unitLabel(dose.unit);
   const date = dateLabel(entry?.safeDateISO);
+  const previousSame = state.diary.find((item) => item.id !== entry?.id && item.status !== 'banned' &&
+    String(item.chemical || state.products.find((p) => p.id === item.productId)?.chemical || '').trim().toLowerCase() === String(product.chemical || '').trim().toLowerCase());
+  const repeatWarning = previousSame ? `Resistance warning: this active ingredient is already in your diary from ${dateLabel(previousSame.createdAt)}. Rotating modes of action reduces resistance risk. Check the crop label or ask an agriculture officer before repeating.` : '';
   const scoops = dose.scoops
     ? `${formatNumber(dose.scoops.exact)} ${t.scoopsUnit}`
     : '';
@@ -706,6 +775,7 @@ function safeView() {
       </div>
 
       <p class="rule-line">🧾 ${esc(t.labelRule)} · ${esc(doseLine(dose))}</p>
+      ${repeatWarning ? `<p class="warn-box">⚠️ ${esc(repeatWarning)}</p>` : ''}
 
       <div class="cards">
         <article class="card dose">
@@ -850,6 +920,95 @@ function packetCard(product) {
     </button>`;
 }
 
+function inspectionCard(scan) {
+  if (!scan) return '';
+  const date = validExpiry(scan.expiryDate, scan.expiryMonth);
+  const expired = date && date < new Date(new Date().toDateString());
+  const dateText = date ? date.toLocaleDateString(getLang(state.lang).locale, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Expiry date not clearly read';
+  const batch = scan.batchCode ? `Batch: ${scan.batchCode}` : 'Batch code not clearly read';
+  const qr = scan.qrText ? `QR data read: ${scan.qrText.slice(0, 140)}` : 'QR data not read';
+  return `<aside class="scan-inspection ${expired ? 'is-expired' : ''}" aria-live="polite">
+    <strong>${expired ? '⛔ Scanned expiry appears to have passed' : '🔎 Bottle text scan'}</strong>
+    <span>Expiry: ${esc(dateText)}${scan.expiryMonth && !scan.expiryDate ? ' (month label)' : ''}</span>
+    <span>${esc(batch)}</span><span>${esc(qr)}</span>
+    <small>${scan.qrText ? 'QR contents were read but not authenticated. A readable code does not prove the product is genuine.' : 'No official batch/QR registry connection is configured; authenticity is not verified.'} Check the printed label. OCR can be wrong.</small>
+  </aside>`;
+}
+
+function validExpiry(day, month) {
+  if (day) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+    if (!match) return null;
+    const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return d.getFullYear() === Number(match[1]) && d.getMonth() === Number(match[2]) - 1 && d.getDate() === Number(match[3]) ? d : null;
+  }
+  if (month) {
+    const match = /^(\d{4})-(\d{2})$/.exec(month);
+    if (!match) return null;
+    return new Date(Number(match[1]), Number(match[2]), 0, 23, 59, 59);
+  }
+  return null;
+}
+
+function scannedExpiryExpired() {
+  const expiry = validExpiry(state.scanInspection?.expiryDate, state.scanInspection?.expiryMonth);
+  return Boolean(expiry && expiry < new Date(new Date().toDateString()));
+}
+
+function inspectQrPayload(value) {
+  const raw = String(value || '').trim().slice(0, 600);
+  if (!raw) return null;
+  let batchCode = null;
+  let expiryDate = null;
+  let expiryMonth = null;
+  // GS1 element strings: AI 10 is batch/lot; AI 17 is expiry YYMMDD.
+  const gs1 = raw;
+  const batch = /(?:\(10\)|(?:^|\u001d)10)([A-Z0-9-]{3,24}?)(?=\u001d|\(17\)|17\d{6}|$)/i.exec(gs1);
+  if (batch) batchCode = batch[1];
+  const expiry = /(?:\(17\)|(?:^|\u001d)17)(\d{6})/.exec(gs1);
+  if (expiry) {
+    const [, yymmdd] = expiry;
+    const yearPart = Number(yymmdd.slice(0, 2));
+    const year = yearPart < 50 ? 2000 + yearPart : 1900 + yearPart;
+    const month = Number(yymmdd.slice(2, 4));
+    const day = Number(yymmdd.slice(4, 6));
+    if (month >= 1 && month <= 12) {
+      expiryDate = day ? `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null;
+      if (!day) expiryMonth = `${year}-${String(month).padStart(2, '0')}`;
+    }
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    batchCode ||= String(parsed.batch || parsed.batchNumber || '').slice(0, 80) || null;
+    const date = String(parsed.expiryDate || parsed.expiry || '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) expiryDate ||= date;
+    else if (/^\d{4}-\d{2}$/.test(date)) expiryMonth ||= date;
+  } catch { /* QR may be a URL or GS1 string. */ }
+  try {
+    const url = new URL(raw);
+    const segments = url.pathname.split('/').filter(Boolean);
+    for (let i = 0; i < segments.length - 1; i += 1) {
+      if (segments[i] === '10') batchCode ||= segments[i + 1].slice(0, 80);
+      if (segments[i] === '17' && /^\d{6}$/.test(segments[i + 1])) {
+        const code = segments[i + 1];
+        const yy = Number(code.slice(0, 2));
+        const year = yy < 50 ? 2000 + yy : 1900 + yy;
+        const month = Number(code.slice(2, 4));
+        const day = Number(code.slice(4, 6));
+        if (month >= 1 && month <= 12) {
+          if (day) expiryDate ||= `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          else expiryMonth ||= `${year}-${String(month).padStart(2, '0')}`;
+        }
+      }
+    }
+    batchCode ||= url.searchParams.get('batch') || url.searchParams.get('lot') || null;
+    const date = url.searchParams.get('expiry') || url.searchParams.get('exp');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date || '')) expiryDate ||= date;
+    else if (/^\d{4}-\d{2}$/.test(date || '')) expiryMonth ||= date;
+  } catch { /* Not a URL. */ }
+  return { productId: null, confidence: 0, visibleText: '', expiryDate, expiryMonth, batchCode, qrText: raw, localQr: true };
+}
+
 function cameraView() {
   const t = pack();
   const note = state.demoVision ? t.visionDemo : t.aiVisionNote;
@@ -870,6 +1029,7 @@ function cameraView() {
         <h2>${esc(t.ambiguousTitle)}</h2>
         <p>${esc(t.ambiguousSay)}</p>
         <div class="scan-status" id="scanStatus">${esc(scanStatusText())}</div>
+        <div id="scanInspection">${inspectionCard(state.scanInspection)}</div>
         <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
         <div class="packets">${state.ambiguous.map(packetCard).join('')}</div>
         <p class="vision-note">${esc(note)}</p>
@@ -1092,8 +1252,15 @@ async function startCloudListening({ question = null } = {}) {
     handleUtterance(result.text, { fromMic: true });
   } catch {
     if (session !== state.session) return;
-    showToast(t.cloudError, 5000);
-    askQuestion(t.cloudError, { listen: false });
+    // A cloud STT request can fail after capture when the phone drops offline.
+    // Re-open the browser's on-device recognizer instead of ending the voice flow.
+    if (S.recognitionSupported()) {
+      showToast(t.cloudError, 3200);
+      startBrowserListening({ question });
+    } else {
+      showToast(t.cloudError, 5000);
+      askQuestion(t.cloudError, { listen: false });
+    }
   }
 }
 
@@ -1190,6 +1357,11 @@ function handleUtterance(text, { fromMic = false, demo = null } = {}) {
   const t = pack();
   state.youSaid = text.trim();
   state.interim = '';
+
+  if (/dawa.{0,18}(aankh|aankhon|muh|munh)|medicine.{0,18}(eye|mouth|swallow)|poison.{0,18}(eye|mouth|swallow)|বিষ.{0,12}(চোখ|মুখ)|जहर.{0,12}(आँख|मुंह)/i.test(text)) {
+    poisonHelp();
+    return;
+  }
 
   const parsed = parseUtterance(text, state.products);
 
@@ -1402,6 +1574,12 @@ async function showConfirm(product, { scanned = false, demo = false, demoAuto = 
 
 function confirmYes() {
   if (state.phase !== 'confirm') return;
+  if (scannedExpiryExpired() && !state.expiryOverride) {
+    const message = 'The bottle scan suggests its expiry date has passed. Do not use it unless you check the printed date and confirm the scan was wrong.';
+    showToast(message, 9000);
+    hello(message);
+    return;
+  }
   invalidate();
   stopAudioInput();
   state.demoAutoPending = false;
@@ -1448,6 +1626,7 @@ function showResult() {
     crop,
     productId: product.id,
     product: product.brand,
+    chemical: product.chemical,
     tank,
     total: dose.total,
     unit: dose.unit,
@@ -1579,6 +1758,8 @@ async function startVision(candidates, { demo = false } = {}) {
   state.cameraBlockedByOrigin = false;
   state.scanState = 'scanning';
   state.scanSource = '';
+  state.scanInspection = null;
+  state.expiryOverride = false;
   state.visionBusy = false;
   state.isDemo = demo || state.isDemo;
   state.demoVision = demo;
@@ -1657,6 +1838,8 @@ function syncVision() {
   screen.dataset.scan = state.scanState;
   const status = document.getElementById('scanStatus');
   if (status) status.textContent = scanStatusText();
+  const inspection = document.getElementById('scanInspection');
+  if (inspection) inspection.innerHTML = inspectionCard(state.scanInspection);
   const note = document.getElementById('camNote');
   if (note) note.hidden = state.cameraState !== 'denied';
   const openBtn = document.getElementById('openCamBtn');
@@ -1665,10 +1848,19 @@ function syncVision() {
 }
 
 async function identifyWithAI() {
-  if (!state.server.vision || state.cameraState !== 'live') return null;
+  if (state.cameraState !== 'live') return null;
   const video = document.getElementById('cam');
   const image = S.captureFrame(video);
-  if (!image) return null;
+  let qrText = null;
+  if ('BarcodeDetector' in window) {
+    try {
+      const detector = new BarcodeDetector({ formats: ['qr_code'] });
+      const codes = await detector.detect(video);
+      qrText = codes.find((code) => code.rawValue)?.rawValue?.slice(0, 600) || null;
+    } catch { /* QR decoding is optional; OCR remains available. */ }
+  }
+  if (!state.server.vision) return inspectQrPayload(qrText);
+  if (!image) return inspectQrPayload(qrText);
   const candidates = state.ambiguous.map((product) => ({
     id: product.id,
     brand: product.brand,
@@ -1679,12 +1871,12 @@ async function identifyWithAI() {
     const response = await fetch('./api/vision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image, candidates }),
+      body: JSON.stringify({ image, candidates, qrText }),
       signal: AbortSignal.timeout(18000)
     });
     if (!response.ok) return null;
     const result = await response.json();
-    return result?.productId ? result : null;
+    return result && typeof result === 'object' ? { ...result, qrText: result.qrText || qrText } : null;
   } catch {
     return null;
   }
@@ -1706,6 +1898,7 @@ async function finishScan() {
   }
 
   let chosen = null;
+  state.scanInspection = ai;
   if (state.demoVision) {
     chosen = demoProduct;
     state.scanSource = 'demo';
@@ -2095,6 +2288,20 @@ function bindEvents() {
         break;
       case 'scanFromHome':
         if (state.phase === 'idle') startVision(state.products, { demo: false });
+        break;
+      case 'weatherCheck':
+        weatherCheck();
+        break;
+      case 'poisonHelp':
+        poisonHelp();
+        break;
+      case 'mixCheck':
+        checkTankMix();
+        break;
+      case 'confirmExpiry':
+        state.expiryOverride = true;
+        render();
+        showToast('Expiry warning cleared after your printed-label check.', 4500);
         break;
       case 'packet':
         choosePacket(target.dataset.id);
