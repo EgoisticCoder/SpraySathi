@@ -1,5 +1,5 @@
 /**
- * Browser voice I/O with cloud-first, offline-safe fallbacks.
+ * Browser voice I/O with cloud-first fallbacks.
  *
  * - Speech out: Sarvam MP3 via /api/tts, cached in Cache Storage and on the
  *   server. Falls back to the device's speechSynthesis voice.

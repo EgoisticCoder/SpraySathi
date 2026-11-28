@@ -14,27 +14,5 @@ services:
     volumes:
       - spray_sathi_tts:/app/.cache
 
-  phone-preview:
-    image: spraysathi-spray-sathi:latest
-    profiles: [phone-link]
-    restart: unless-stopped
-    env_file:
-      - path: .env
-        required: true
-      - path: .phone-preview.env
-        required: true
-    environment:
-      HOST: 0.0.0.0
-      PORT: 4173
-      NODE_ENV: production
-
-  phone-link:
-    image: cloudflare/cloudflared:latest
-    profiles: [phone-link]
-    restart: unless-stopped
-    depends_on:
-      - phone-preview
-    command: ["tunnel", "--no-autoupdate", "--url", "http://phone-preview:4173"]
-
 volumes:
   spray_sathi_tts:

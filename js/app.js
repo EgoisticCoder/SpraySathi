@@ -455,7 +455,7 @@ function registerServiceWorker() {
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
   if (!secure) return;
   navigator.serviceWorker.register('./sw.js').catch(() => {
-    /* Offline support is optional; the app still runs online. */
+    /* Cached app files are optional; the app also runs as a regular website. */
   });
 }
 
@@ -645,7 +645,7 @@ function idleView() {
       <p class="example">💡 ${esc(t.example)}</p>
       <p class="trust-row">
         <span class="trust-item"><span class="status-dot" aria-hidden="true"></span>${esc(state.server.tts ? t.naturalVoice : t.phoneVoice)}</span>
-        <span class="trust-item">📶 ${esc(t.offlineReady)}</span>
+        <span class="trust-item">📶 ${esc(t.featureAvailability)}</span>
         <span class="trust-item">🛡️ ${esc(t.labelVerified)}</span>
       </p>
       ${!state.micSupported && hasSecureBrowserContext() ? `<p class="warn-box">🎤 ${esc(t.voiceUnsupported)}</p>` : ''}
@@ -1252,7 +1252,7 @@ async function startCloudListening({ question = null } = {}) {
     handleUtterance(result.text, { fromMic: true });
   } catch {
     if (session !== state.session) return;
-    // A cloud STT request can fail after capture when the phone drops offline.
+    // A cloud STT request can fail after capture if the connection drops.
     // Re-open the browser's on-device recognizer instead of ending the voice flow.
     if (S.recognitionSupported()) {
       showToast(t.cloudError, 3200);
@@ -2114,7 +2114,7 @@ function settingsSheet() {
           <span aria-hidden="true">${state.server.tts ? '🗣️' : '📱'}</span>
           <div>
             <strong>${esc(state.server.tts ? t.naturalVoice : t.phoneVoice)}</strong>
-            <small>${esc(state.server.tts ? t.aiVisionNote : t.offlineReady)}</small>
+            <small>${esc(state.server.tts ? t.aiVisionNote : t.featureAvailability)}</small>
           </div>
         </div>
 

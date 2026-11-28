@@ -11,14 +11,9 @@ npm start
 
 Open **http://localhost:4173**. On your first visit, choose Hindi, Bengali, Hinglish, or English and follow the three short steps. Tap **About / Pitch** in the top corner for the project story and public-source search.
 
+The app opens without a login. Language choice and spray diary entries are stored in the current browser on the current device.
+
 To try it on another phone or computer on the same Wi-Fi, find this computer's local network address and open `http://COMPUTER-ADDRESS:4173`. Allow port 4173 through the computer's network firewall if needed. Phone browsers generally need a secure HTTPS address before allowing the microphone or camera. Browsers allow these features on `localhost`; they may block them on an ordinary network address.
-
-For a temporary secure phone link, create `.phone-preview.env` with `PHONE_PREVIEW_USER` and `PHONE_PREVIEW_PASSWORD`, then run `docker compose --profile phone-link up -d` and open the link printed by `docker compose logs phone-link`. The preview shows a browser sign-in prompt. The current judge preview sign-in is:
-
-- Username: `spray-sathi-phone`
-- Password: `UjFhxfNRAQY2j3Ctg9xnuK2vYajB54G6`
-
-These are HTTP Basic Auth credentials for the temporary judge preview only. They are not individual farmer accounts. Change them before sharing a new public deployment. Keep `.phone-preview.env` and `.env` out of Git. Stop the link with `docker compose --profile phone-link down`.
 
 ## Run with Docker
 
@@ -59,7 +54,7 @@ The About page shows up to five agriculture news results from the past week. It 
 - Check a coarse-location four-hour rain and wind forecast before spraying.
 - Scan a bottle for legible expiry, batch, and QR text; expired dates are flagged and any QR contents remain explicitly unverified.
 - Compare two listed products. The checker flags duplicate active ingredients and returns “unknown” when no verified pair rule exists.
-- Open an offline poisoning first-aid prompt that reads the latest diary active ingredient.
+- Open a poisoning first-aid prompt that reads the latest diary active ingredient.
 - Install the home-screen app and reopen its saved pages without a connection after the first visit.
 
 Cloud speech, camera reading, and weather need an internet connection. Browser speech recognition and speech synthesis depend on the installed browser and its language packs. Weather and camera also need their respective permissions.
@@ -80,16 +75,16 @@ The supplied `spray_sathi_dosage_db.json` and `spray_sathi_dosage_db.csv` are ke
 - `data/product-identification.json` and `.csv` — copies of the supplied product records.
 - `spray_sathi_dosage_db.json` and `.csv` — the original supplied files.
 - `Dockerfile` and `docker-compose.yml` — run the app in Docker.
-- `manifest.webmanifest` and `sw.js` — phone installation and offline app shell.
+- `manifest.webmanifest` and `sw.js` — phone installation and cached app shell.
 - `.env.example` — optional service settings. Keep private keys in your local `.env`.
 
 ## Project status
 
-The language choice and spray diary are saved in the browser on the current device. This prototype has **no user accounts, sign-in, or shared online farm database**. Reminder delivery depends on the device and browser. Public source search requires a Tavily key. Demo video footage and a verified local bottle-photo collection are not included; get permission before photographing shop products.
+The language choice and spray diary are saved in the browser on the current device. This prototype has **no user accounts or shared online farm database**. Reminder delivery depends on the device and browser. Public source search requires a Tavily key. Demo video footage and a verified local bottle-photo collection are not included; get permission before photographing shop products.
 
-The weather check uses device location and an online forecast; it is not a guarantee and cannot work offline. The mix checker has no independently verified compatibility rules yet: it only catches identical active-ingredient records and otherwise says compatibility is unknown. Repeat-chemical alerts compare exact active-ingredient names in the local diary; they do not know the product's resistance group or local pest history. Poisoning guidance is general first aid, not a treatment or antidote recommendation; follow the exact product label and contact emergency medical care. Reminder checks run when the app opens and require the app/browser to run; background voice calls are not supported. Bottle scanning can read expiry, batch, and QR text when legible. OCR needs the online vision provider; QR decoding works offline only in browsers that provide `BarcodeDetector`. Expiry OCR can be wrong. A QR payload is displayed as unverified data; there is no official CIBRC or manufacturer authentication integration, so the app cannot certify that a bottle is genuine.
+The weather check uses device location and an online forecast; it is not a guarantee and requires an internet connection. The mix checker has no independently verified compatibility rules yet: it only catches identical active-ingredient records and otherwise says compatibility is unknown. Repeat-chemical alerts compare exact active-ingredient names in the local diary; they do not know the product's resistance group or local pest history. Poisoning guidance is general first aid, not a treatment or antidote recommendation; follow the exact product label and contact emergency medical care. Reminder checks run when the app opens and require the app/browser to run; background voice calls are not supported. Bottle scanning can read expiry, batch, and QR text when legible. OCR needs the online vision provider; QR decoding requires a browser that provides `BarcodeDetector`. Expiry OCR can be wrong. A QR payload is displayed as unverified data; there is no official CIBRC or manufacturer authentication integration, so the app cannot certify that a bottle is genuine.
 
-The offline PWA now refreshes cached app files after updates and falls back from a failed cloud speech-recognition request to the browser recognizer when available. Offline STT, TTS, or vision cannot be guaranteed across browsers: vision and cloud voice still require a connection, and local speech depends on device support and installed language packs.
+The installed app refreshes cached files after updates and falls back from a failed cloud speech-recognition request to the browser recognizer when available. Speech recognition, speech synthesis, and vision support varies by browser: vision and cloud voice require a connection, while local speech depends on device support and installed language packs.
 
 ## License
 

@@ -10,7 +10,6 @@ import { stat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzip } from 'node:zlib';
-import { timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import {
   ProviderError,
@@ -26,9 +25,6 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4173);
 const host = process.env.HOST || '0.0.0.0';
 const trustProxy = process.env.TRUST_PROXY === '1';
-const phonePreviewUser = process.env.PHONE_PREVIEW_USER || '';
-const phonePreviewPassword = process.env.PHONE_PREVIEW_PASSWORD || '';
-const phonePreviewAuthEnabled = Boolean(phonePreviewUser && phonePreviewPassword);
 const version = '2.0.0';
 
 const MIME = {
@@ -142,26 +138,6 @@ async function readBody(req, limit) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
-}
-
-function phonePreviewAuthorized(req) {
-  if (!phonePreviewAuthEnabled) return true;
-  const match = /^Basic\s+([A-Za-z0-9+/=]+)$/i.exec(String(req.headers.authorization || ''));
-  if (!match) return false;
-  let decoded;
-  try {
-    decoded = Buffer.from(match[1], 'base64').toString('utf8');
-  } catch {
-    return false;
-  }
-  const separator = decoded.indexOf(':');
-  if (separator < 0) return false;
-  const suppliedUser = Buffer.from(decoded.slice(0, separator));
-  const suppliedPassword = Buffer.from(decoded.slice(separator + 1));
-  const expectedUser = Buffer.from(phonePreviewUser);
-  const expectedPassword = Buffer.from(phonePreviewPassword);
-  return suppliedUser.length === expectedUser.length && suppliedPassword.length === expectedPassword.length &&
-    timingSafeEqual(suppliedUser, expectedUser) && timingSafeEqual(suppliedPassword, expectedPassword);
 }
 
 async function readJson(req, limit) {
@@ -434,17 +410,6 @@ async function handleApi(req, res, url) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    if (!phonePreviewAuthorized(req)) {
-      res.writeHead(401, {
-        'WWW-Authenticate': 'Basic realm="Spray Sathi phone preview", charset="UTF-8"',
-        'Cache-Control': 'no-store',
-        'Content-Type': 'text/plain; charset=utf-8',
-        'X-Content-Type-Options': 'nosniff'
-      });
-      res.end('Enter the temporary preview username and password to continue.');
-      return;
-    }
-
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     baseHeaders(res);
 

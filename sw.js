@@ -1,4 +1,4 @@
-/* Spray Sathi offline shell + cached voice clips. */
+/* Spray Sathi app shell + cached voice clips. */
 const VERSION = 'spray-sathi-v10';
 const SHELL = [
   './',
