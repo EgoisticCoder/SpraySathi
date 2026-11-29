@@ -294,9 +294,11 @@ export function startRecognition({ lang = 'en-IN', onInterim, onFinal, onError, 
   }
   activeRecognition = rec;
   rec.lang = lang;
-  rec.interimResults = true;
+  // Interim hypotheses are often unstable for short medicine names. Wait for
+  // the final result and offer more alternatives to the app's local matcher.
+  rec.interimResults = false;
   rec.continuous = false;
-  rec.maxAlternatives = 3;
+  rec.maxAlternatives = 5;
 
   let finalText = '';
   let delivered = false;
@@ -314,12 +316,23 @@ export function startRecognition({ lang = 'en-IN', onInterim, onFinal, onError, 
     if (finalText.trim() && !delivered) {
       delivered = true;
       const text = finalText.trim();
+      const alternatives = [];
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        if (!result.isFinal) continue;
+        for (let j = 0; j < result.length; j += 1) {
+          const candidate = String(result[j]?.transcript || '').trim();
+          if (candidate && !alternatives.some((item) => item.text === candidate)) {
+            alternatives.push({ text: candidate, confidence: Number(result[j]?.confidence) || 0 });
+          }
+        }
+      }
       try {
         rec.stop();
       } catch {
         /* noop */
       }
-      onFinal?.(text);
+      onFinal?.(text, alternatives);
     }
   };
 
@@ -590,17 +603,56 @@ export async function startCapture({
   return { done, stop: () => stop(true), mimeType: recorder.mimeType || mimeType };
 }
 
+async function asSarvamWav16k(blob) {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx || !window.OfflineAudioContext && !window.webkitOfflineAudioContext) return null;
+  let context;
+  try {
+    context = new AudioCtx();
+    const source = await context.decodeAudioData(await blob.arrayBuffer());
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const frames = Math.ceil(source.duration * 16000);
+    if (!frames || frames > 16000 * 30) return null;
+    const offline = new Offline(1, frames, 16000);
+    const input = offline.createBufferSource();
+    input.buffer = source;
+    input.connect(offline.destination);
+    input.start(0);
+    const audio = await offline.startRendering();
+    const samples = audio.getChannelData(0);
+    const wav = new ArrayBuffer(44 + samples.length * 2);
+    const view = new DataView(wav);
+    const write = (offset, value) => { for (let i = 0; i < value.length; i += 1) view.setUint8(offset + i, value.charCodeAt(i)); };
+    write(0, 'RIFF'); view.setUint32(4, wav.byteLength - 8, true); write(8, 'WAVE');
+    write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true); view.setUint32(24, 16000, true); view.setUint32(28, 32000, true);
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true); write(36, 'data');
+    view.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i += 1) {
+      const sample = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(44 + i * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+    }
+    return new Blob([wav], { type: 'audio/wav' });
+  } catch {
+    return null;
+  } finally {
+    try { await context?.close(); } catch { /* best-effort cleanup */ }
+  }
+}
+
 export async function transcribe(blob, mime, language = 'en') {
   if (!blob?.size) throw new Error('empty-audio');
+  const normalized = await asSarvamWav16k(blob);
+  const audio = normalized || blob;
   let response;
   try {
     response = await fetch('/api/stt', {
       method: 'POST',
       headers: {
-        'Content-Type': mime || blob.type || 'application/octet-stream',
+        'Content-Type': normalized ? 'audio/wav' : mime || blob.type || 'application/octet-stream',
         'X-Speech-Language': ({ hi: 'hi-IN', bn: 'bn-IN', en: 'en-IN', hinglish: 'hinglish' })[language] || 'unknown'
       },
-      body: blob,
+      body: audio,
       signal: AbortSignal.timeout(35000)
     });
   } catch {

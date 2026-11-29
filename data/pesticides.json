@@ -12,7 +12,7 @@
       "id": "dithane-m45",
       "brand": "Dithane M-45",
       "aliases": [
-        "dithane", "dithane m-45", "dithane m45", "dithan", "daitan", "daithan",
+        "dithane", "dithane m-45", "dithane m45", "dithan", "daitan", "daithan", "ditan", "ditane", "dythane", "dithen", "daithen",
         "indofil m-45", "indofil m45", "indofil", "mancozeb", "mancozeb 75 wp",
         "डाइथेन", "डाइथेन एम-45", "ডাইথেন", "டைதேன்", "డైథేన్", "டைத்தேன்"
       ],
@@ -57,7 +57,7 @@
       "id": "ridomil-gold",
       "brand": "Ridomil Gold",
       "aliases": [
-        "ridomil", "ribomil", "ridomel", "redomil", "ridomil gold", "rido mil", "metalaxyl", "metalaxyl mancozeb",
+        "ridomil", "ribomil", "ridomel", "redomil", "ridomil gold", "rido mil", "ridamil", "ridomill", "ridomel gold", "metalaxyl", "metalaxyl mancozeb",
         "রিডোমিল", "रिडोमिल", "ரிடோமில் கோல்ட்", "రిడోమిల్ గోల్డ్"
       ],
       "localNames": {
@@ -87,7 +87,7 @@
       "id": "coragen",
       "brand": "Coragen",
       "aliases": [
-        "coragen", "corajen", "koragen", "korajen", "coragen 18.5", "chlorantraniliprole",
+        "coragen", "corajen", "koragen", "korajen", "coragin", "korajin", "karagen", "coragen 18.5", "chlorantraniliprole",
         "कोराजेन", "কোরাজেন", "கோராஜென்", "కొరాజెన్"
       ],
       "localNames": {
@@ -127,7 +127,7 @@
       "id": "confidor",
       "brand": "Confidor",
       "aliases": [
-        "confidor", "confider", "konfidor", "imidacloprid", "confidor 17.8",
+        "confidor", "confider", "konfidor", "confidar", "konfidar", "konphidor", "imidacloprid", "confidor 17.8",
         "कॉन्फिडोर", "কনফিডর", "கான்ஃபிடார்", "కాన్ఫిడార్"
       ],
       "localNames": {
@@ -167,7 +167,7 @@
       "id": "sulphur-80",
       "brand": "Sulphur 80% WDG",
       "aliases": [
-        "sulphur", "sulfur", "sulphur 80", "sulfex", "sulphur wdg", "sulfur 80 wdg",
+        "sulphur", "sulfur", "sulphur 80", "sulfar", "sulpher", "salfar", "sulfex", "sulphur wdg", "sulfur 80 wdg",
         "गंधक", "সালফার", "கந்தகம்", "గంధకం"
       ],
       "localNames": {
@@ -208,7 +208,7 @@
       "id": "monocrotophos-36",
       "brand": "Monocrotophos 36% SL",
       "aliases": [
-        "monocrotophos", "monocrotophos 36", "monocrotofas", "monocrotophus", "mono",
+        "monocrotophos", "monocrotophos 36", "monocrotofas", "monocrotophus", "monokrotophos", "mono",
         "monocrotofos", "मोनोक्रोटोफॉस", "মোনোক্রোটোফস", "மோனோகுரோட்டோபாஸ்", "మోనోక్రోటోఫాస్"
       ],
       "localNames": {

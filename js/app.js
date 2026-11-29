@@ -1306,10 +1306,10 @@ function startBrowserListening({ question = null } = {}) {
         el.classList.add('has-text');
       }
     },
-    onFinal(text) {
+    onFinal(text, alternatives) {
       if (session !== state.session) return;
       stopMeter();
-      handleUtterance(text, { fromMic: true });
+      handleUtterance(chooseSpeechAlternative(alternatives) || text, { fromMic: true });
     },
     onError(code) {
       if (session !== state.session) return;
@@ -1350,6 +1350,18 @@ function handleMicError(code) {
   state.question = state.question || t.notUnderstood;
   render();
   showToast(t.notUnderstood);
+}
+
+function chooseSpeechAlternative(alternatives = []) {
+  if (!alternatives.length) return '';
+  return alternatives.map((item) => {
+    const text = typeof item === 'string' ? item : String(item?.text || '');
+    const parsed = parseUtterance(text, state.products);
+    const score = (parsed.product ? 12 : parsed.candidates?.length > 1 ? 7 : 0)
+      + (parsed.crop ? 2 : 0) + (parsed.tank ? 2 : 0) + (parsed.pest ? 1 : 0)
+      + (Number(item?.confidence) || 0) * 0.25;
+    return { text, score };
+  }).sort((a, b) => b.score - a.score)[0]?.text || '';
 }
 
 function handleUtterance(text, { fromMic = false, demo = null } = {}) {
@@ -1432,10 +1444,15 @@ function showYnStatus(text) {
   if (!text) {
     el.hidden = true;
     el.textContent = '';
+    el.classList.remove('is-loading');
+    el.setAttribute('aria-busy', 'false');
     return;
   }
   el.hidden = false;
   el.textContent = text;
+  const loading = text === pack().understanding;
+  el.classList.toggle('is-loading', loading);
+  el.setAttribute('aria-busy', String(loading));
 }
 
 function startYesNoListening() {
@@ -1517,9 +1534,10 @@ function startBrowserYesNo() {
         el.textContent = `🎤 ${text}`;
       }
     },
-    onFinal(text) {
+    onFinal(text, alternatives) {
       if (session !== state.session || state.phase !== 'confirm') return;
-      handleYesNoText(text);
+      const answer = alternatives.map((item) => item.text).find((candidate) => parseYesNo(candidate)) || text;
+      handleYesNoText(answer);
     },
     onError(code) {
       if (session !== state.session) return;

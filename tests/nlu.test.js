@@ -71,6 +71,12 @@ test('resolves a clear brand with mispronunciation', () => {
   const ribomil = parseUtterance('Ribomil potato late blight 15 liter tank', products);
   assert.equal(ribomil.product?.id, 'ridomil-gold');
   assert.equal(ribomil.crop, 'Potato');
+
+  assert.equal(parseUtterance('Ditane 15 liter pump', products).product?.id, 'dithane-m45');
+  assert.equal(parseUtterance('Korajin for brinjal', products).product?.id, 'coragen');
+  assert.equal(parseUtterance('Konfidar for chilli aphids', products).product?.id, 'confidor');
+  assert.equal(parseUtterance('Sulfar 15 liter tank', products).product?.id, 'sulphur-80');
+  assert.equal(parseUtterance('Monokrotophos 36', products).product?.id, 'monocrotophos-36');
 });
 
 test('keeps ambiguous yellow-medicine slang ambiguous for camera fallback', () => {
