@@ -57,6 +57,7 @@ const CSP = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
+  "frame-src https://www.youtube-nocookie.com",
   "connect-src 'self' https://api.open-meteo.com",
   "font-src 'self'",
   "worker-src 'self'",

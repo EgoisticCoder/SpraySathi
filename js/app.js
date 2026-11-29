@@ -1491,7 +1491,12 @@ async function startCloudYesNo() {
   } catch {
     if (session !== state.session) return;
     showYnStatus('');
-    showToast(t.cloudError, 5000);
+    if (S.recognitionSupported()) {
+      showToast(t.cloudError, 3200);
+      startBrowserYesNo();
+    } else {
+      showToast(t.cloudError, 5000);
+    }
   }
 }
 
