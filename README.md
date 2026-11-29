@@ -25,10 +25,6 @@ docker compose up --build -d
 
 Open **http://localhost:4173**. Stop the app with `docker compose down`. Voice files are kept in a Docker volume. Add HTTPS through a trusted web host or reverse proxy before asking phones to use the microphone or camera.
 
-## Deploy to Vercel
-
-Import this repository and deploy from the project root. `vercel.json` tells Vercel to package the app's HTML, styles, scripts, icons, and data with its Node server, and gives voice requests more time to finish. Add `SARVAM_API_KEY`, `GROQ_API_KEY`, and `TAVILY_API_KEY` in the Vercel project environment settings, then redeploy. After every deploy, check that `/styles.css`, `/js/app.js`, `/manifest.webmanifest`, and `/api/health` return successfully. Do not use a static-only output directory for this app; its voice, camera, and news features need the Node server.
-
 ## Optional voice, camera, and search services
 
 The basic app runs without service keys. Browser speech and manual product choices are the fallbacks. To enable optional services, open `.env` and add your own keys. Never share `.env` or put keys in the app.
