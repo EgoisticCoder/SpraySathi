@@ -22,7 +22,7 @@ import * as S from './speech.js';
 import * as N from './notifications.js';
 import { decodeQr, parseSprayQr, expiryStatus } from './scanner.js';
 import { resistanceRisk } from './diary.js';
-import { weatherAdvisory } from '../lib/weather-advisory.js';
+import { weatherAdvisory } from './weather-advisory.js';
 import { emergencyCard } from './sos.js';
 import { shareResult } from './share-card.js';
 import { shelfMarkup } from './shelf.js';
