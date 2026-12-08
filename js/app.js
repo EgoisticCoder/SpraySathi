@@ -575,6 +575,9 @@ function render() {
   syncDemoUI();
   if (state.sheet) renderSheet();
   stageEl.innerHTML = viewFor(state.phase);
+  stageEl.querySelectorAll('button.orb[data-act="talk"]').forEach(button=>{
+    button.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();showToast('Opening microphone…',1800);try{startListening({question:state.question});}catch(error){console.error('Microphone start failed',error);showToast('Could not start the microphone. Check browser microphone permission, or tap a sample request.',7000);}});
+  });
   const avatar=document.getElementById('kisanAvatar');if(avatar){avatar.setAttribute('gender',state.farmerGender||'female');avatar.setAttribute('state',state.dangerStop||state.phase==='banned'?'danger':['thinking','confirm'].includes(state.phase)?'thinking':state.phase==='listening'?'listening':'idle');}
   updateConnectivity();
 
@@ -1214,10 +1217,9 @@ function startListening(options = {}) {
     return;
   }
   if (state.server.stt && S.captureSupported()) {
-    startCloudListening(options);
-    return;
+    return startCloudListening(options);
   }
-  startBrowserListening(options);
+  return startBrowserListening(options);
 }
 
 async function startCloudListening({ question = null } = {}) {
