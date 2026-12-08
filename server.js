@@ -409,9 +409,16 @@ async function handleApi(req, res, url) {
   return false;
 }
 
-const server = http.createServer(async (req, res) => {
+async function handler(req, res) {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    // Vercel rewrites /api/* through this single function and preserves the
+    // original route in `route`; local Node requests use req.url directly.
+    const rewrittenRoute = url.searchParams.get('route');
+    if (rewrittenRoute?.startsWith('/api/')) {
+      url.pathname = rewrittenRoute;
+      url.searchParams.delete('route');
+    }
     baseHeaders(res);
 
     if (req.method === 'OPTIONS') {
@@ -446,19 +453,19 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) sendJson(res, 500, { error: 'server_error' });
     else res.end();
   }
-});
+}
 
+export default handler;
+const server = http.createServer(handler);
 server.requestTimeout = 45_000;
 server.headersTimeout = 12_000;
 server.keepAliveTimeout = 5_000;
 
-server.listen(port, host, () => {
+if (!process.env.VERCEL) server.listen(port, host, () => {
   const status = providerStatus();
   console.log(`Spray Sathi ${version} running at http://localhost:${port}`);
   console.log(`Providers — Sarvam TTS:${status.tts ? 'on' : 'off'}, STT:${status.stt ? 'on' : 'off'}, Groq vision:${status.vision ? 'on' : 'off'}`);
-  if (!status.tts || !status.vision) {
-    console.warn('Missing provider keys: the app will use browser speech and packet-button fallbacks.');
-  }
+  if (!status.tts || !status.vision) console.warn('Missing provider keys: the app will use browser speech and packet-button fallbacks.');
 });
 
 function shutdown(signal) {
