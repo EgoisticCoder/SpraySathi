@@ -20,6 +20,14 @@ import {
 } from './nlu.js';
 import * as S from './speech.js';
 import * as N from './notifications.js';
+import { decodeQr, parseSprayQr, expiryStatus } from './scanner.js';
+import { resistanceRisk } from './diary.js';
+import { weatherAdvisory } from '../lib/weather-advisory.js';
+import { emergencyCard } from './sos.js';
+import { shareResult } from './share-card.js';
+import { shelfMarkup } from './shelf.js';
+import { installXray } from './xray.js';
+import './avatar.js';
 
 const KCC_DIAL = '18001801551';
 const KCC_DISPLAY = '1800-180-1551';
@@ -71,18 +79,23 @@ const state = {
   thinkingText: '',
   stream: null,
   meter: null,
+  qrTimer: 0,
   capture: null,
   ynCapture: null,
   sirenStop: null,
   autoDialed: false,
   callStatus: '',
   server: { tts: false, stt: false, vision: false },
+  voicePrefs: { gender: 'female', slow: false },
+  farmerGender: 'female',
+  dangerStop: false,
   sheet: null,
   installPrompt: null,
   notifPermission: N.permission()
 };
 
 const timers = { yn: 0, scan: 0, auto: 0, call: 0, think: 0, toast: 0 };
+let xrayUpdate;
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -186,13 +199,17 @@ function showToast(text, ms = 3400) {
 }
 
 function setWaveLevel(level) {
+  document.querySelector('kisan-avatar')?.setAttribute('level',String(level));
   const orb = stageEl.querySelector('.orb');
   if (orb) orb.style.setProperty('--lvl', String(Math.max(0.12, Math.min(1, level))));
 }
 
 function hello(text, opts = {}) {
-  return S.speak(text, getLang(state.lang), { rate: 0.9, ...opts });
+  const avatar=document.querySelector('kisan-avatar');if(avatar)avatar.setAttribute('state','speaking');
+  return S.speak(text, getLang(state.lang), { rate: state.voicePrefs.slow ? 0.85 : 0.95, pitch: state.voicePrefs.gender === 'male' ? 0.85 : 1.05, ...opts }).finally(()=>{if(avatar)avatar.setAttribute('state',state.dangerStop||state.phase==='banned'?'danger':state.phase==='thinking'?'thinking':state.phase==='listening'?'listening':'idle');});
 }
+
+function updateConnectivity() { const el=document.getElementById('connectivity'); if(el) el.textContent=navigator.onLine?'Online • Local safety math':'Offline Ready • 100% Local Safety Math'; }
 
 function dateLabel(iso) {
   if (!iso) return '';
@@ -249,6 +266,9 @@ function confirmSentence(product, { scanned = false } = {}) {
 /* ------------------------------------------------------------------ */
 
 function loadPrefs() {
+  try { state.voicePrefs = { ...state.voicePrefs, ...JSON.parse(localStorage.getItem('spraysathi.voice.v1') || '{}') }; } catch {}
+  try { state.farmerGender=localStorage.getItem('spraysathi.farmer-gender.v1')||'female'; } catch {}
+  window.addEventListener('online', updateConnectivity); window.addEventListener('offline', updateConnectivity);
   try {
     const lang = localStorage.getItem(LANG_KEY);
     if (lang && STRINGS[lang]) state.lang = lang;
@@ -342,16 +362,17 @@ function weatherCheck() {
   showToast('Checking the local 4-hour forecast…', 3000);
   navigator.geolocation.getCurrentPosition(async ({ coords }) => {
     try {
-      const query = new URLSearchParams({ latitude: String(coords.latitude), longitude: String(coords.longitude), hourly: 'precipitation,wind_speed_10m', forecast_days: '1', timezone: 'auto' });
+      const query = new URLSearchParams({ latitude: String(coords.latitude), longitude: String(coords.longitude), hourly: 'precipitation_probability,wind_speed_10m', forecast_days: '1', timezone: 'auto' });
       const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
       if (!response.ok) throw new Error('forecast');
       const data = await response.json();
       const hours = data.hourly?.time || [];
       const now = Date.now();
       const indices = hours.map((time, i) => ({ at: new Date(time).getTime(), i })).filter((x) => x.at >= now && x.at <= now + 4 * 3600000);
-      const rain = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation?.[x.i] || 0)), 0);
+      const rain = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation_probability?.[x.i] || 0)), 0);
       const wind = indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_speed_10m?.[x.i] || 0)), 0);
-      const message = rain >= 2 ? `Rain is forecast within 4 hours (peak ${rain} mm/hour). Delay spraying; forecast can change.` : wind >= 20 ? `Wind may reach ${wind} km/h within 4 hours. Avoid drift; check the label and local conditions.` : 'No heavy rain or strong wind is forecast in the next 4 hours. Forecasts are uncertain; check again before spraying.';
+      const advisory=weatherAdvisory({rainProbability:rain,windKph:wind,beeToxic:Boolean(state.slots.product?.beeToxic)});
+      const message = `${advisory.state}: ${advisory.reason}`;
       showToast(message, 9000);
       hello(message);
     } catch {
@@ -479,6 +500,7 @@ async function boot() {
   setupInstallPrompt();
   registerServiceWorker();
   S.initVoices();
+  xrayUpdate=installXray();
 
   await Promise.all([loadProducts(), loadProductReferences(), loadHealth()]);
   render();
@@ -549,6 +571,8 @@ function render() {
   syncDemoUI();
   if (state.sheet) renderSheet();
   stageEl.innerHTML = viewFor(state.phase);
+  const avatar=document.getElementById('kisanAvatar');if(avatar){avatar.setAttribute('gender',state.farmerGender||'female');avatar.setAttribute('state',state.dangerStop||state.phase==='banned'?'danger':['thinking','confirm'].includes(state.phase)?'thinking':state.phase==='listening'?'listening':'idle');}
+  updateConnectivity();
 
   if (state.phase === 'vision') {
     overlayEl.hidden = false;
@@ -569,6 +593,7 @@ function viewFor(phase) {
     case 'safe': return safeView();
     case 'banned': return bannedView();
     case 'diary': return diaryView();
+    case 'shelf': return `<section class="hero">${shelfMarkup(state.products,state.shelfCrop||null)}</section>`;
     case 'vision': return visionBackdropView();
     default: return idleView();
   }
@@ -629,6 +654,8 @@ function idleView() {
         <p class="greeting">${esc(t.greeting)}</p>
       </div>
       ${orbMarkup('idle', 'talk', t.tap, `${MIC_SVG}${waveHtml}`)}
+      <div class="sample-picker" aria-label="Tap a sample request"><strong>Can’t speak? Tap a sample</strong><button data-act="sampleRequest" data-sample="potato">🥔 Potato · blight</button><button data-act="sampleRequest" data-sample="tomato">🍅 Tomato · leaf spots</button><button data-act="sampleRequest" data-sample="chilli">🌶️ Chilli · pests</button></div>
+      <div class="home-actions"><button class="btn ghost" data-act="scanFromHome">📷 Scan Bottle / QR</button><button class="btn ghost" data-act="mixCheck">🧪 Mix Check</button></div>
       <p class="tap-hint">${esc(t.tap)}</p>
       <button class="btn ghost camera-shortcut" data-act="scanFromHome">📷 ${esc(t.openCamera)}</button>
       <div class="field-tools" aria-label="Spray-time checks">
@@ -648,6 +675,7 @@ function idleView() {
         <span class="trust-item">📶 ${esc(t.featureAvailability)}</span>
         <span class="trust-item">🛡️ ${esc(t.labelVerified)}</span>
       </p>
+      <nav class="farmer-tabs" aria-label="Field tools"><button data-act="diary">📒<small>Diary</small></button><button data-act="openShelf">🌱<small>Crops</small></button><button data-act="weatherCheck">☀️<small>Weather</small></button></nav>
       ${!state.micSupported && hasSecureBrowserContext() ? `<p class="warn-box">🎤 ${esc(t.voiceUnsupported)}</p>` : ''}
       ${recentCard()}
     </section>`;
@@ -757,9 +785,8 @@ function safeView() {
   const total = formatNumber(dose.total);
   const unit = unitLabel(dose.unit);
   const date = dateLabel(entry?.safeDateISO);
-  const previousSame = state.diary.find((item) => item.id !== entry?.id && item.status !== 'banned' &&
-    String(item.chemical || state.products.find((p) => p.id === item.productId)?.chemical || '').trim().toLowerCase() === String(product.chemical || '').trim().toLowerCase());
-  const repeatWarning = previousSame ? `Resistance warning: this active ingredient is already in your diary from ${dateLabel(previousSame.createdAt)}. Rotating modes of action reduces resistance risk. Check the crop label or ask an agriculture officer before repeating.` : '';
+  const risk=resistanceRisk({...product,crop},state.diary,state.products);
+  const repeatWarning = risk ? `${risk.message} Recent spray: ${dateLabel(risk.previous.createdAt)}. Verified different-group options: ${risk.alternatives.join(', ')||'Ask your local agriculture officer.'}` : '';
   const scoops = dose.scoops
     ? `${formatNumber(dose.scoops.exact)} ${t.scoopsUnit}`
     : '';
@@ -817,6 +844,7 @@ function safeView() {
       </div>
 
       <div class="row-actions">
+        <button class="btn ghost" data-act="showSOS">🆘 108 SOS</button><button class="btn ghost" data-act="shareCard">📲 Share card</button>
         <button class="btn ghost" data-act="replay">🔊 ${esc(t.speakAgain)}</button>
         <button class="btn primary" data-act="new">＋ ${esc(t.newSpray)}</button>
       </div>
@@ -1101,7 +1129,8 @@ function runDemo(id) {
     return;
   }
 
-  const scenario = id === 'wind'
+  const samples={potato:'Potato Dithane 15 liter tank dose check',tomato:'Tomato Dithane 15 liter tank dose check',chilli:'Chilli Coragen 15 liter tank dose check'};
+  const scenario = samples[id] ? {id,utterance:samples[id]} : id === 'wind'
     ? { id: 'wind', utterance: WIND_UTTERANCE }
     : DEMOS.find((demo) => demo.id === id);
   if (!scenario) return;
@@ -1368,6 +1397,7 @@ function handleUtterance(text, { fromMic = false, demo = null } = {}) {
   stopMeter();
   const t = pack();
   state.youSaid = text.trim();
+  xrayUpdate?.({stage1:{provider:fromMic?(state.server.stt?'Sarvam':'Browser / Offline'):'Sample',rawTranscript:state.youSaid,normalized:state.youSaid},stage2:{record_id:state.slots.product?.id||null,moa_group:state.slots.product?.moaGroup||null,source_citation:state.slots.product?.sourceCitation||null,formula:state.result?.dose?.formula||null,guardrail:state.result?'PASS':'PENDING'}});
   state.interim = '';
 
   if (/dawa.{0,18}(aankh|aankhon|muh|munh)|medicine.{0,18}(eye|mouth|swallow)|poison.{0,18}(eye|mouth|swallow)|বিষ.{0,12}(চোখ|মুখ)|जहर.{0,12}(आँख|मुंह)/i.test(text)) {
@@ -1849,6 +1879,15 @@ function attachCamera() {
   try {
     if (video.srcObject !== state.stream) video.srcObject = state.stream;
     video.play().catch(() => {});
+    if (!state.qrTimer) state.qrTimer=setInterval(async()=>{
+      if(state.cameraState!=='live'||!video.videoWidth)return;
+      const raw=await decodeQr(video); if(!raw)return; clearInterval(state.qrTimer);state.qrTimer=0;
+      const qr=parseSprayQr(raw); const exp=qr.exp||qr.expiry||null;
+      if(exp&&expiryStatus(exp)==='EXPIRED'){state.dangerStop=true;state.scanState='expired';state.scanInspection={visibleText:'EXPIRED PRODUCT — DO NOT USE',qrText:raw,localQr:true};syncVision();document.getElementById('kisanAvatar')?.setAttribute('state','danger');hello('Stop. This product appears expired. Do not spray it. Call the Kisan Call Centre on 1800 180 1551.',{rate:0.85});return;}
+      const product=state.products.find(p=>p.id===qr.id||[p.brand,...(p.aliases||[])].some(x=>String(raw).toLowerCase().includes(String(x).toLowerCase())));
+      if(product&&product.status!=='approved'){state.dangerStop=true;state.scanState='banned';state.scanInspection={productId:product.id,visibleText:'BANNED OR RESTRICTED PRODUCT — DO NOT USE',qrText:raw,localQr:true};syncVision();document.getElementById('kisanAvatar')?.setAttribute('state','danger');hello(`Stop. ${product.brand} is blocked. Do not open or spray it. Call the Kisan Call Centre on 1800 180 1551.`,{rate:0.85});return;}
+      state.scanInspection={...(state.scanInspection||{}),visibleText:qr.structured?`Bottle QR: ${qr.id||'unmatched'}; expiry ${exp||'not supplied'}`:'QR detected; confirm product from printed label.',qrText:raw,localQr:true};syncVision();
+    },900);
   } catch {
     /* noop */
   }
@@ -1992,6 +2031,7 @@ function closeCamera() {
 /* ------------------------------------------------------------------ */
 
 function resetFlow() {
+  state.dangerStop=false;
   invalidate();
   stopAudioInput();
   closeCamera();
@@ -2027,6 +2067,7 @@ function cancelListening() {
 }
 
 function cancelVision() {
+  clearInterval(state.qrTimer); state.qrTimer=0;
   invalidate();
   stopAudioInput();
   closeCamera();
@@ -2140,6 +2181,7 @@ function settingsSheet() {
             <small>${esc(state.server.tts ? t.aiVisionNote : t.featureAvailability)}</small>
           </div>
         </div>
+        <div class="voice-controls"><strong>Voice & companion</strong><button class="btn ghost" data-act="voiceGender">Voice: ${state.voicePrefs.gender==='female'?'Warm Indian Female':'Warm Indian Male'}</button><button class="btn ghost" data-act="farmerGender">Farmer character: ${state.farmerGender}</button><button class="btn ghost" data-act="voiceSlow">Speak Slowly: ${state.voicePrefs.slow?'On':'Off'}</button></div>
 
         ${install ? `
           <div class="install-card">
@@ -2247,6 +2289,13 @@ function bindEvents() {
       case 'talk':
         startListening({ question: state.question });
         break;
+      case 'sampleRequest': runDemo(target.dataset.sample); break;
+      case 'showSOS': { const e=state.diary[0]||null;const p=state.products.find(x=>x.id===e?.productId)||state.result?.product;overlayEl.hidden=false;overlayEl.innerHTML=emergencyCard(e,p,state.lang);break; }
+      case 'shareCard': if(state.result)shareResult({crop:state.result.crop,product:state.result.product,dose:state.result.dose,safeDate:state.result.entry?.safeDateISO});break;
+      case 'openShelf': state.shelfCrop=null;state.phase='shelf';render();break;
+      case 'shelfCrop': state.shelfCrop=target.dataset.crop;state.phase='shelf';render();break;
+      case 'shelfBack': state.shelfCrop=null;state.phase='shelf';render();break;
+      case 'shelfProduct': { const p=state.products.find(x=>x.id===target.dataset.id);if(p)showConfirm(p);break; }
       case 'stopListen':
         cancelListening();
         break;
@@ -2284,6 +2333,9 @@ function bindEvents() {
       case 'toggleNotify':
         toggleNotifications();
         break;
+      case 'voiceGender': state.voicePrefs.gender=state.voicePrefs.gender==='female'?'male':'female'; localStorage.setItem('spraysathi.voice.v1',JSON.stringify(state.voicePrefs)); renderSheet(); break;
+      case 'voiceSlow': state.voicePrefs.slow=!state.voicePrefs.slow; localStorage.setItem('spraysathi.voice.v1',JSON.stringify(state.voicePrefs)); renderSheet(); break;
+      case 'farmerGender': state.farmerGender=state.farmerGender==='female'?'male':'female';localStorage.setItem('spraysathi.farmer-gender.v1',state.farmerGender);renderSheet();render();break;
       case 'install':
         installApp();
         break;

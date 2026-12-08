@@ -18,6 +18,7 @@
   <a class="skip-link" href="#stage">Skip to the voice assistant</a>
 
   <div class="app">
+    <button class="global-sos" data-act="showSOS">🆘 108 SOS</button>
     <header class="topbar">
       <div class="brand-row">
         <div class="brand">
@@ -27,7 +28,6 @@
         </div>
 
         <div class="top-actions">
-          <a class="icon-btn news-link" href="./about.html#news" aria-label="Agriculture news" title="Agriculture news">📰</a>
           <a class="icon-btn about-link" href="./about.html" aria-label="About Spray Sathi" title="About / Pitch">ℹ️</a>
           <button class="icon-btn settings-btn" data-act="settingsPanel" aria-label="Settings" title="Settings" type="button">
             <span aria-hidden="true">⚙️</span>
@@ -43,6 +43,8 @@
         </div>
       </div>
       <nav class="langs" id="langs" aria-label="Choose language"></nav>
+      <div class="connectivity" id="connectivity" role="status">Online • Local safety math</div>
+      <div class="companion"><kisan-avatar id="kisanAvatar" state="idle" gender="female" aria-label="Kisan Sathi"></kisan-avatar><strong>Kisan Sathi</strong></div>
     </header>
 
     <main id="stage" class="stage" tabindex="-1"></main>
@@ -70,20 +72,24 @@
       <p class="eyebrow">🌾 SPRAY SATHI</p>
       <h2 id="welcomeTitle">Your field-side spray companion</h2>
       <p id="welcomeIntro">Choose your language. Tap the large microphone and say your crop, product, and tank size. Check the result before mixing.</p>
-      <p class="welcome-label" id="welcomeLangLabel">Choose your language</p>
+      <p class="welcome-label" id="welcomeLangLabel">1 of 3 · Choose your language</p>
       <div class="welcome-languages" role="group" aria-label="Choose a language">
         <button class="welcome-language" data-welcome-lang="hi">हिन्दी <span>Hindi</span></button>
         <button class="welcome-language" data-welcome-lang="bn">বাংলা <span>Bengali</span></button>
         <button class="welcome-language" data-welcome-lang="hinglish">Hinglish</button>
         <button class="welcome-language" data-welcome-lang="en">English</button>
+        <button class="welcome-language" data-welcome-lang="mr">मराठी <span>Marathi</span></button>
+        <button class="welcome-language" data-welcome-lang="te">తెలుగు <span>Telugu</span></button>
       </div>
-      <ol class="welcome-steps" id="welcomeSteps"><li>Choose the crop first</li><li>Say the product and sprayer size</li><li>Check the product before mixing</li></ol>
-      <button class="btn primary welcome-start" id="welcomeStart" type="button" disabled>Choose a language to begin</button>
+      <div class="welcome-step" id="welcomeCrop" hidden><p class="welcome-label">2 of 3 · Your main crops</p><div class="welcome-crops"><button data-crop="Potato">🥔 Potato</button><button data-crop="Rice">🌾 Rice</button><button data-crop="Wheat">🌾 Wheat</button><button data-crop="Tomato">🍅 Tomato</button><button data-crop="Chilli">🌶️ Chilli</button><button data-crop="Cotton">☁️ Cotton</button></div></div>
+      <div class="welcome-step" id="welcomeTank" hidden><p class="welcome-label">3 of 3 · Default tank size</p><div class="welcome-tanks"><button data-tank="15">15 L</button><button data-tank="16">16 L</button><button data-tank="20">20 L</button></div></div>
+      <button class="btn primary welcome-start" id="welcomeStart" type="button" disabled>Choose a language to continue</button>
     </div>
   </section>
   </div>
 
   <script type="module" src="./js/app.js"></script>
+  <script src="./js/vendor/jsQR.js" defer></script>
   <script type="module" src="./js/welcome.js"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips. */
-const VERSION = 'spray-sathi-v11';
+const VERSION = 'spray-sathi-v16';
 const SHELL = [
   './',
   './index.html',
@@ -18,6 +18,15 @@ const SHELL = [
   './js/nlu.js',
   './js/speech.js',
   './js/notifications.js',
+  './js/scanner.js',
+  './js/vendor/jsQR.js',
+  './js/avatar.js',
+  './brand/avatar/avatar-idle-male.webp','./brand/avatar/avatar-listening-male.webp','./brand/avatar/avatar-thinking-male.webp','./brand/avatar/avatar-speaking-male.webp','./brand/avatar/avatar-danger-male.webp',
+  './brand/avatar/avatar-idle-female.webp','./brand/avatar/avatar-listening-female.webp','./brand/avatar/avatar-thinking-female.webp','./brand/avatar/avatar-speaking-female.webp','./brand/avatar/avatar-danger-female.webp',
+  './js/diary.js','./js/sos.js','./js/share-card.js','./js/shelf.js','./js/xray.js',
+  './lib/resistance.js','./lib/weather-advisory.js',
+  './demo-labels.html','./demo-labels/valid.png','./demo-labels/expired.png','./demo-labels/banned.png',
+  './data/verified-pesticides.json',
   './data/pesticides.json',
   './data/product-identification.json',
   './data/product-identification.csv'

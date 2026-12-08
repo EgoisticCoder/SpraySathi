@@ -1,41 +1,8 @@
-const copy = {
-  hi: { title: 'आपका खेत का साथी', intro: 'अपनी भाषा चुनें। बड़े माइक पर टैप करके फसल, दवा और टंकी का साइज़ बोलें। मिलाने से पहले जवाब जाँचें।', label: 'अपनी भाषा चुनें', steps: ['पहले फसल चुनें', 'दवा और स्प्रेयर की टंकी का साइज़ बोलें', 'मिलाने से पहले दवा जाँचें'], start: 'ऐप शुरू करें' },
-  bn: { title: 'আপনার মাঠের সাথী', intro: 'আপনার ভাষা বেছে নিন। বড় মাইকে ট্যাপ করে ফসল, ওষুধ ও ট্যাংকের মাপ বলুন। মেশানোর আগে উত্তর মিলিয়ে নিন।', label: 'আপনার ভাষা বেছে নিন', steps: ['আগে ফসল বেছে নিন', 'ওষুধ ও স্প্রেয়ার ট্যাংকের মাপ বলুন', 'মেশানোর আগে ওষুধ মিলিয়ে নিন'], start: 'অ্যাপ শুরু করুন' },
-  hinglish: { title: 'Aapka khet ka saathi', intro: 'Apni language chuno. Bade mic par tap karke fasal, dawa aur tank ka size bolo. Milane se pehle jawab check karo.', label: 'Apni language chuno', steps: ['Pehle fasal chuno', 'Dawa aur sprayer tank ka size bolo', 'Milane se pehle dawa check karo'], start: 'App shuru karo' },
-  en: { title: 'Your field-side spray companion', intro: 'Choose your language. Tap the large microphone and say your crop, product, and tank size. Check the result before mixing.', label: 'Choose your language', steps: ['Choose the crop first', 'Say the product and sprayer size', 'Check the product before mixing'], start: 'Start using the app' }
-};
-
-const welcome = document.getElementById('welcome');
-const start = document.getElementById('welcomeStart');
-let selected = '';
-try {
-  if (new URLSearchParams(location.search).has('intro') || !localStorage.getItem('spraysathi.welcome.v1')) welcome.hidden = false;
-} catch {
-  welcome.hidden = false;
-}
-
-document.querySelectorAll('[data-welcome-lang]').forEach((button) => button.addEventListener('click', () => {
-  selected = button.dataset.welcomeLang;
-  const text = copy[selected];
-  document.querySelectorAll('[data-welcome-lang]').forEach((option) => option.classList.toggle('selected', option === button));
-  document.getElementById('welcomeTitle').textContent = text.title;
-  document.getElementById('welcomeIntro').textContent = text.intro;
-  document.getElementById('welcomeLangLabel').textContent = text.label;
-  const list = document.getElementById('welcomeSteps');
-  list.replaceChildren(...text.steps.map((item) => {
-    const li = document.createElement('li');
-    li.textContent = item;
-    return li;
-  }));
-  start.textContent = text.start;
-  start.disabled = false;
-}));
-
-start.addEventListener('click', () => {
-  if (!selected) return;
-  try {
-    localStorage.setItem('spraysathi.welcome.v1', '1');
-    localStorage.setItem('spraysathi.lang.v1', selected);
-  } catch { /* Selection is repeated if this device blocks storage. */ }
-  location.href = './?lang=' + encodeURIComponent(selected);
-});
+const welcome=document.getElementById('welcome'), start=document.getElementById('welcomeStart');
+let selected='', crops=[], tank=15, step=1;
+try{if(new URLSearchParams(location.search).has('intro')||!localStorage.getItem('spraysathi.welcome.v1'))welcome.hidden=false;}catch{welcome.hidden=false;}
+const save=()=>{try{localStorage.setItem('spraysathi.lang.v1',selected);localStorage.setItem('spraysathi.crops.v1',JSON.stringify(crops));localStorage.setItem('spraysathi.tank.v1',String(tank));localStorage.setItem('spraysathi.welcome.v1','1');}catch{}};
+document.querySelectorAll('[data-welcome-lang]').forEach(b=>b.addEventListener('click',()=>{selected=b.dataset.welcomeLang;document.querySelectorAll('[data-welcome-lang]').forEach(x=>x.classList.toggle('selected',x===b));start.disabled=false;start.textContent='Next · Choose crops';}));
+document.querySelectorAll('[data-crop]').forEach(b=>b.addEventListener('click',()=>{const c=b.dataset.crop;crops=crops.includes(c)?crops.filter(x=>x!==c):[...crops,c];b.classList.toggle('selected',crops.includes(c));start.textContent=crops.length?'Next · Tank size':'Choose at least one crop';start.disabled=!crops.length;}));
+document.querySelectorAll('[data-tank]').forEach(b=>b.addEventListener('click',()=>{tank=Number(b.dataset.tank);document.querySelectorAll('[data-tank]').forEach(x=>x.classList.toggle('selected',x===b));start.disabled=false;}));
+start.addEventListener('click',()=>{if(step===1&&selected){step=2;document.getElementById('welcomeLangLabel').hidden=true;document.querySelector('.welcome-languages').hidden=true;document.getElementById('welcomeCrop').hidden=false;start.disabled=true;start.textContent='Choose at least one crop';return;}if(step===2&&crops.length){step=3;document.getElementById('welcomeCrop').hidden=true;document.getElementById('welcomeTank').hidden=false;start.disabled=true;start.textContent='Select tank size';return;}if(step===3){save();location.href='./?lang='+encodeURIComponent(selected);}});

@@ -10,6 +10,11 @@
   "scripts": {
     "start": "node server.js",
     "warm:tts": "node scripts/warm-tts.mjs",
+    "build:verified-db": "node scripts/build-verified-db.js",
     "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4"
   }
 }

@@ -177,6 +177,7 @@ function publicFilePath(pathname) {
     return null;
   }
   if (decoded.includes('\0') || decoded.startsWith('/.') || PRIVATE_FILES.has(decoded)) return null;
+  if (decoded === '/demo-labels') decoded = '/demo-labels.html';
   if (/^\/(?:lib|tests|scripts|node_modules)\//.test(decoded)) return null;
   if (decoded.startsWith('/data/') && !['/data/pesticides.json', '/data/product-identification.json', '/data/product-identification.csv'].includes(decoded)) return null;
   if (decoded === '/') decoded = '/index.html';
