@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips. */
-const VERSION = 'spray-sathi-v17';
+const VERSION = 'spray-sathi-v18';
 const SHELL = [
   './',
   './index.html',
@@ -21,8 +21,8 @@ const SHELL = [
   './js/scanner.js',
   './js/vendor/jsQR.js',
   './js/avatar.js',
-  './brand/avatar/avatar-idle-male.webp','./brand/avatar/avatar-listening-male.webp','./brand/avatar/avatar-thinking-male.webp','./brand/avatar/avatar-speaking-male.webp','./brand/avatar/avatar-danger-male.webp',
-  './brand/avatar/avatar-idle-female.webp','./brand/avatar/avatar-listening-female.webp','./brand/avatar/avatar-thinking-female.webp','./brand/avatar/avatar-speaking-female.webp','./brand/avatar/avatar-danger-female.webp',
+  './brand/avatar/avatar-idle-male.webp?v=2','./brand/avatar/avatar-listening-male.webp?v=2','./brand/avatar/avatar-thinking-male.webp?v=2','./brand/avatar/avatar-speaking-male.webp?v=2','./brand/avatar/avatar-danger-male.webp?v=2',
+  './brand/avatar/avatar-idle-female.webp?v=2','./brand/avatar/avatar-listening-female.webp?v=2','./brand/avatar/avatar-thinking-female.webp?v=2','./brand/avatar/avatar-speaking-female.webp?v=2','./brand/avatar/avatar-danger-female.webp?v=2',
   './js/diary.js','./js/sos.js','./js/share-card.js','./js/shelf.js','./js/xray.js',
   './js/resistance.js','./js/weather-advisory.js',
   './demo-labels.html','./demo-labels/valid.png','./demo-labels/expired.png','./demo-labels/banned.png',

@@ -1,6 +1,6 @@
 const AVATAR_STATES=['idle','listening','thinking','speaking','danger'];
 const AVATAR_GENDERS=['male','female'];
-const assetUrl=(state,gender)=>new URL(`./brand/avatar/avatar-${state}-${gender}.webp`,document.baseURI).href;
+const assetUrl=(state,gender)=>`${new URL(`./brand/avatar/avatar-${state}-${gender}.webp`,document.baseURI).href}?v=2`;
 
 // Warm the browser cache immediately; the service worker also precaches every variant.
 for(const gender of AVATAR_GENDERS)for(const state of AVATAR_STATES){const image=new Image();image.src=assetUrl(state,gender);}
