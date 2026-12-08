@@ -26,7 +26,7 @@ import { weatherAdvisory } from './weather-advisory.js';
 import { emergencyCard } from './sos.js';
 import { shareResult } from './share-card.js';
 import { shelfMarkup } from './shelf.js';
-import { installXray } from './xray.js';
+import { installXray, showXray } from './xray.js';
 import './avatar.js';
 
 const KCC_DIAL = '18001801551';
@@ -493,6 +493,8 @@ function setupInstallPrompt() {
 }
 
 async function boot() {
+  window.addEventListener('error',event=>{console.error('Spray Sathi runtime error',event.error||event.message);showBootFallback();});
+  window.addEventListener('unhandledrejection',event=>{console.error('Spray Sathi rejected startup task',event.reason);});
   loadPrefs();
   bindEvents();
   buildLangBar();
@@ -513,6 +515,8 @@ async function boot() {
     hello(pack().greeting, { rate: 0.92 });
   }, 900);
 }
+
+function showBootFallback(){if(!stageEl)return;stageEl.innerHTML='<section class="hero boot-fallback"><h1>Spray Sathi</h1><p>The full screen could not start. Voice and bottle scan controls are available below.</p><button class="orb" data-act="talk" aria-label="Speak to Spray Sathi">🎙️<strong>Tap to speak</strong></button><button class="btn ghost" data-act="scanFromHome">📷 Open camera</button><button class="btn danger" data-act="poisonHelp">🆘 Poison help</button></section>';}
 
 function buildLangBar() {
   const bar = document.getElementById('langs');
@@ -2327,6 +2331,7 @@ function bindEvents() {
       case 'settingsPanel':
         openSheet('settings');
         break;
+      case 'xray': showXray(); break;
       case 'closeSheet':
         closeSheet();
         break;
@@ -2431,4 +2436,4 @@ function bindEvents() {
   });
 }
 
-boot();
+boot().catch(error=>{console.error('Spray Sathi boot failed',error);showBootFallback();});

@@ -21,7 +21,7 @@ class KisanAvatar extends HTMLElement{
     const image=this.querySelector('.avatar-image');if(!image)return;
     const src=assetUrl(state,gender);
     this.dataset.state=state;this.dataset.gender=gender;this.style.setProperty('--mic-level',String(level));
-    if(image.dataset.src!==src){image.dataset.src=src;image.classList.remove('avatar-ready');image.onload=()=>requestAnimationFrame(()=>image.classList.add('avatar-ready'));image.onerror=()=>{image.alt='Kisan Sathi avatar image could not be loaded';};image.src=src;}
+    if(image.dataset.src!==src){image.dataset.src=src;image.classList.remove('avatar-ready');image.onload=()=>{this.dataset.loaded='true';document.getElementById('avatarFallback')?.setAttribute('hidden','');requestAnimationFrame(()=>image.classList.add('avatar-ready'));};image.onerror=()=>{this.dataset.loaded='error';image.alt='Kisan Sathi avatar image could not be loaded';document.getElementById('avatarFallback')?.removeAttribute('hidden');};image.src=src;}
     image.alt=`${gender==='female'?'Woman':'Man'} farmer companion, ${state}`;
     if(state==='danger'&&this.lastState!=='danger'){
       this.classList.remove('avatar-shake');void this.offsetWidth;this.classList.add('avatar-shake');

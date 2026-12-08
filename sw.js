@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips. */
-const VERSION = 'spray-sathi-v18';
+const VERSION = 'spray-sathi-v19';
 const SHELL = [
   './',
   './index.html',
