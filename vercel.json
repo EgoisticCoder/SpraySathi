@@ -1,13 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/[...route].js": {
-      "includeFiles": "data/pesticides.json",
+    "server.js": {
+      "includeFiles": "**/*",
       "maxDuration": 60
     }
   },
   "rewrites": [
-    { "source": "/", "destination": "/index.html" },
-    { "source": "/demo-labels", "destination": "/demo-labels.html" }
+    { "source": "/(.*)", "destination": "/server.js?route=/$1" }
   ]
 }

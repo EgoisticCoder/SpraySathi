@@ -415,7 +415,7 @@ async function handler(req, res) {
     // Vercel rewrites /api/* through this single function and preserves the
     // original route in `route`; local Node requests use req.url directly.
     const rewrittenRoute = url.searchParams.get('route');
-    if (rewrittenRoute?.startsWith('/api/')) {
+    if (rewrittenRoute?.startsWith('/')) {
       url.pathname = rewrittenRoute;
       url.searchParams.delete('route');
     }
