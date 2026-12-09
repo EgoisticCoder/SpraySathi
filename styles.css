@@ -3743,3 +3743,58 @@ body.sheet-open {
   color: #F8FAFC;
 }
 
+/* Friendly Home Quick Prompt Bar & Crop-Weather Recommendation Cards */
+.quick-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: min(100%, 540px);
+}
+
+.quick-pill {
+  min-height: 40px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line-strong);
+  background: #FFFFFF;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: var(--shadow-soft);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.quick-pill:hover {
+  background: var(--surface-2);
+  border-color: var(--primary);
+}
+
+.rec-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.weather-hubs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.weather-hubs small {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.scan-helper-tip {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+

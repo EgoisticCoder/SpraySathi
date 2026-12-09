@@ -20,12 +20,55 @@ const LEGACY_ID_MAP = {
   'monocrotophos-36': 'monocrotophos_36_sl'
 };
 
+const MONTH_NAME_MAP = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12
+};
+
+function expandYear(yy) {
+  const n = Number(yy);
+  if (!Number.isFinite(n)) return null;
+  if (yy.length === 4) return n;
+  return n < 80 ? 2000 + n : 1900 + n;
+}
+
 export function parseFlexibleDate(value) {
   const s = String(value || '').trim();
   if (!s) return { day: null, month: null };
 
+  // DD MON YYYY or DD-MON-YY (e.g., 15 OCT 2027, 06-Jun-28)
+  let m = /^(\d{1,2})[\s./-]+([a-z]{3,9})[\s./-]+(\d{2}|\d{4})$/i.exec(s);
+  if (m) {
+    const d = Number(m[1]);
+    const mo = MONTH_NAME_MAP[m[2].toLowerCase()];
+    const y = expandYear(m[3]);
+    if (mo && d >= 1 && d <= 31 && y) {
+      return { day: `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`, month: null };
+    }
+  }
+
+  // MON YYYY or MON-YY or MON/YYYY (e.g., JUN 2028, AUG/26)
+  m = /^([a-z]{3,9})[\s./-]+(\d{2}|\d{4})$/i.exec(s);
+  if (m) {
+    const mo = MONTH_NAME_MAP[m[1].toLowerCase()];
+    const y = expandYear(m[2]);
+    if (mo && y) {
+      return { day: null, month: `${y}-${String(mo).padStart(2, '0')}` };
+    }
+  }
+
   // YYYY-MM-DD or YYYY/MM/DD
-  let m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(s);
+  m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(s);
   if (m) {
     const y = Number(m[1]);
     const mo = Number(m[2]);
@@ -56,12 +99,12 @@ export function parseFlexibleDate(value) {
     }
   }
 
-  // MM/YYYY or MM-YYYY
-  m = /^(\d{1,2})[-/](\d{4})$/.exec(s);
+  // MM/YYYY, MM-YYYY, MM/YY, or MM-YY
+  m = /^(\d{1,2})[-/](\d{2}|\d{4})$/.exec(s);
   if (m) {
     const mo = Number(m[1]);
-    const y = Number(m[2]);
-    if (mo >= 1 && mo <= 12) {
+    const y = expandYear(m[2]);
+    if (mo >= 1 && mo <= 12 && y) {
       return { day: null, month: `${y}-${String(mo).padStart(2, '0')}` };
     }
   }
@@ -198,9 +241,9 @@ export function parseQrPayload(value, products = []) {
     }
   }
 
-  // 5. Arbitrary manufacturer QR text fallback (regex for EXP / BATCH / product brand)
+  // 5. Arbitrary manufacturer QR or OCR text fallback (regex for EXP / BATCH / product brand)
   if (!expiryDate && !expiryMonth) {
-    const expMatch = /(?:exp(?:iry)?|use\s*before|best\s*before)\s*[:=\s-]?\s*(\d{4}[-/]\d{1,2}(?:[-/]\d{1,2})?|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{1,2}[-/]\d{4})/i.exec(raw);
+    const expMatch = /(?:exp(?:iry|\.)?|use\s*before|best\s*before|valid\s*till|v\/t)\s*[:=\s.-]*(\d{1,2}[\s./-]+[a-z]{3,9}[\s./-]+\d{2,4}|[a-z]{3,9}[\s./-]+\d{2,4}|\d{4}[-/]\d{1,2}(?:[-/]\d{1,2})?|\d{1,2}[-/]\d{1,2}[-/]\d{4}|\d{1,2}[-/]\d{2,4})/i.exec(raw);
     if (expMatch) {
       const d = parseFlexibleDate(expMatch[1]);
       expiryDate = d.day;
@@ -208,7 +251,7 @@ export function parseQrPayload(value, products = []) {
     }
   }
   if (!batchCode) {
-    const batchMatch = /(?:batch|lot|b\.?\s*no\.?)\s*[:=\s-]?\s*([A-Z0-9-]{3,24})/i.exec(raw);
+    const batchMatch = /(?:batch(?:\s*no\.?)?|lot(?:\s*no\.?)?|b\.?\s*no\.?)\s*[:=\s.-]*([A-Z0-9-]{3,24})/i.exec(raw);
     if (batchMatch) batchCode = batchMatch[1];
   }
   if (!productId && products.length) {
@@ -227,6 +270,22 @@ export function parseQrPayload(value, products = []) {
     qrText: raw,
     format,
     localQr: true
+  };
+}
+
+/** Merge OCR visibleText findings when Vision returned text without structured dates/productId. */
+export function enrichInspectionFromVisibleText(inspection, products = []) {
+  if (!inspection || typeof inspection !== 'object') return inspection;
+  const text = `${inspection.qrText || ''} ${inspection.visibleText || ''}`.trim();
+  if (!text) return inspection;
+  const fallback = parseQrPayload(text, products);
+  if (!fallback) return inspection;
+  return {
+    ...inspection,
+    productId: inspection.productId || fallback.productId || null,
+    expiryDate: inspection.expiryDate || fallback.expiryDate || null,
+    expiryMonth: inspection.expiryMonth || fallback.expiryMonth || null,
+    batchCode: inspection.batchCode || fallback.batchCode || null
   };
 }
 
@@ -327,15 +386,68 @@ function getScanCanvas(width, height) {
 }
 
 /**
- * Decodes QR code from a live HTMLVideoElement using BarcodeDetector first,
- * falling back seamlessly to bundled `jsQR` offline on any browser.
+ * Builds a high-contrast grayscale RGBA copy from an RGBA pixel buffer to
+ * rescue faint or glare-washed QR codes printed on glossy bottles.
+ */
+export function enhanceContrastRgba(data, width, height) {
+  const out = new Uint8ClampedArray(data.length);
+  let minL = 255;
+  let maxL = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const lum = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+    if (lum < minL) minL = lum;
+    if (lum > maxL) maxL = lum;
+  }
+  const range = Math.max(24, maxL - minL);
+  for (let i = 0; i < data.length; i += 4) {
+    const lum = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+    const stretched = Math.max(0, Math.min(255, Math.round(((lum - minL) * 255) / range)));
+    out[i] = stretched;
+    out[i + 1] = stretched;
+    out[i + 2] = stretched;
+    out[i + 3] = 255;
+  }
+  return out;
+}
+
+function tryJsQrDecode(jsQR, imageData, w, h) {
+  const direct = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' });
+  if (direct?.data) return String(direct.data).slice(0, 600);
+  const stretched = enhanceContrastRgba(imageData.data, w, h);
+  const recovered = jsQR(stretched, w, h, { inversionAttempts: 'attemptBoth' });
+  if (recovered?.data) return String(recovered.data).slice(0, 600);
+  return null;
+}
+
+let cachedDetector = null;
+
+async function getBarcodeDetector() {
+  if (typeof window === 'undefined' || !('BarcodeDetector' in window)) return null;
+  if (cachedDetector) return cachedDetector;
+  try {
+    let formats = ['qr_code'];
+    if (typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+      const supported = await window.BarcodeDetector.getSupportedFormats();
+      const wanted = ['qr_code', 'data_matrix', 'aztec', 'ean_13', 'code_128', 'upc_a'].filter((f) => supported.includes(f));
+      if (wanted.length) formats = wanted;
+    }
+    cachedDetector = new window.BarcodeDetector({ formats });
+    return cachedDetector;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Decodes QR/barcodes from a live HTMLVideoElement using native BarcodeDetector
+ * first, then high-density center ROI + full-frame bundled `jsQR` with contrast rescue.
  */
 export async function decodeQrFromVideo(video) {
   if (!video || !video.videoWidth || !video.videoHeight) return null;
 
-  if (typeof window !== 'undefined' && 'BarcodeDetector' in window) {
+  const detector = await getBarcodeDetector();
+  if (detector) {
     try {
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
       const codes = await detector.detect(video);
       const raw = codes?.find((c) => c?.rawValue)?.rawValue?.slice(0, 600);
       if (raw) return { rawValue: raw, decoder: 'BarcodeDetector' };
@@ -347,26 +459,40 @@ export async function decodeQrFromVideo(video) {
   const jsQR = typeof globalThis !== 'undefined' ? globalThis.jsQR : null;
   if (typeof jsQR !== 'function') return null;
 
-  const maxW = 640;
-  const scale = Math.min(1, maxW / video.videoWidth);
-  const w = Math.max(64, Math.round(video.videoWidth * scale));
-  const h = Math.max(64, Math.round(video.videoHeight * scale));
+  // 1. Center 68% square crop matching the on-screen viewfinder box (sharper small QR modules)
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const cropSide = Math.round(Math.min(vw, vh) * 0.68);
+  if (cropSide >= 96) {
+    const sx = Math.round((vw - cropSide) / 2);
+    const sy = Math.round((vh - cropSide) / 2);
+    const roiDim = Math.min(640, cropSide);
+    const roiCanvas = getScanCanvas(roiDim, roiDim);
+    const roiCtx = roiCanvas?.getContext('2d', { willReadFrequently: true });
+    if (roiCtx) {
+      roiCtx.drawImage(video, sx, sy, cropSide, cropSide, 0, 0, roiDim, roiDim);
+      const roiRaw = tryJsQrDecode(jsQR, roiCtx.getImageData(0, 0, roiDim, roiDim), roiDim, roiDim);
+      if (roiRaw) return { rawValue: roiRaw, decoder: 'jsQR-ROI' };
+    }
+  }
+
+  // 2. Full-frame pass up to 960px wide
+  const maxW = 960;
+  const scale = Math.min(1, maxW / vw);
+  const w = Math.max(64, Math.round(vw * scale));
+  const h = Math.max(64, Math.round(vh * scale));
   const canvas = getScanCanvas(w, h);
   if (!canvas) return null;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   ctx.drawImage(video, 0, 0, w, h);
-  const imageData = ctx.getImageData(0, 0, w, h);
-  const decoded = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' });
-  if (decoded?.data) {
-    return { rawValue: String(decoded.data).slice(0, 600), decoder: 'jsQR' };
-  }
+  const raw = tryJsQrDecode(jsQR, ctx.getImageData(0, 0, w, h), w, h);
+  if (raw) return { rawValue: raw, decoder: 'jsQR' };
   return null;
 }
 
 /**
- * Decodes QR code and base64 JPEG from an uploaded/captured image File
- * for devices without live camera stream support.
+ * Decodes QR/barcode and crisp high-res JPEG from an uploaded/captured image File.
  */
 export async function inspectImageFile(file) {
   if (!file || typeof document === 'undefined') return { image: null, qrText: null };
@@ -378,10 +504,31 @@ export async function inspectImageFile(file) {
       el.onerror = reject;
       el.src = url;
     });
-    const maxW = 720;
-    const scale = Math.min(1, maxW / (img.naturalWidth || 720));
-    const w = Math.round((img.naturalWidth || 720) * scale);
-    const h = Math.round((img.naturalHeight || 720) * scale);
+
+    const detector = await getBarcodeDetector();
+    if (detector) {
+      try {
+        const codes = await detector.detect(img);
+        const found = codes?.find((c) => c?.rawValue)?.rawValue?.slice(0, 600);
+        if (found) {
+          const maxW = 1024;
+          const scale = Math.min(1, maxW / (img.naturalWidth || 1024));
+          const w = Math.round((img.naturalWidth || 1024) * scale);
+          const h = Math.round((img.naturalHeight || 1024) * scale);
+          const canvas = getScanCanvas(w, h);
+          const ctx = canvas?.getContext('2d');
+          ctx?.drawImage(img, 0, 0, w, h);
+          return { image: canvas ? canvas.toDataURL('image/jpeg', 0.86) : null, qrText: found };
+        }
+      } catch {
+        /* fallback to jsQR */
+      }
+    }
+
+    const maxW = 1024;
+    const scale = Math.min(1, maxW / (img.naturalWidth || 1024));
+    const w = Math.round((img.naturalWidth || 1024) * scale);
+    const h = Math.round((img.naturalHeight || 1024) * scale);
     const canvas = getScanCanvas(w, h);
     if (!canvas) return { image: null, qrText: null };
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -390,11 +537,9 @@ export async function inspectImageFile(file) {
     let qrText = null;
     const jsQR = globalThis.jsQR;
     if (typeof jsQR === 'function') {
-      const data = ctx.getImageData(0, 0, w, h);
-      const found = jsQR(data.data, w, h, { inversionAttempts: 'attemptBoth' });
-      if (found?.data) qrText = String(found.data).slice(0, 600);
+      qrText = tryJsQrDecode(jsQR, ctx.getImageData(0, 0, w, h), w, h);
     }
-    const image = canvas.toDataURL('image/jpeg', 0.78);
+    const image = canvas.toDataURL('image/jpeg', 0.86);
     return { image, qrText };
   } finally {
     URL.revokeObjectURL(url);

@@ -15,17 +15,30 @@ import {
   parseYesNo,
   parseCrop,
   parseTank,
+  checkCropRestriction,
   computeVerifiedDose,
   isProductBannedGlobally,
   formatNumber,
   safeHarvestDate,
   normalize
 } from '../lib/matcher.js';
-import { INTENTS, routeIntent, answerGeneralAgronomy } from '../lib/intent-router.js';
+import {
+  INTENTS,
+  routeIntent,
+  answerGeneralAgronomy,
+  recommendForCropAndWeather,
+  harvestWaitLookup
+} from '../lib/intent-router.js';
 import { checkTankMix } from '../lib/tank-mix.js';
 import { evaluateSprayWindow } from '../lib/weather-advisory.js';
 import * as V from './voice.js';
-import { parseQrPayload, validateExpiryAndBan, decodeQrFromVideo, inspectImageFile } from './scanner.js';
+import {
+  parseQrPayload,
+  enrichInspectionFromVisibleText,
+  validateExpiryAndBan,
+  decodeQrFromVideo,
+  inspectImageFile
+} from './scanner.js';
 import * as Store from './storage.js';
 import { renderAvatar, renderToxicityTriangle, preloadAvatarSet, normalizeAvatarState } from './avatar.js';
 import { renderOnboardingModal } from './welcome.js';
@@ -49,13 +62,27 @@ const DEMOS = [
 ];
 
 const QUICK_SAMPLES = [
+  { labelKey: 'sample8', label: '📷 Open Camera', utterance: 'Open camera' },
+  { labelKey: 'sample9', label: '🌾 Medicine for Potato in Rain?', utterance: 'What type of medicine should I use for potato in rainy weather?' },
+  { labelKey: 'sample10', label: '🌦️ Today\'s Spray Weather?', utterance: 'How is the weather today for spraying?' },
+  { labelKey: 'sample6', label: '🧪 Mix: Dithane + Coragen', utterance: 'Can I mix Dithane and Coragen?' },
   { labelKey: 'sample1', label: '🥔 Aloo + Dithane (15L)', utterance: 'Aalu mein jhulsa ke liye Dithane 15 liter tank' },
   { labelKey: 'sample2', label: '🍆 Baingan + Korajen', utterance: 'baingan mein korajen kitna dalu' },
   { labelKey: 'sample3', label: '🟡 Holud Oshudh (16L)', utterance: 'aalu te holud oshudh 16 liter tanki' },
   { labelKey: 'sample4', label: '🚨 Lal Dawa (Banned)', utterance: 'Aalu ke liye lal dawa 15 liter tank' },
   { labelKey: 'sample5', label: '⛔ Goal on Potato (Block)', utterance: 'Potato mein Goal dawa 15 liter' },
-  { labelKey: 'sample6', label: '🧪 Mix: Dithane + Coragen', utterance: 'Can I mix Dithane and Coragen?' },
+  { labelKey: 'sample11', label: '⏳ When Can I Harvest?', utterance: 'When can I harvest tomato after spraying Coragen?' },
   { labelKey: 'sample7', label: '⏰ Best time to spray?', utterance: 'What is the best time to spray and wear PPE?' }
+];
+
+const WEATHER_HUBS = [
+  { id: 'kolkata', name: 'Kolkata', lat: 22.5726, lon: 88.3639 },
+  { id: 'patna', name: 'Patna', lat: 25.5941, lon: 85.1376 },
+  { id: 'lucknow', name: 'Lucknow', lat: 26.8467, lon: 80.9462 },
+  { id: 'pune', name: 'Pune', lat: 18.5204, lon: 73.8567 },
+  { id: 'hyderabad', name: 'Hyderabad', lat: 17.3850, lon: 78.4867 },
+  { id: 'bengaluru', name: 'Bengaluru', lat: 12.9716, lon: 77.5946 },
+  { id: 'ludhiana', name: 'Ludhiana', lat: 30.9010, lon: 75.8573 }
 ];
 
 const DEMO_QRS = [
@@ -106,6 +133,8 @@ const state = {
   resistance: null,
   danger: null,
   agronomyReply: null,
+  recommendedProducts: [],
+  recommendedTitle: '',
   mixProductA: 'mancozeb_75_wp',
   mixProductB: 'chlorantraniliprole_18_5_sc',
   mixCrop: '',
@@ -117,7 +146,7 @@ const state = {
   interim: '',
   youSaid: '',
   diary: Store.loadDiarySync(),
-  weatherState: { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: '' },
+  weatherState: { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: '' },
   xray: createXrayStore(),
   isDemo: false,
   demoVision: false,
@@ -125,6 +154,7 @@ const state = {
   demoOpen: false,
   micSupported: V.recognitionSupported() || V.captureSupported(),
   isSpeaking: false,
+  voiceLoading: false,
   greeted: false,
   session: 0,
   cameraState: 'idle',
@@ -154,6 +184,10 @@ const logoTapTimes = [];
 V.setVoicePreferences(state.voicePrefs);
 V.onSpeechStateChange((speaking) => {
   state.isSpeaking = speaking;
+  syncAvatarDOM();
+});
+V.onVoiceLoadingChange((loading) => {
+  state.voiceLoading = loading;
   syncAvatarDOM();
 });
 
@@ -283,12 +317,15 @@ function currentAvatarState() {
   if (state.phase === 'banned' || state.phase === 'sos') return 'danger';
   if (state.isSpeaking) return 'speaking';
   if (state.phase === 'listening') return 'listening';
-  if (state.phase === 'thinking' || state.phase === 'vision') return 'thinking';
+  if (state.voiceLoading || state.phase === 'thinking' || state.phase === 'vision') return 'thinking';
   return 'idle';
 }
 
 function avatarStatusText(avState) {
   const t = pack();
+  if (state.voiceLoading && !state.isSpeaking) {
+    return t.voiceLoadingLabel || 'Preparing Sarvam voice…';
+  }
   const s = normalizeAvatarState(avState);
   switch (s) {
     case 'listening': return t.avatarListen;
@@ -547,7 +584,9 @@ async function boot() {
   registerServiceWorker();
   V.initVoices();
 
-  await Promise.all([loadProducts(), loadHealth()]);
+  const healthTask = loadHealth();
+  V.setHealthPromise(healthTask);
+  await Promise.all([loadProducts(), healthTask]);
   updateConnectivityUI();
   render();
   checkDueReminders();
@@ -796,6 +835,13 @@ function idleView() {
       ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
       <p class="example">💡 ${esc(t.example)}</p>
 
+      <div class="quick-action-row" aria-label="Quick voice shortcuts">
+        <button class="quick-pill" data-act="scanFromHome" type="button">${esc(t.sample8 || '📷 Open Camera')}</button>
+        <button class="quick-pill" data-act="sampleUtterance" data-utterance="${esc(`What type of medicine should I use for ${state.onboarding.primaryCrops?.[0] || 'Potato'} in rainy weather?`)}" type="button">${esc(t.sample9 || '🌾 Crop + Weather Medicine?')}</button>
+        <button class="quick-pill" data-act="openMix" type="button">🧪 ${esc(t.mixBtn)}</button>
+        <button class="quick-pill" data-act="weatherCheck" type="button">🌦️ ${esc(t.navWeather)}</button>
+      </div>
+
       <details class="samples-drawer">
         <summary>🗣️ ${esc(t.quickSamplesTitle)}</summary>
         <div class="sample-chips">
@@ -842,14 +888,30 @@ function thinkingView() {
 function askView() {
   const t = pack();
   const agro = state.agronomyReply;
+  const recs = state.recommendedProducts || [];
   return `
     <section class="hero hero-ask">
       ${renderAvatar(currentAvatarState(), avatarStatusText(currentAvatarState()), activeGender())}
 
       ${agro ? `
         <article class="agro-card ${agro.blockedByGuardrail ? 'is-guarded' : ''}">
-          <span class="pill ${agro.blockedByGuardrail ? 'amber' : 'green'}">${agro.blockedByGuardrail ? esc(t.guardrailBadge || '🛡️ SAFETY GUARDRAIL') : '🌿 ' + esc(t.agronomyTitle)}</span>
+          <span class="pill ${agro.blockedByGuardrail ? 'amber' : 'green'}">${agro.blockedByGuardrail ? esc(t.guardrailBadge || '🛡️ SAFETY GUARDRAIL') : '🌿 ' + esc(state.recommendedTitle || t.agronomyTitle)}</span>
           <p>${esc(agro.text)}</p>
+          ${recs.length ? `
+            <small>${esc(t.tapMedicineHint || 'Tap any verified medicine below to check exact tank dose')}</small>
+            <div class="rec-list">
+              ${recs.map((p) => `
+                <button class="shelf-product-card" data-act="suggestProduct" data-id="${esc(p.id)}" type="button">
+                  <span class="tri-dot ${esc(p.toxicity_color || 'yellow')}" aria-hidden="true"></span>
+                  <div>
+                    <strong>${esc(productLabel(p))}</strong>
+                    <small>${esc(p.active_ingredient)} · ${esc(p.moa_group || '')}</small>
+                  </div>
+                  <span aria-hidden="true">→</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
           <div class="row-actions">
             <button class="btn ghost" data-act="replayAgronomy" type="button">🔊 ${esc(t.speakAgain)}</button>
             <button class="btn primary" data-act="talk" type="button">🎤 ${esc(t.speakBtn)}</button>
@@ -1133,13 +1195,26 @@ function weatherView() {
       </div>
       <div class="weather-card">
         ${w.loading ? `<p>${esc(t.weatherChecking || 'Checking 4-hour local rain probability and wind speed…')}</p>` : `
+          ${w.locationName ? `<span class="pill green">📍 ${esc(w.locationName)}</span>` : ''}
           ${w.advisory ? renderTrafficLightCard(w.advisory) : `<p class="weather-summary">${esc(t.weatherPrompt || 'Tap below to check the 4-hour spray traffic light.')}</p>`}
-          ${w.rain != null ? `<div class="slots"><div class="slot"><span>🌧️</span><div><small>${esc(t.weatherRainLabel || 'Rain Chance (4h)')}</small><strong>${w.rainProb}% (${w.rain} mm/h)</strong></div></div><div class="slot"><span>💨</span><div><small>${esc(t.weatherWindLabel || 'Peak Wind')}</small><strong>${w.wind} km/h</strong></div></div></div>` : ''}
+          ${w.rain != null ? `<div class="slots">
+            ${w.temp != null ? `<div class="slot"><span>🌡️</span><div><small>${esc(t.weatherTempLabel || 'Temperature')}</small><strong>${formatNumber(w.temp)} °C</strong></div></div>` : ''}
+            <div class="slot"><span>🌧️</span><div><small>${esc(t.weatherRainLabel || 'Rain Chance (4h)')}</small><strong>${w.rainProb}% (${w.rain} mm/h)</strong></div></div>
+            <div class="slot"><span>💨</span><div><small>${esc(t.weatherWindLabel || 'Peak Wind')}</small><strong>${w.wind} km/h</strong></div></div>
+          </div>` : ''}
           ${w.error ? `<p class="warn-box">${esc(w.error)}</p>` : ''}
         `}
         <div class="row-actions">
           <button class="btn primary" data-act="refreshWeather" type="button">${esc(t.weatherRefreshBtn || '🔄 Check Forecast')}</button>
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
+        </div>
+        <div class="weather-hubs">
+          <small>${esc(t.weatherHubLabel || 'Or pick a nearby farming hub:')}</small>
+          <div class="sample-chips">
+            ${WEATHER_HUBS.map((h) => `
+              <button class="sample-chip" data-act="weatherHub" data-hub="${h.id}" type="button">📍 ${esc(h.name)}</button>
+            `).join('')}
+          </div>
         </div>
         <div class="weather-sim-row">
           <small>${esc(t.weatherSimLabel || 'Test Offline Weather Scenarios:')}</small>
@@ -1235,6 +1310,7 @@ function cameraView() {
         <p class="vision-note">${esc(note)}</p>
         <div class="row-actions">
           <button class="btn ghost" data-act="closeCam" type="button">✕ ${esc(t.cancel)}</button>
+          <button class="btn primary" data-act="captureScan" type="button" ${state.cameraState !== 'live' ? 'hidden' : ''}>${esc(t.scanCaptureBtn || '📸 Read Bottle Label')}</button>
           <button class="btn" id="openCamBtn" data-act="openCam" type="button" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
         </div>
       </div>
@@ -1265,62 +1341,90 @@ async function poisonHelp(entryId = null) {
   await speak(message, { slow: true });
 }
 
-function weatherCheck() {
+async function fetchForecastForCoords(latitude, longitude, locationLabel = '') {
+  const t = pack();
+  try {
+    const query = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+      hourly: 'precipitation_probability,precipitation,wind_speed_10m,temperature_2m',
+      forecast_days: '2',
+      timezone: 'auto'
+    });
+    const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
+    if (!response.ok) throw new Error('forecast');
+    const data = await response.json();
+    const hours = data.hourly?.time || [];
+    const now = Date.now();
+    let indices = hours
+      .map((time, i) => ({ at: new Date(time).getTime(), i }))
+      .filter((x) => Number.isFinite(x.at) && x.at >= now - 1800000 && x.at <= now + 4 * 3600000);
+    if (!indices.length && hours.length) {
+      const hr = Math.min(hours.length - 1, new Date().getHours());
+      indices = [0, 1, 2, 3].map((off) => ({ i: Math.min(hours.length - 1, hr + off) }));
+    }
+    const rainProb = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation_probability?.[x.i] || 0)), 0);
+    const rain = Math.round(indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation?.[x.i] || 0)), 0) * 10) / 10;
+    const wind = Math.round(indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_speed_10m?.[x.i] || 0)), 0));
+    const tempRaw = data.hourly.temperature_2m?.[indices[0]?.i ?? 0];
+    const temp = Number.isFinite(Number(tempRaw)) ? Math.round(Number(tempRaw)) : null;
+
+    const advisory = evaluateSprayWindow({
+      rainProbPercent: rainProb,
+      rainMm: rain,
+      windSpeedKmh: wind,
+      beeToxic: Boolean(state.result?.product?.bee_toxic),
+      localHour: new Date().getHours(),
+      lang: state.lang
+    });
+    state.weatherState = { loading: false, temp, rainProb, rain, wind, locationName: locationLabel, advisory, error: '' };
+    render();
+    const prefix = temp != null ? `${temp}°C. ` : '';
+    speak(`${prefix}${advisory.spokenAdvisory}`);
+  } catch {
+    const message = t.weatherOfflineErr || 'Weather forecast could not be reached offline. Look at the sky and wind before spraying.';
+    state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: locationLabel, advisory: null, error: message };
+    render();
+    speak(message);
+  }
+}
+
+function weatherCheck({ hubId = null } = {}) {
   const t = pack();
   invalidate();
   stopAudioInput();
   closeCamera();
   state.activeTab = 'weather';
   state.phase = 'weather';
+
+  if (hubId) {
+    const hub = WEATHER_HUBS.find((h) => h.id === hubId);
+    if (hub) {
+      state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: hub.name, advisory: null, error: '' };
+      render();
+      fetchForecastForCoords(hub.lat, hub.lon, hub.name);
+      return;
+    }
+  }
+
   if (!navigator.geolocation) {
-    state.weatherState = { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: t.weatherGeoUnsupported || 'Location unavailable on this device. Check local sky and wind before spraying.' };
+    state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: 'Kolkata', advisory: null, error: '' };
     render();
+    fetchForecastForCoords(WEATHER_HUBS[0].lat, WEATHER_HUBS[0].lon, WEATHER_HUBS[0].name);
     return;
   }
-  state.weatherState = { loading: true, rainProb: 0, rain: null, wind: null, advisory: null, error: '' };
+  state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: '' };
   render();
   navigator.geolocation.getCurrentPosition(
-    async ({ coords }) => {
-      try {
-        const query = new URLSearchParams({
-          latitude: String(coords.latitude),
-          longitude: String(coords.longitude),
-          hourly: 'precipitation_probability,precipitation,wind_speed_10m',
-          forecast_days: '1',
-          timezone: 'auto'
-        });
-        const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
-        if (!response.ok) throw new Error('forecast');
-        const data = await response.json();
-        const hours = data.hourly?.time || [];
-        const now = Date.now();
-        const indices = hours.map((time, i) => ({ at: new Date(time).getTime(), i })).filter((x) => x.at >= now && x.at <= now + 4 * 3600000);
-        const rainProb = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation_probability?.[x.i] || 0)), 0);
-        const rain = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation?.[x.i] || 0)), 0);
-        const wind = indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_speed_10m?.[x.i] || 0)), 0);
-        const advisory = evaluateSprayWindow({
-          rainProbPercent: rainProb,
-          rainMm: rain,
-          windSpeedKmh: wind,
-          beeToxic: Boolean(state.result?.product?.bee_toxic),
-          localHour: new Date().getHours(),
-          lang: state.lang
-        });
-        state.weatherState = { loading: false, rainProb, rain, wind, advisory, error: '' };
-        render();
-        speak(advisory.spokenAdvisory);
-      } catch {
-        const message = t.weatherOfflineErr || 'Weather forecast could not be reached offline. Look at the sky and wind before spraying.';
-        state.weatherState = { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: message };
-        render();
-        speak(message);
-      }
+    ({ coords }) => {
+      fetchForecastForCoords(coords.latitude, coords.longitude, 'GPS Location');
     },
     () => {
-      state.weatherState = { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: t.weatherGeoDenied || 'Location permission not granted. Check local forecast before spraying.' };
-      render();
+      // Automatically fall back to live regional farm forecast if GPS permission is denied indoors
+      const fallbackHub = WEATHER_HUBS[0];
+      fetchForecastForCoords(fallbackHub.lat, fallbackHub.lon, `${fallbackHub.name} (Default)`);
     },
-    { enableHighAccuracy: false, timeout: 10000, maximumAge: 900000 }
+    { enableHighAccuracy: false, timeout: 7000, maximumAge: 900000 }
   );
 }
 
@@ -1606,6 +1710,8 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
   state.youSaid = text.trim();
   state.interim = '';
   state.agronomyReply = null;
+  state.recommendedProducts = [];
+  state.recommendedTitle = '';
 
   const routed = routeIntent(text, state.products);
   const topScore = routed.parsed?.scores?.[0]?.score ?? null;
@@ -1632,13 +1738,98 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
   }
 
   if (routed.intent === INTENTS.SCAN_BOTTLE) {
-    startVision(state.products, { demo: false });
+    startVision(state.products, { demo: false, speakPrompt: t.cameraHint });
+    return;
+  }
+
+  if (routed.intent === INTENTS.DIARY_CHECK) {
+    invalidate();
+    stopAudioInput();
+    closeCamera();
+    state.activeTab = 'diary';
+    state.phase = 'diary';
+    render();
+    if (state.diary[0]) replayDiaryEntry(state.diary[0].id);
+    else speak(t.diaryEmpty);
     return;
   }
 
   if (routed.intent === INTENTS.SPRAY_WEATHER) {
     weatherCheck();
     return;
+  }
+
+  if (routed.intent === INTENTS.CROP_MEDICINE_RECOMMEND) {
+    const targetCrop = routed.parsed?.crop || state.onboarding.primaryCrops?.[0] || 'Potato';
+    const rec = recommendForCropAndWeather({
+      crop: targetCrop,
+      pest: routed.parsed?.pest || null,
+      weatherCondition: routed.weatherCondition || null,
+      products: state.products,
+      lang: state.lang
+    });
+    state.slots = mergeSlots(state.slots, { crop: rec.crop, tank: routed.parsed?.tank });
+    state.recommendedProducts = rec.products;
+    state.recommendedTitle = t.cropWeatherRecTitle || '🌿 Verified Medicines';
+    state.agronomyReply = { allowed: true, blockedByGuardrail: false, text: rec.text };
+    state.phase = 'ask';
+    state.question = rec.text;
+    updateXray({
+      stage2: {
+        recordId: rec.products.map((p) => p.id).join(', ') || 'NONE',
+        moaGroup: rec.weatherCondition || 'crop-lookup',
+        citation: 'CIBRC Verified Crop Shelf',
+        formula: 'Dose withheld until medicine confirmed',
+        guardrail: 'PASS'
+      }
+    });
+    render();
+    speak(rec.text);
+    return;
+  }
+
+  if (routed.intent === INTENTS.HARVEST_WAIT_PHI && routed.parsed?.product) {
+    const prod = routed.parsed.product;
+    const activeCrop = routed.parsed.crop || state.onboarding.primaryCrops?.[0] || prod.approved_crops?.[0]?.crop;
+    const waitInfo = harvestWaitLookup({ product: prod, crop: activeCrop, lang: state.lang });
+    if (waitInfo?.blocked) {
+      showDangerStop({ product: prod, crop: activeCrop, reason: waitInfo.reason, order: waitInfo.message, message: waitInfo.message });
+      return;
+    }
+    if (waitInfo) {
+      state.agronomyReply = { allowed: true, blockedByGuardrail: false, text: waitInfo.text };
+      state.recommendedTitle = t.phiTitle;
+      state.phase = 'ask';
+      state.question = waitInfo.text;
+      render();
+      speak(waitInfo.text);
+      return;
+    }
+  }
+
+  if (routed.intent === INTENTS.BAN_SAFETY_CHECK) {
+    const prod = routed.parsed?.product || routed.parsed?.candidates?.[0];
+    if (prod) {
+      const targetCrop = routed.parsed?.crop || null;
+      const restriction = checkCropRestriction(prod, targetCrop);
+      if (isProductBannedGlobally(prod) || (restriction.blocked && restriction.reason === 'crop_banned')) {
+        showDangerStop({
+          product: prod,
+          crop: targetCrop,
+          reason: restriction.reason || 'banned',
+          order: restriction.order || prod.restriction_order,
+          message: restriction.message || prod.restriction_order
+        });
+        return;
+      }
+      state.slots = mergeSlots(state.slots, {
+        product: prod,
+        crop: targetCrop || state.onboarding.primaryCrops?.[0] || prod.approved_crops?.[0]?.crop || 'Potato',
+        tank: routed.parsed?.tank || state.onboarding.defaultTankLiters || 15
+      });
+      showConfirm(prod);
+      return;
+    }
   }
 
   if (routed.intent === INTENTS.TANK_MIX_CHECK) {
@@ -1651,6 +1842,7 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
       return;
     }
     render();
+    speak(t.mixPromptOpen || 'Select two bottles below to check tank-mix compatibility.');
     return;
   }
 
@@ -1687,7 +1879,11 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
   const { product, crop, tank } = state.slots;
 
   if (!product && crop && state.slots.pest) {
-    askQuestion(t.savedMatches, { listen: false });
+    const rec = recommendForCropAndWeather({ crop, pest: state.slots.pest, products: state.products, lang: state.lang });
+    state.recommendedProducts = rec.products;
+    state.recommendedTitle = t.cropWeatherRecTitle || '🌿 Verified Medicines';
+    state.agronomyReply = { allowed: true, blockedByGuardrail: false, text: rec.text };
+    askQuestion(rec.text, { listen: false });
     return;
   }
 
@@ -2127,7 +2323,7 @@ function startQrContinuousLoop(session) {
       clearTimer('qrLoop');
       handleDecodedQr(decoded.rawValue, decoded.decoder);
     }
-  }, 300);
+  }, 220);
 }
 
 function handleDecodedQr(rawQr, decoderName = 'jsQR Offline') {
@@ -2193,11 +2389,15 @@ function scheduleScan(session, demo, ms) {
       syncVision();
       return;
     }
+    // Keep continuous live QR scanning uninterrupted when cloud vision OCR isn't active
+    if (!demo && !state.server.vision) {
+      return;
+    }
     finishScan();
   }, ms);
 }
 
-async function startVision(candidates, { demo = false } = {}) {
+async function startVision(candidates, { demo = false, speakPrompt = null } = {}) {
   const list = candidates?.length ? candidates : state.products;
   if (!list.length) return;
   invalidate();
@@ -2214,7 +2414,7 @@ async function startVision(candidates, { demo = false } = {}) {
   state.demoVision = demo;
   render();
   const session = state.session;
-  speak(pack().ambiguousSay);
+  speak(speakPrompt || pack().ambiguousSay);
   openCamera();
   scheduleScan(session, demo, demo ? 2200 : 3200);
   syncVision();
@@ -2288,6 +2488,8 @@ function syncVision() {
   if (note) note.hidden = state.cameraState !== 'denied';
   const openBtn = document.getElementById('openCamBtn');
   if (openBtn) openBtn.hidden = state.cameraState === 'live' || state.cameraState === 'starting';
+  const capBtn = screen.querySelector('[data-act="captureScan"]');
+  if (capBtn) capBtn.hidden = state.cameraState !== 'live';
   attachCamera();
 }
 
@@ -2313,6 +2515,7 @@ async function identifyWithAI(videoOrImage = null) {
     id: product.id,
     brand: product.brand,
     chemical: product.active_ingredient || product.chemical,
+    aliases: product.popular_brands || [],
     packet: product.packet?.hints?.en || product.toxicity_triangle || ''
   }));
   try {
@@ -2323,8 +2526,12 @@ async function identifyWithAI(videoOrImage = null) {
       signal: AbortSignal.timeout(18000)
     });
     if (!response.ok) return qrText ? parseQrPayload(qrText, state.products) : null;
-    const result = await response.json();
-    return result && typeof result === 'object' ? { ...result, qrText: result.qrText || qrText } : null;
+    const rawResult = await response.json();
+    const result = enrichInspectionFromVisibleText(
+      rawResult && typeof rawResult === 'object' ? { ...rawResult, qrText: rawResult.qrText || qrText } : null,
+      state.products
+    );
+    return result;
   } catch {
     return qrText ? parseQrPayload(qrText, state.products) : null;
   }
@@ -2461,6 +2668,8 @@ function resetFlow() {
   state.resistance = null;
   state.danger = null;
   state.agronomyReply = null;
+  state.recommendedProducts = [];
+  state.recommendedTitle = '';
   state.scanInspection = null;
   state.selectedSosId = null;
   state.entry = null;
@@ -2890,6 +3099,9 @@ function bindEvents() {
       case 'refreshWeather':
         weatherCheck();
         break;
+      case 'weatherHub':
+        weatherCheck({ hubId: target.dataset.hub });
+        break;
       case 'simWeather': {
         const scenario = target.dataset.scenario;
         const presets = {
@@ -3167,8 +3379,11 @@ function bindEvents() {
       case 'openCam':
         openCamera();
         break;
+      case 'captureScan':
+        finishScan();
+        break;
       case 'scanFromHome':
-        startVision(state.products, { demo: false });
+        startVision(state.products, { demo: false, speakPrompt: pack().cameraHint });
         break;
       case 'simQr':
         if (target.dataset.qr) handleDecodedQr(target.dataset.qr, 'Stage QR Tap');

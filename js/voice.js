@@ -12,13 +12,31 @@ let cachedVoices = [];
 let cloud = { tts: false, stt: false };
 let voicePrefs = { gender: 'female', slow: false };
 let speechObserver = null;
+let voiceLoadingObserver = null;
 let activeAudio = null;
 let activeAudioUrl = null;
 let activeAbort = null;
 let speakSeq = 0;
+let healthPending = null;
 
 export function setCloudCapabilities(next = {}) {
   cloud = { tts: Boolean(next.tts), stt: Boolean(next.stt) };
+}
+
+export function setHealthPromise(promise) {
+  healthPending = promise || null;
+}
+
+export function onVoiceLoadingChange(callback) {
+  voiceLoadingObserver = typeof callback === 'function' ? callback : null;
+}
+
+function notifyVoiceLoading(loading) {
+  try {
+    voiceLoadingObserver?.(Boolean(loading));
+  } catch {
+    /* best effort */
+  }
 }
 
 export function cloudCapabilities() {
@@ -96,6 +114,7 @@ export function stopSpeech() {
     /* noop */
   }
   activeAbort = null;
+  notifyVoiceLoading(false);
   stopActiveAudio();
   notifySpeaking(false);
   if (!synth) return;
@@ -221,11 +240,14 @@ async function speakCloud(text, lang, rate, gender, seq) {
   if (!response?.ok) {
     const controller = new AbortController();
     activeAbort = controller;
-    const timer = setTimeout(() => controller.abort(), 9000);
+    // Give Sarvam backend priority: wait cleanly up to 24s before falling back to device TTS
+    const timer = setTimeout(() => controller.abort(), 24000);
+    notifyVoiceLoading(true);
     try {
       response = await fetch(url, { signal: controller.signal, headers: { Accept: 'audio/mpeg' } });
     } finally {
       clearTimeout(timer);
+      notifyVoiceLoading(false);
       if (activeAbort === controller) activeAbort = null;
     }
     if (!response.ok) return false;
@@ -234,7 +256,7 @@ async function speakCloud(text, lang, rate, gender, seq) {
 
   const blob = await response.blob();
   if (!blob.size || seq !== speakSeq) return false;
-  return playBlob(blob, seq, 4500 + text.length * 100);
+  return playBlob(blob, seq, 6500 + text.length * 110);
 }
 
 function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
@@ -306,10 +328,21 @@ export async function speak(text, lang = 'hi-IN', opts = {}) {
   const pitch = opts.pitch;
   const normalized = normalizeLang(lang);
 
+  // If health probe is still in-flight during boot, wait briefly so Sarvam priority is respected
+  if (!cloud.tts && healthPending) {
+    try {
+      await Promise.race([healthPending, new Promise((r) => setTimeout(r, 2500))]);
+    } catch {
+      /* ignore */
+    }
+    if (seq !== speakSeq) return false;
+  }
+
   if (cloud.tts) {
     try {
       if (await speakCloud(String(text), normalized, effectiveRate, gender, seq)) return true;
     } catch {
+      notifyVoiceLoading(false);
       /* Fall through seamlessly to browser speechSynthesis */
     }
     if (seq !== speakSeq) return false;
@@ -749,7 +782,7 @@ export async function transcribe(blob, mime, language = 'en') {
   };
 }
 
-export function captureFrame(video, maxWidth = 720) {
+export function captureFrame(video, maxWidth = 1024) {
   const width = video?.videoWidth || 0;
   const height = video?.videoHeight || 0;
   if (!width || !height) return null;
@@ -760,7 +793,7 @@ export function captureFrame(video, maxWidth = 720) {
   const context = canvas.getContext('2d');
   if (!context) return null;
   context.drawImage(video, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL('image/jpeg', 0.72);
+  return canvas.toDataURL('image/jpeg', 0.86);
 }
 
 export async function warmVoice(text, lang, rate = 0.9, gender = 'female') {
