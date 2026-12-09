@@ -7,6 +7,9 @@
  * Tier 3: Visual tap-to-speak sample chips / crop-medicine picker in `app.js`.
  */
 
+import { installAudioUnlock, unlockAudioNow, getSharedAudioElement, getSharedAudioContext } from './audio-unlock.js';
+
+const CLOUD_TIMEOUT_MS = 4500;
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 let cachedVoices = [];
 let cloud = { tts: false, stt: false };
@@ -18,6 +21,8 @@ let activeAudioUrl = null;
 let activeAbort = null;
 let speakSeq = 0;
 let healthPending = null;
+
+if (typeof document !== 'undefined') installAudioUnlock();
 
 export function setCloudCapabilities(next = {}) {
   cloud = { tts: Boolean(next.tts), stt: Boolean(next.stt) };
@@ -128,8 +133,12 @@ export function stopSpeech() {
 function stopActiveAudio() {
   if (activeAudio) {
     try {
+      activeAudio.onplaying = null;
+      activeAudio.onended = null;
+      activeAudio.onerror = null;
       activeAudio.pause();
-      activeAudio.src = '';
+      activeAudio.removeAttribute?.('src');
+      activeAudio.load?.();
     } catch {
       /* noop */
     }
@@ -205,10 +214,16 @@ async function playBlob(blob, seq, timeoutMs) {
     };
 
     const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
+    const shared = getSharedAudioElement();
+    const audio = shared || new Audio();
     activeAudio = audio;
     activeAudioUrl = url;
+    audio.onplaying = null;
+    audio.onended = null;
+    audio.onerror = null;
+    audio.volume = 1;
     audio.preload = 'auto';
+    audio.src = url;
     audio.onplaying = () => {
       if (seq === speakSeq) notifySpeaking(true);
     };
@@ -217,7 +232,12 @@ async function playBlob(blob, seq, timeoutMs) {
     timer = setTimeout(() => finish(false), Math.max(5000, timeoutMs));
 
     notifySpeaking(true);
-    audio.play().catch(() => finish(false));
+    try {
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') p.catch(() => finish(false));
+    } catch {
+      finish(false);
+    }
   });
 }
 
@@ -240,17 +260,19 @@ async function speakCloud(text, lang, rate, gender, seq) {
   if (!response?.ok) {
     const controller = new AbortController();
     activeAbort = controller;
-    // Give Sarvam backend priority: wait cleanly up to 24s before falling back to device TTS
-    const timer = setTimeout(() => controller.abort(), 24000);
+    // Strict 4.5s client timeout so slow conference Wi-Fi or zero API credit falls back seamlessly
+    const timer = setTimeout(() => controller.abort(), CLOUD_TIMEOUT_MS);
     notifyVoiceLoading(true);
     try {
       response = await fetch(url, { signal: controller.signal, headers: { Accept: 'audio/mpeg' } });
+    } catch {
+      return false;
     } finally {
       clearTimeout(timer);
       notifyVoiceLoading(false);
       if (activeAbort === controller) activeAbort = null;
     }
-    if (!response.ok) return false;
+    if (!response?.ok) return false;
     putCachedResponse(url, response.clone());
   }
 
@@ -357,6 +379,7 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
  */
 export async function speak(text, lang = 'hi-IN', opts = {}) {
   if (!text) return false;
+  unlockAudioNow();
   const seq = ++speakSeq;
   stopActiveAudio();
   try {
@@ -810,6 +833,8 @@ export async function transcribe(blob, mime, language = 'en') {
     hinglish: 'hinglish'
   }[language] || 'unknown';
 
+  const controller = new AbortController();
+  const abortTimer = setTimeout(() => controller.abort(), CLOUD_TIMEOUT_MS);
   let response;
   try {
     response = await fetch('/api/stt', {
@@ -819,10 +844,12 @@ export async function transcribe(blob, mime, language = 'en') {
         'X-Speech-Language': langHeader
       },
       body: audio,
-      signal: AbortSignal.timeout(35000)
+      signal: controller.signal
     });
   } catch {
     throw new Error('network');
+  } finally {
+    clearTimeout(abortTimer);
   }
 
   if (!response.ok) throw new Error(`stt-${response.status}`);
@@ -929,10 +956,13 @@ export function stopSiren() {
 }
 
 export function beep(kind = 'tap') {
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
+  const ctx = getSharedAudioContext() || (() => {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    return Ctx ? new Ctx() : null;
+  })();
+  if (!ctx) return;
   try {
-    const ctx = new Ctx();
+    if (ctx.state === 'suspended') ctx.resume?.().catch(() => {});
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     const freq = kind === 'ok' ? 880 : kind === 'warn' ? 320 : 620;
@@ -946,7 +976,6 @@ export function beep(kind = 'tap') {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
     osc.start(now);
     osc.stop(now + 0.2);
-    setTimeout(() => ctx.close().catch(() => {}), 400);
   } catch {
     /* noop */
   }

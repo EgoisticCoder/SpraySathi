@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v22';
+const VERSION = 'spray-sathi-v23';
 const SHELL = [
   './',
   './index.html',
@@ -23,8 +23,10 @@ const SHELL = [
   './icons/spray-sathi-512.png',
   './icons/spray-sathi-maskable-512.png',
   './js/app.js',
+  './js/audio-unlock.js',
   './js/avatar.js',
   './js/welcome.js',
+  './js/judge-showcase.js',
   './js/about.js',
   './js/demo-labels.js',
   './js/diary.js',
@@ -43,10 +45,12 @@ const SHELL = [
   './js/vendor/qr-encode.js',
   './lib/matcher.js',
   './lib/intent-router.js',
+  './lib/safety-guard.js',
   './lib/tank-mix.js',
   './lib/resistance.js',
   './lib/weather-advisory.js',
   './data/verified-pesticides.json',
+  './data/safety-stats.json',
   './data/pesticides.json',
   './data/product-identification.json',
   './data/product-identification.csv'
@@ -95,7 +99,7 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') {
     const cacheTarget = url.pathname === '/demo-labels' || url.pathname === '/demo-labels.html'
       ? './demo-labels.html'
-      : url.pathname === '/about.html'
+      : url.pathname === '/about' || url.pathname === '/about.html'
         ? './about.html'
         : './index.html';
     event.respondWith(

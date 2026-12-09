@@ -105,7 +105,9 @@ export function renderHospitalSosView({
 }) {
   // Choose selected diary entry, or most recent diary entry, or active result product
   const recentWithId = diary.slice(0, 6);
-  let activeEntry = selectedSosId ? diary.find((e) => e.id === selectedSosId) : recentWithId[0] || null;
+  let activeEntry = selectedSosId
+    ? (diary.find((e) => e.id === selectedSosId) || diary.find((e) => e.productId === selectedSosId) || null)
+    : recentWithId[0] || null;
   let product = activeEntry
     ? products.find((p) => p.id === activeEntry.productId) || null
     : activeResultProduct || null;

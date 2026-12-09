@@ -1,9 +1,9 @@
 /**
- * Spray Sathi — Hidden "Judge X-Ray" Neuro-Symbolic Audit Drawer (`js/xray.js`).
+ * Spray Sathi — Live "Judge X-Ray" Neuro-Symbolic Audit Store & Drawer (`js/xray.js`).
  *
- * Activated via `?xray=1` URL query parameter or triple-tapping the Spray Sathi logo.
- * Displays live telemetry separating:
- *   Stage 1 (AI / Probabilistic): Speech/OCR provider, raw transcript/QR, phonetic match & score
+ * Separates every interaction into explicit safety Zones and 2 observable stages:
+ *   Zone: ZONE_1_DETERMINISTIC | ZONE_2_BOUNDED_FIELD_QA | ZONE_3_HARD_REFUSAL
+ *   Stage 1 (AI / Input): Speech/QR/OCR provider, raw transcript/QR, phonetic match & confidence
  *   Stage 2 (Deterministic / Zero-LLM): record_id, moa_group, source_citation, exact formula, guardrail
  */
 
@@ -11,6 +11,19 @@ function esc(v) {
   return String(v ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
+}
+
+export function formatZoneBadge(zone = 'IDLE') {
+  switch (zone) {
+    case 'ZONE_1_DETERMINISTIC':
+      return { code: 'ZONE_1_DETERMINISTIC', short: 'ZONE 1 · DETERMINISTIC CHEMISTRY', cls: 'is-zone1' };
+    case 'ZONE_2_BOUNDED_FIELD_QA':
+      return { code: 'ZONE_2_BOUNDED_FIELD_QA', short: 'ZONE 2 · BOUNDED FIELD Q&A', cls: 'is-zone2' };
+    case 'ZONE_3_HARD_REFUSAL':
+      return { code: 'ZONE_3_HARD_REFUSAL', short: 'ZONE 3 · HARD SAFETY REFUSAL', cls: 'is-zone3' };
+    default:
+      return { code: 'IDLE', short: 'READY · ZERO-LLM KERNEL', cls: '' };
+  }
 }
 
 export function createXrayStore() {
@@ -21,6 +34,7 @@ export function createXrayStore() {
   return {
     enabled: initialEnabled,
     collapsed: false,
+    zone: 'IDLE',
     stage1: {
       provider: 'Ready',
       rawInput: '—',
@@ -33,7 +47,8 @@ export function createXrayStore() {
       citation: '—',
       formula: '—',
       guardrail: 'IDLE'
-    }
+    },
+    events: []
   };
 }
 
@@ -41,10 +56,11 @@ export function renderXrayDrawer(xray) {
   if (!xray?.enabled) return '';
   const s1 = xray.stage1 || {};
   const s2 = xray.stage2 || {};
+  const zoneMeta = formatZoneBadge(xray.zone);
   const status = String(s2.guardrail || 'IDLE');
-  const statusClass = status.includes('BLOCK')
-    ? 'is-block'
-    : status.includes('WARN')
+  const statusClass = status.includes('BLOCK') || status.includes('REFUSAL')
+    ? 'is-danger'
+    : status.includes('WARN') || status.includes('STRIP')
       ? 'is-warn'
       : status === 'PASS'
         ? 'is-pass'
@@ -53,15 +69,16 @@ export function renderXrayDrawer(xray) {
   return `
     <aside class="xray-drawer ${xray.collapsed ? 'is-collapsed' : ''}" aria-label="Judge X-Ray Neuro-Symbolic Audit">
       <div class="xray-head">
-        <strong>🔬 JUDGE X-RAY • NEURO-SYMBOLIC AUDIT</strong>
+        <strong>🔬 JUDGE X-RAY • ${esc(zoneMeta.short)}</strong>
         <span class="xray-badge ${statusClass}">${esc(status)}</span>
         <button class="xray-btn" data-act="xrayCollapse" type="button">${xray.collapsed ? 'Expand' : 'Hide'}</button>
         <button class="xray-btn" data-act="xrayClose" type="button">✕</button>
       </div>
       ${xray.collapsed ? '' : `
+        <div class="xray-zone-bar ${zoneMeta.cls}">Active Zone: <code>${esc(xray.zone || 'IDLE')}</code></div>
         <div class="xray-grid">
           <div class="xray-col">
-            <small>STAGE 1 • AI / PROBABILISTIC (ZERO DOSE MATH)</small>
+            <h4>STAGE 1 • AI / INPUT (ZERO DOSE MATH)</h4>
             <ul>
               <li><span>Provider:</span> <b>${esc(s1.provider)}</b></li>
               <li><span>Raw Input:</span> <code>${esc(s1.rawInput)}</code></li>
@@ -70,7 +87,7 @@ export function renderXrayDrawer(xray) {
             </ul>
           </div>
           <div class="xray-col">
-            <small>STAGE 2 • DETERMINISTIC / ZERO-LLM KERNEL</small>
+            <h4>STAGE 2 • DETERMINISTIC / ZERO-LLM KERNEL</h4>
             <ul>
               <li><span>Record ID:</span> <code>${esc(s2.recordId)}</code></li>
               <li><span>MoA Group:</span> <b>${esc(s2.moaGroup)}</b></li>

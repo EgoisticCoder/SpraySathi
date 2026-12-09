@@ -760,7 +760,10 @@ const FIELD_UI = {
     sample11: '⏳ স্প্রে করার পর কবে ফসল তুলব?',
     call108: 'জরুরি অ্যাম্বুলেন্স (108)',
     scannedHeading: 'আমি এই ওষুধটি স্ক্যান করেছি',
-    scannedSpeechPrefix: 'স্ক্যান করে এই ওষুধটি পেয়েছি:'
+    scannedSpeechPrefix: 'স্ক্যান করে এই ওষুধটি পেয়েছি:',
+    refusalBadge: 'জোন ৩ • নিরাপদ প্রত্যাখ্যান',
+    refusalTitle: 'যাচাইকৃত তালিকায় নেই — অনুমান করা হবে না',
+    refusalHint: 'ভুল মাত্রায় ফসল বা প্রাণহানি হতে পারে। সঠিক সরকারি পরামর্শের জন্য কল করুন।'
   },
   hi: {
     speakBtn: 'बोलें',
@@ -892,7 +895,10 @@ const FIELD_UI = {
     sample11: '⏳ छिड़काव के कितने दिन बाद कटाई करें?',
     call108: 'आपातकालीन एम्बुलेंस (108)',
     scannedHeading: 'मैंने यह दवा स्कैन की',
-    scannedSpeechPrefix: 'स्कैन करने पर यह दवा मिली है:'
+    scannedSpeechPrefix: 'स्कैन करने पर यह दवा मिली है:',
+    refusalBadge: 'ज़ोन 3 • सुरक्षित अस्वीकरण',
+    refusalTitle: 'सत्यापित रजिस्टर में नहीं — अंदाज़ा नहीं लगाएंगे',
+    refusalHint: 'गलत मात्रा से फसल या सेहत को नुकसान हो सकता है। विशेषज्ञ सलाह के लिए कॉल करें।'
   },
   hinglish: {
     speakBtn: 'BOLO (SPEAK)',
@@ -1024,7 +1030,10 @@ const FIELD_UI = {
     sample11: '⏳ Spray ke baad fasal kab katein?',
     call108: 'Emergency Ambulance (108)',
     scannedHeading: 'Maine ye bottle scan ki',
-    scannedSpeechPrefix: 'Scan karne par ye dawa mili hai:'
+    scannedSpeechPrefix: 'Scan karne par ye dawa mili hai:',
+    refusalBadge: 'ZONE 3 • HARD SAFETY REFUSAL',
+    refusalTitle: 'Verified Register Mein Nahi Hai — Guess Nahi Karenge',
+    refusalHint: 'Galat dose se fasal ya sehat ko khatra ho sakta hai. Kisan Call Centre par call karein.'
   },
   mr: {
     speakBtn: 'बोला (SPEAK)',
@@ -1156,7 +1165,10 @@ const FIELD_UI = {
     sample11: '⏳ फवारणीनंतर काढणी कधी करावी?',
     call108: 'आपत्कालीन रुग्णवाहिका (108)',
     scannedHeading: 'मी हे औषध स्कॅन केले',
-    scannedSpeechPrefix: 'स्कॅन केल्यावर हे औषध मिळाले:'
+    scannedSpeechPrefix: 'स्कॅन केल्यावर हे औषध मिळाले:',
+    refusalBadge: 'झोन ३ • सुरक्षित नकार',
+    refusalTitle: 'प्रमाणित नोंदणीत नाही — अंदाज बांधणार नाही',
+    refusalHint: 'चुकीच्या प्रमाणामुळे पीक किंवा आरोग्याला धोका होऊ शकतो. तज्ज्ञांशी बोला.'
   },
   te: {
     speakBtn: 'మాట్లాడండి',
@@ -1288,7 +1300,10 @@ const FIELD_UI = {
     sample11: '⏳ స్ప్రే చేసిన తర్వాత కోత ఎప్పుడు?',
     call108: 'అత్యవసర అంబులెన్స్ (108)',
     scannedHeading: 'నేను ఈ మందును స్కాన్ చేశాను',
-    scannedSpeechPrefix: 'స్కాన్ ద్వారా ఈ మందు దొరికింది:'
+    scannedSpeechPrefix: 'స్కాన్ ద్వారా ఈ మందు దొరికింది:',
+    refusalBadge: 'జోన్ 3 • సురక్షిత నిరాకరణ',
+    refusalTitle: 'నిర్ధారిత జాబితాలో లేదు — ఊహించి చెప్పను',
+    refusalHint: 'తప్పుడు మోతాదు పంటకు లేదా ఆరోగ్యానికి ప్రమాదకరం. కిసాన్ కాల్ సెంటర్‌కు కాల్ చేయండి.'
   },
   ta: {
     speakBtn: 'பேசுங்கள்',
@@ -1420,7 +1435,10 @@ const FIELD_UI = {
     sample11: '⏳ தெளித்தபின் எப்போது அறுவடை?',
     call108: 'அவசர ஆம்புலன்ஸ் (108)',
     scannedHeading: 'இந்த மருந்தை ஸ்கேன் செய்தேன்',
-    scannedSpeechPrefix: 'ஸ்கேன் செய்ததில் இந்த மருந்து கிடைத்தது:'
+    scannedSpeechPrefix: 'ஸ்கேன் செய்ததில் இந்த மருந்து கிடைத்தது:',
+    refusalBadge: 'மண்டலம் 3 • பாதுகாப்பு மறுப்பு',
+    refusalTitle: 'சரிபார்க்கப்பட்ட பதிவேட்டில் இல்லை — ஊகிக்க மாட்டேன்',
+    refusalHint: 'தவறான அளவு பயிர் அல்லது உயிருக்கு ஆபத்தாகும். கிசான் அழைப்பு மையத்தை அழைக்கவும்.'
   },
   en: {
     speakBtn: 'SPEAK',
@@ -1552,7 +1570,10 @@ const FIELD_UI = {
     sample11: '⏳ When Can I Harvest?',
     call108: 'Emergency Ambulance (108)',
     scannedHeading: 'I scanned this product',
-    scannedSpeechPrefix: 'I got this scanned bottle:'
+    scannedSpeechPrefix: 'I got this scanned bottle:',
+    refusalBadge: 'ZONE 3 • HARD SAFETY REFUSAL',
+    refusalTitle: 'Outside Verified Register — Refusing to Guess',
+    refusalHint: 'Guessing pesticide doses risks crop burn or poisoning. Call Kisan Call Centre or scan an approved bottle.'
   }
 };
 

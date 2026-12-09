@@ -173,6 +173,7 @@ function providerFailure(res, error) {
 const PUBLIC_LIB_FILES = new Set([
   '/lib/matcher.js',
   '/lib/intent-router.js',
+  '/lib/safety-guard.js',
   '/lib/tank-mix.js',
   '/lib/resistance.js',
   '/lib/weather-advisory.js'
@@ -181,7 +182,8 @@ const PUBLIC_DATA_FILES = new Set([
   '/data/verified-pesticides.json',
   '/data/pesticides.json',
   '/data/product-identification.json',
-  '/data/product-identification.csv'
+  '/data/product-identification.csv',
+  '/data/safety-stats.json'
 ]);
 
 function publicFilePath(pathname) {
@@ -196,6 +198,7 @@ function publicFilePath(pathname) {
   if (decoded.startsWith('/lib/') && !PUBLIC_LIB_FILES.has(decoded)) return null;
   if (decoded.startsWith('/data/') && !PUBLIC_DATA_FILES.has(decoded)) return null;
   if (decoded === '/') decoded = '/index.html';
+  if (decoded === '/about') decoded = '/about.html';
   if (decoded === '/demo-labels') decoded = '/demo-labels.html';
   const file = path.resolve(root, `.${decoded}`);
   if (file !== root && !file.startsWith(`${root}${path.sep}`)) return null;

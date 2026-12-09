@@ -1,0 +1,11 @@
+{
+  "verified_records": 18,
+  "total_crop_combinations": 60,
+  "banned_guards": 4,
+  "crop_conditional_products": 12,
+  "tank_mix_rules": 36,
+  "safety_tests_passing": 65,
+  "safety_tests_total": 65,
+  "zero_llm_dosage_math": true,
+  "last_verified_iso": "2026-12-09T15:25:43.417Z"
+}
