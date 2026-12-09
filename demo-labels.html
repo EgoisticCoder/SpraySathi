@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0D3B26">
+  <title>Spray Sathi — Printable Stage-Prop QR Bottle Labels</title>
+  <link rel="icon" href="./icons/spray-sathi-192.png" type="image/png">
+  <style>
+    :root { --ink: #0A2E1E; --muted: #475D50; --line: #CBD5E1; --bg: #F8FAFC; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 24px 18px 48px; }
+    .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+    .bar h1 { margin: 0; font-size: 24px; }
+    .bar p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+    .actions { display: flex; gap: 10px; }
+    .btn { padding: 11px 18px; border-radius: 12px; border: 2px solid #0F7A46; background: #0F7A46; color: #fff; font-weight: 800; font-size: 14px; text-decoration: none; cursor: pointer; }
+    .btn.ghost { background: #fff; color: #0F7A46; }
+    .grid { display: grid; gap: 18px; }
+    .label-card { background: #fff; border: 3px solid var(--ink); border-radius: 18px; padding: 18px; page-break-inside: avoid; }
+    .label-card.is-expired { border-color: #D97706; }
+    .label-card.is-banned { border-color: #DC2626; background: #FEF2F2; }
+    .label-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 10px; border-bottom: 2px dashed var(--line); }
+    .label-badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 900; background: #ECFDF5; color: #065F46; border: 1.5px solid #16A34A; }
+    .is-expired .label-badge { background: #FEF3C7; color: #92400E; border-color: #D97706; }
+    .is-banned .label-badge { background: #FEE2E2; color: #991B1B; border-color: #DC2626; }
+    .label-tox { padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 900; border: 2px solid #0F172A; background: #fff; }
+    .label-main { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 14px; }
+    .label-info { flex: 1; min-width: 0; }
+    .label-info h2 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+    .chem { margin: 4px 0 12px; font-weight: 700; color: var(--muted); }
+    .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0; }
+    .meta dt { font-size: 11px; text-transform: uppercase; color: var(--muted); font-weight: 800; }
+    .meta dd { margin: 2px 0 0; font-size: 15px; }
+    .label-qr { flex: 0 0 auto; padding: 10px; border: 2px solid #0F172A; border-radius: 14px; background: #fff; text-align: center; }
+    .label-qr svg { display: block; margin: 0 auto; }
+    .label-qr small { display: block; margin-top: 4px; font-size: 10px; font-weight: 800; color: var(--muted); }
+    .payload-line { display: block; margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: #F1F5F9; font-size: 12px; overflow-wrap: anywhere; }
+    .expected { margin: 8px 0 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+    @media (max-width: 600px) { .label-main { flex-direction: column; align-items: stretch; } }
+    @media print { .no-print { display: none !important; } body { background: #fff; } .wrap { padding: 8px; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="bar no-print">
+      <div>
+        <h1>🖨️ Spray Sathi Stage-Prop QR Label Sheet</h1>
+        <p>Offline-scannable <code>SS1|...</code> labels verified with bundled <code>jsQR</code> + deterministic Expiry &amp; Ban Gates.</p>
+      </div>
+      <div class="actions">
+        <a class="btn ghost" href="./">← Open App</a>
+        <button class="btn" id="printBtn" type="button">🖨️ Print Labels</button>
+      </div>
+    </div>
+    <section class="grid" id="labelsGrid"></section>
+  </main>
+  <script type="module" src="./js/demo-labels.js"></script>
+</body>
+</html>

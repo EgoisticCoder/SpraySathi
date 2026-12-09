@@ -1,11 +1,11 @@
 /**
- * Spray Sathi — voice-first spray assistant for Indian smallholder farmers.
+ * Spray Sathi — Voice-First, Zero-Typing, Offline-First PWA Controller.
  *
- * Design rules encoded here:
- *  - No text inputs. Speech, or a giant button, is the only input.
- *  - Doses come only from data/pesticides.json, never from a language model.
- *  - Voice slots are preserved through wind / engine noise.
- *  - A wrong or banned chemical is treated as a safety event, not a result page.
+ * Neuro-Symbolic Safety Rule:
+ *  - Stage 1 (AI / Probabilistic): Sarvam STT/TTS, Web Speech fallback, Groq Vision OCR, jsQR.
+ *  - Stage 2 (Deterministic / Zero-LLM): Verified CIBRC/Gazette JSON, dosage arithmetic,
+ *    crop-conditional hard blocks, expiry/ban gate, 21-day IRAC/FRAC resistance rotation,
+ *    35-pair tank-mix + WALES order, and 3-state weather traffic light.
  */
 
 import { LANGS, STRINGS, getLang, fmt } from './i18n.js';
@@ -13,52 +13,118 @@ import {
   parseUtterance,
   mergeSlots,
   parseYesNo,
-  recommendProducts,
-  computeDose,
+  parseCrop,
+  parseTank,
+  computeVerifiedDose,
+  isProductBannedGlobally,
   formatNumber,
-  safeHarvestDate
-} from './nlu.js';
-import * as S from './speech.js';
+  safeHarvestDate,
+  normalize
+} from '../lib/matcher.js';
+import { INTENTS, routeIntent, answerGeneralAgronomy } from '../lib/intent-router.js';
+import { checkTankMix } from '../lib/tank-mix.js';
+import { evaluateSprayWindow } from '../lib/weather-advisory.js';
+import * as V from './voice.js';
+import { parseQrPayload, validateExpiryAndBan, decodeQrFromVideo, inspectImageFile } from './scanner.js';
+import * as Store from './storage.js';
+import { renderAvatar, renderToxicityTriangle, preloadAvatarSet, normalizeAvatarState } from './avatar.js';
+import { renderOnboardingModal } from './welcome.js';
+import { analyzeEntryResistance, renderResistanceAlert, renderDiaryView } from './diary.js';
+import { renderHospitalSosView } from './sos.js';
+import { shareMixCardToWhatsApp } from './share-card.js';
+import { renderShelfView } from './shelf.js';
+import { createXrayStore, renderXrayDrawer } from './xray.js';
 import * as N from './notifications.js';
 
 const KCC_DIAL = '18001801551';
 const KCC_DISPLAY = '1800-180-1551';
-const DIARY_KEY = 'spraysathi.diary.v2';
-const LANG_KEY = 'spraysathi.lang.v1';
-
+const SOS_DIAL = '108';
 const WIND_UTTERANCE = 'Aalur jhulsa roger jonyo pandra liter tank';
 
 const DEMOS = [
   { id: 'clear', icon: '✅', label: 'demo1', utterance: 'Dada, aalur jhulsa roger jonyo Dithane 15 liter tank-e koto debo?' },
-  { id: 'ambiguous', icon: '📷', label: 'demo2', utterance: 'Aalur jhulsa roger jonyo holud oshudh, pandra liter tank e koto debo?' },
+  { id: 'ambiguous', icon: '📷', label: 'demo2', utterance: 'aalu te holud oshudh 16 liter tanki' },
   { id: 'banned', icon: '🚨', label: 'demo3', utterance: 'Aalu mein blight ke liye lal dawa 15 liter pump mein kitna daalna hai?' },
-  { id: 'diary', icon: '🔊', label: 'demo4' }
+  { id: 'diary', icon: '📒', label: 'demo4' }
+];
+
+const QUICK_SAMPLES = [
+  { labelKey: 'sample1', label: '🥔 Aloo + Dithane (15L)', utterance: 'Aalu mein jhulsa ke liye Dithane 15 liter tank' },
+  { labelKey: 'sample2', label: '🍆 Baingan + Korajen', utterance: 'baingan mein korajen kitna dalu' },
+  { labelKey: 'sample3', label: '🟡 Holud Oshudh (16L)', utterance: 'aalu te holud oshudh 16 liter tanki' },
+  { labelKey: 'sample4', label: '🚨 Lal Dawa (Banned)', utterance: 'Aalu ke liye lal dawa 15 liter tank' },
+  { labelKey: 'sample5', label: '⛔ Goal on Potato (Block)', utterance: 'Potato mein Goal dawa 15 liter' },
+  { labelKey: 'sample6', label: '🧪 Mix: Dithane + Coragen', utterance: 'Can I mix Dithane and Coragen?' },
+  { labelKey: 'sample7', label: '⏰ Best time to spray?', utterance: 'What is the best time to spray and wear PPE?' }
+];
+
+const DEMO_QRS = [
+  {
+    id: 'valid-dithane',
+    labelKey: 'qrValidLabel',
+    label: '✅ Valid Dithane QR',
+    payload: 'SS1|id=mancozeb_75_wp|batch=WB-2026-441|mfg=06/2026|exp=06/2028'
+  },
+  {
+    id: 'expired-confidor',
+    labelKey: 'qrExpiredLabel',
+    label: '⛔ Expired Confidor QR',
+    payload: 'SS1|id=imidacloprid_17_8_sl|batch=MH-2024-109|mfg=08/2024|exp=08/2026'
+  },
+  {
+    id: 'banned-gramoxone',
+    labelKey: 'qrBannedLabel',
+    label: '🚨 Banned Gramoxone QR',
+    payload: 'SS1|id=paraquat_dichloride_24_sl|batch=IND-2025-882|mfg=03/2025|exp=03/2027'
+  }
 ];
 
 const stageEl = document.getElementById('stage');
 const overlayEl = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 const demoEl = document.getElementById('demo');
+const welcomeEl = document.getElementById('welcome');
+const xrayHostEl = document.getElementById('xrayHost');
+
+const initialOnboard = Store.loadOnboardingSync();
+const initialVoicePrefs = Store.loadVoicePrefsSync();
 
 const state = {
-  lang: 'en',
+  lang: initialOnboard.language || 'hi',
+  onboarding: initialOnboard,
+  onboardingOpen: !initialOnboard.completed,
+  onboardingStep: 1,
+  onboardingDraft: { ...initialOnboard },
+  voicePrefs: initialVoicePrefs,
   phase: 'idle',
+  activeTab: 'home',
   products: [],
-  referenceProducts: [],
-  units: { cap_ml: 10, cap_g: 10, scoop_g: 15 },
+  units: { cap_ml: 10, cap_g: 10, scoop_g: 15, syringe_threshold_ml: 2 },
   slots: emptySlots(),
   ambiguous: [],
   result: null,
+  resistance: null,
+  danger: null,
+  agronomyReply: null,
+  mixProductA: 'mancozeb_75_wp',
+  mixProductB: 'chlorantraniliprole_18_5_sc',
+  mixCrop: '',
+  mixResult: null,
+  selectedCropShelf: initialOnboard.primaryCrops?.[0] || 'Potato',
+  selectedSosId: null,
   entry: null,
   question: null,
   interim: '',
   youSaid: '',
-  diary: [],
+  diary: Store.loadDiarySync(),
+  weatherState: { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: '' },
+  xray: createXrayStore(),
   isDemo: false,
   demoVision: false,
   demoAutoPending: false,
   demoOpen: false,
-  micSupported: S.recognitionSupported() || S.captureSupported(),
+  micSupported: V.recognitionSupported() || V.captureSupported(),
+  isSpeaking: false,
   greeted: false,
   session: 0,
   cameraState: 'idle',
@@ -66,7 +132,6 @@ const state = {
   scanState: 'idle',
   scanSource: '',
   scanInspection: null,
-  expiryOverride: false,
   visionBusy: false,
   thinkingText: '',
   stream: null,
@@ -76,13 +141,21 @@ const state = {
   sirenStop: null,
   autoDialed: false,
   callStatus: '',
+  online: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
   server: { tts: false, stt: false, vision: false },
   sheet: null,
   installPrompt: null,
   notifPermission: N.permission()
 };
 
-const timers = { yn: 0, scan: 0, auto: 0, call: 0, think: 0, toast: 0 };
+const timers = { yn: 0, scan: 0, qrLoop: 0, auto: 0, call: 0, think: 0, toast: 0 };
+const logoTapTimes = [];
+
+V.setVoicePreferences(state.voicePrefs);
+V.onSpeechStateChange((speaking) => {
+  state.isSpeaking = speaking;
+  syncAvatarDOM();
+});
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -94,6 +167,10 @@ function emptySlots() {
 
 function pack() {
   return STRINGS[state.lang] || STRINGS.en;
+}
+
+function activeGender() {
+  return state.onboarding?.farmerGender === 'male' ? 'male' : 'female';
 }
 
 function hasSecureBrowserContext() {
@@ -118,18 +195,19 @@ function cropLabel(crop) {
 
 function productLabel(product) {
   if (!product) return '';
-  return product.localNames?.[state.lang] || product.localNames?.en || product.brand;
+  return product.localNames?.[state.lang] || product.localNames?.en || product.brand || product.active_ingredient;
 }
 
 function clearTimer(name) {
   if (timers[name]) {
     clearTimeout(timers[name]);
+    clearInterval(timers[name]);
     timers[name] = 0;
   }
 }
 
 function clearFlowTimers() {
-  ['yn', 'scan', 'auto', 'call', 'think'].forEach(clearTimer);
+  ['yn', 'scan', 'qrLoop', 'auto', 'call', 'think'].forEach(clearTimer);
 }
 
 function invalidate() {
@@ -161,8 +239,8 @@ function stopCapture() {
 function stopAudioInput() {
   stopMeter();
   stopCapture();
-  S.stopRecognition();
-  S.stopSpeech();
+  V.stopRecognition();
+  V.stopSpeech();
   clearFlowTimers();
   if (state.sirenStop) {
     try {
@@ -172,10 +250,10 @@ function stopAudioInput() {
     }
     state.sirenStop = null;
   }
-  S.stopSiren();
+  V.stopSiren();
 }
 
-function showToast(text, ms = 3400) {
+function showToast(text, ms = 3600) {
   if (!toastEl) return;
   toastEl.textContent = text;
   toastEl.classList.add('show');
@@ -186,12 +264,48 @@ function showToast(text, ms = 3400) {
 }
 
 function setWaveLevel(level) {
-  const orb = stageEl.querySelector('.orb');
-  if (orb) orb.style.setProperty('--lvl', String(Math.max(0.12, Math.min(1, level))));
+  const safe = String(Math.max(0.12, Math.min(1, level)));
+  const avatar = stageEl.querySelector('kisan-avatar');
+  if (avatar) avatar.setAttribute('level', safe);
+  const wrap = stageEl.querySelector('.kisan-avatar-wrap');
+  if (wrap) wrap.style.setProperty('--lvl', safe);
 }
 
-function hello(text, opts = {}) {
-  return S.speak(text, getLang(state.lang), { rate: 0.9, ...opts });
+function speak(text, opts = {}) {
+  return V.speak(text, getLang(state.lang), {
+    gender: state.voicePrefs.gender,
+    slow: state.voicePrefs.slow,
+    ...opts
+  });
+}
+
+function currentAvatarState() {
+  if (state.phase === 'banned' || state.phase === 'sos') return 'danger';
+  if (state.isSpeaking) return 'speaking';
+  if (state.phase === 'listening') return 'listening';
+  if (state.phase === 'thinking' || state.phase === 'vision') return 'thinking';
+  return 'idle';
+}
+
+function avatarStatusText(avState) {
+  const t = pack();
+  const s = normalizeAvatarState(avState);
+  switch (s) {
+    case 'listening': return t.avatarListen;
+    case 'thinking': return t.avatarThink;
+    case 'speaking': return t.avatarSpeak;
+    case 'danger': return t.avatarDanger;
+    default: return t.avatarIdle;
+  }
+}
+
+function syncAvatarDOM() {
+  const avatar = stageEl.querySelector('kisan-avatar');
+  if (!avatar) return;
+  const avState = currentAvatarState();
+  avatar.setAttribute('state', avState);
+  avatar.setAttribute('gender', activeGender());
+  avatar.setAttribute('label', avatarStatusText(avState));
 }
 
 function dateLabel(iso) {
@@ -212,27 +326,51 @@ function totalLabel(entry) {
 
 function capsPhrase(dose) {
   const t = pack();
+  if (dose.useSyringeWarning) return t.syringeWarn;
   const caps = dose?.caps;
   if (!caps) return '';
   if (caps.rounded != null) return `${t.nearly} ${caps.rounded} ${t.capsUnit}`;
   return `≈ ${caps.quarterText} ${t.capsUnit}`;
 }
 
-function doseLine(dose) {
-  return `${formatNumber(dose.perLiter)} ${unitLabel(dose.unit)} × ${formatNumber(dose.tank)} L = ${formatNumber(dose.total)} ${unitLabel(dose.unit)}`;
+function pulseHaptic(pattern = 25) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    /* noop */
+  }
 }
 
-function doseSpeech(dose, product, tank) {
+function doseLine(dose) {
+  const l = pack().literShort || 'L';
+  return `${formatNumber(dose.perLiter)} ${unitLabel(dose.unit)} × ${formatNumber(dose.tank)} ${l} = ${formatNumber(dose.total)} ${unitLabel(dose.unit)}`;
+}
+
+function doseSpeech(dose, product, tank, { weatherAdvisory = null, resistance = null } = {}) {
   const t = pack();
-  const spokenCaps = dose.caps ? (dose.caps.rounded ?? dose.caps.quarterText) : '';
-  return fmt(t.speakDose, {
+  const spokenCaps = dose.useSyringeWarning
+    ? `${formatNumber(dose.total)} ${unitLabel(dose.unit)}`
+    : `${dose.caps ? (dose.caps.rounded ?? dose.caps.quarterText) : ''}`;
+  let base = fmt(t.speakDose, {
     product: productLabel(product),
     dose: formatNumber(dose.total),
     unit: unitLabel(dose.unit),
     tank: formatNumber(tank),
     caps: spokenCaps,
-    phi: product.phiDays
+    phi: dose.phiDays
   });
+  if (dose.useSyringeWarning) base += ` ${t.syringeWarn}`;
+  if (resistance?.risk) {
+    base += ` ${resistance.warning?.[state.lang] || resistance.warning?.en || ''}`;
+  }
+  if (weatherAdvisory?.spokenAdvisory) {
+    base += ` ${weatherAdvisory.spokenAdvisory}`;
+  } else if (dose.beeToxic) {
+    base += ` ${t.beeWarning}`;
+  }
+  return base;
 }
 
 function confirmSentence(product, { scanned = false } = {}) {
@@ -241,48 +379,27 @@ function confirmSentence(product, { scanned = false } = {}) {
   const tank = formatNumber(state.slots.tank);
   const prefix = scanned ? `${t.scanDone}. ` : '';
   const pest = state.slots.pest ? `, ${state.slots.pest}` : '';
-  return `${prefix}${t.heard} ${productLabel(product)}, ${product.chemical}, ${crop}${pest}, ${tank} ${t.literWord}. ${t.confirmTail}`;
+  const tri = String(product.toxicity_triangle || product.toxicity_color || '').split('(')[0].trim();
+  return `${prefix}${t.heard} ${productLabel(product)}, ${product.active_ingredient || product.chemical}, ${tri} label, ${crop}${pest}, ${tank} ${t.literWord}. ${t.confirmTail}`;
+}
+
+function updateXray({ stage1, stage2 }) {
+  if (stage1) state.xray.stage1 = { ...state.xray.stage1, ...stage1 };
+  if (stage2) state.xray.stage2 = { ...state.xray.stage2, ...stage2 };
+  renderXray();
+}
+
+function renderXray() {
+  if (!xrayHostEl) return;
+  xrayHostEl.innerHTML = renderXrayDrawer(state.xray);
 }
 
 /* ------------------------------------------------------------------ */
-/* Persistence                                                         */
+/* Persistence & Connectivity                                          */
 /* ------------------------------------------------------------------ */
-
-function loadPrefs() {
-  try {
-    const lang = localStorage.getItem(LANG_KEY);
-    if (lang && STRINGS[lang]) state.lang = lang;
-  } catch {
-    /* storage can be blocked */
-  }
-  try {
-    const raw = localStorage.getItem(DIARY_KEY);
-    const parsed = JSON.parse(raw || '[]');
-    if (Array.isArray(parsed)) state.diary = parsed.slice(0, 30);
-  } catch {
-    state.diary = [];
-  }
-}
-
-function persistDiary() {
-  try {
-    localStorage.setItem(DIARY_KEY, JSON.stringify(state.diary.slice(0, 30)));
-  } catch {
-    /* noop */
-  }
-}
-
-function persistLang() {
-  try {
-    localStorage.setItem(LANG_KEY, state.lang);
-  } catch {
-    /* noop */
-  }
-}
 
 function addDiary(entry) {
-  state.diary = [entry, ...state.diary.filter((e) => e.id !== entry.id)].slice(0, 30);
-  persistDiary();
+  state.diary = Store.saveDiary([entry, ...state.diary.filter((e) => e.id !== entry.id)]);
   updateDiaryBadge();
   updateNotifyBadge();
 }
@@ -309,6 +426,18 @@ function updateNotifyBadge() {
   }
 }
 
+function updateConnectivityUI() {
+  const online = typeof navigator !== 'undefined' ? navigator.onLine !== false : true;
+  state.online = online;
+  const pill = document.getElementById('netPill');
+  const textEl = document.getElementById('netPillText');
+  const t = pack();
+  if (pill && textEl) {
+    pill.setAttribute('data-online', String(online));
+    textEl.textContent = online ? t.onlinePill : t.offlinePill;
+  }
+}
+
 function checkDueReminders() {
   if (N.permission() !== 'granted' || !N.isEnabled()) return;
   const seen = N.seenIds();
@@ -318,120 +447,36 @@ function checkDueReminders() {
   const first = fresh[0];
   N.markSeen(fresh.map((entry) => entry.id));
   N.show(t.notifyTitle, {
-    body: `${cropLabel(first.crop)} · ${first.product} — ${N.daysUntil(first.safeDateISO) === 1 ? 'Waiting period ends tomorrow' : t.dueToday}`,
+    body: `${cropLabel(first.crop)} · ${first.product} — ${N.daysUntil(first.safeDateISO) === 1 ? (t.savedTomorrowMsg || 'Waiting period ends tomorrow') : t.dueToday}`,
     tag: `harvest-${first.id}`
   });
-  if (!document.hidden) hello(`${cropLabel(first.crop)}. Your waiting period ends tomorrow. Harvest only when the printed label's waiting period has passed.`);
-}
-
-function latestChemical() {
-  const entry = state.diary.find((item) => item.status !== 'banned');
-  if (!entry) return 'No product recorded in the spray diary';
-  const product = state.products.find((item) => item.id === entry.productId);
-  return `${entry.product || product?.brand || 'Unknown product'}; active ingredient ${entry.chemical || product?.chemical || 'not recorded'}`;
-}
-
-async function poisonHelp() {
-  const message = `Poison emergency. Move away from the spray and get help now. For eye exposure, rinse gently with clean running water for at least 15 minutes and remove contact lenses. For skin, remove contaminated clothes and wash with soap and plenty of water. If swallowed, rinse the mouth; do not induce vomiting and do not give anything to an unconscious person. For breathing trouble, collapse, or seizures, call emergency services now. Take the bottle label to a doctor. Last diary chemical: ${latestChemical()}.`;
-  showToast(message, 14000);
-  await hello(message, { rate: 0.84 });
-}
-
-function weatherCheck() {
-  if (!navigator.geolocation) return showToast('Location is unavailable. Check a local forecast before spraying.', 6500);
-  showToast('Checking the local 4-hour forecast…', 3000);
-  navigator.geolocation.getCurrentPosition(async ({ coords }) => {
-    try {
-      const query = new URLSearchParams({ latitude: String(coords.latitude), longitude: String(coords.longitude), hourly: 'precipitation,wind_speed_10m', forecast_days: '1', timezone: 'auto' });
-      const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
-      if (!response.ok) throw new Error('forecast');
-      const data = await response.json();
-      const hours = data.hourly?.time || [];
-      const now = Date.now();
-      const indices = hours.map((time, i) => ({ at: new Date(time).getTime(), i })).filter((x) => x.at >= now && x.at <= now + 4 * 3600000);
-      const rain = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation?.[x.i] || 0)), 0);
-      const wind = indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_speed_10m?.[x.i] || 0)), 0);
-      const message = rain >= 2 ? `Rain is forecast within 4 hours (peak ${rain} mm/hour). Delay spraying; forecast can change.` : wind >= 20 ? `Wind may reach ${wind} km/h within 4 hours. Avoid drift; check the label and local conditions.` : 'No heavy rain or strong wind is forecast in the next 4 hours. Forecasts are uncertain; check again before spraying.';
-      showToast(message, 9000);
-      hello(message);
-    } catch {
-      const message = 'Weather forecast could not be reached. Do not rely on this check; look at the sky or local forecast.';
-      showToast(message, 7500);
-      hello(message);
-    }
-  }, () => showToast('Location permission was not granted. Check your local forecast before spraying.', 6500), { enableHighAccuracy: false, timeout: 10000, maximumAge: 900000 });
-}
-
-function checkTankMix() {
-  const first = state.products.find((p) => p.id === document.getElementById('mixProductA')?.value);
-  const second = state.products.find((p) => p.id === document.getElementById('mixProductB')?.value);
-  if (!first || !second) return showToast('Choose both bottles before checking.', 4500);
-  const same = String(first.chemical || '').trim().toLowerCase() === String(second.chemical || '').trim().toLowerCase();
-  const message = same
-    ? `Warning: both products list the same active ingredient, ${first.chemical}. Do not combine them; this duplicates the chemical. Ask an agriculture officer about resistance management.`
-    : `Compatibility is unknown for ${first.brand} and ${second.brand}; this app has no verified rule for this pair. Do not tank-mix unless both printed labels explicitly allow it. Ask an agriculture officer.`;
-  showToast(message, 11000);
-  hello(message);
+  if (!document.hidden) speak(`${cropLabel(first.crop)}. ${t.savedTomorrowMsg || 'Waiting period ends tomorrow'}.`);
 }
 
 /* ------------------------------------------------------------------ */
-/* Boot + rendering                                                    */
+/* Data loading & boot                                                 */
 /* ------------------------------------------------------------------ */
 
 async function loadProducts() {
   try {
-    const response = await fetch('./data/pesticides.json');
+    const response = await fetch('./data/verified-pesticides.json');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     state.products = Array.isArray(data.products) ? data.products : [];
-    state.units = { ...state.units, ...(data.meta?.units || {}) };
+    state.units = { ...state.units, ...(data.metadata?.units || {}) };
     render();
   } catch (error) {
-    console.error('Label database failed to load', error);
-    showToast('Could not load the label database. Start the app with "npm start".', 9000);
+    console.error('Verified database failed to load', error);
+    showToast('Could not load verified database. Check offline cache.', 9000);
   }
-}
-
-async function loadProductReferences() {
-  try {
-    const response = await fetch('./data/product-identification.json');
-    if (!response.ok) return;
-    const data = await response.json();
-    state.referenceProducts = Array.isArray(data.products) ? data.products : [];
-  } catch {
-    state.referenceProducts = [];
-  }
-}
-
-const visualWords = {
-  bn: { title: 'প্যাকেটের দৃশ্যমান পরিচয়', toxicity: 'বিষাক্ততার ত্রিভুজ', formulation: 'ধরন', green: 'সবুজ', blue: 'নীল', yellow: 'হলুদ', red: 'লাল' },
-  hi: { title: 'पैकेट की दिखने वाली पहचान', toxicity: 'विषाक्तता त्रिकोण', formulation: 'बनावट', green: 'हरा', blue: 'नीला', yellow: 'पीला', red: 'लाल' },
-  hinglish: { title: 'Packet par dikhti pehchaan', toxicity: 'Toxicity triangle', formulation: 'Type', green: 'Green', blue: 'Blue', yellow: 'Yellow', red: 'Red' },
-  en: { title: 'Packet appearance check', toxicity: 'Toxicity triangle', formulation: 'Form', green: 'Green', blue: 'Blue', yellow: 'Yellow', red: 'Red' }
-};
-
-function identificationCard(product) {
-  const key = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  const productKey = key(product.chemical);
-  const brandKey = key(product.brand);
-  const record = state.referenceProducts.find((item) =>
-    (productKey && key(item.active_ingredient) === productKey) ||
-    (brandKey && (item.popular_brands || []).some((brand) => key(brand) === brandKey))
-  );
-  const visual = record?.visual_identification;
-  if (!visual) return '';
-  const lang = visualWords[state.lang] || visualWords.en;
-  const triangle = String(visual.toxicity_triangle_color || '').match(/green|blue|yellow|red/i)?.[0]?.toLowerCase();
-  const appearance = String(visual.formulation_appearance || record.active_ingredient || '');
-  const formCode = appearance.match(/\bWP\b|wettable powder/i) ? 'WP' : appearance.match(/\bSC\b|suspension concentrate/i) ? 'SC' : appearance.match(/\bGR\b|granules/i) ? 'GR' : '';
-  const formIcon = formCode === 'WP' ? '🛍️' : formCode === 'SC' ? '🧴' : formCode === 'GR' ? '🌾' : '📦';
-  const formNames = { WP: { en: 'Powder', hi: 'पाउडर', bn: 'গুঁড়ো', hinglish: 'Powder' }, SC: { en: 'Liquid', hi: 'तरल', bn: 'তরল', hinglish: 'Liquid' }, GR: { en: 'Granules', hi: 'दाने', bn: 'দানা', hinglish: 'Granules' } };
-  const formName = formNames[formCode]?.[state.lang] || appearance;
-  const check = {bn:'প্যাকেটের সঙ্গে মিলিয়ে নিন',hi:'पैकेट से मिलाएँ',hinglish:'Packet par dekhkar confirm karo',en:'Check against the printed packet'}[state.lang] || 'Check against the printed packet';
-  return `<aside class="visual-identity" aria-label="${esc(lang.title)}"><strong>${esc(lang.title)}</strong><div class="visual-chips"><span class="visual-chip">${formIcon} ${esc(lang.formulation)}: ${esc(formName)}</span>${triangle ? `<span class="visual-chip"><i class="toxicity-dot ${triangle}" aria-hidden="true"></i>${esc(lang.toxicity)}: ${esc(lang[triangle])}</span>` : ''}</div><small>${esc(check)}</small></aside>`;
 }
 
 async function loadHealth() {
+  if (!navigator.onLine) {
+    state.server = { tts: false, stt: false, vision: false };
+    V.setCloudCapabilities(state.server);
+    return null;
+  }
   try {
     const response = await fetch('./api/health', { cache: 'no-store' });
     if (!response.ok) return null;
@@ -441,11 +486,11 @@ async function loadHealth() {
       stt: Boolean(data?.providers?.stt),
       vision: Boolean(data?.providers?.vision)
     };
-    S.setCloudCapabilities(state.server);
+    V.setCloudCapabilities(state.server);
     return data;
   } catch {
     state.server = { tts: false, stt: false, vision: false };
-    S.setCloudCapabilities(state.server);
+    V.setCloudCapabilities(state.server);
     return null;
   }
 }
@@ -454,9 +499,7 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
   if (!secure) return;
-  navigator.serviceWorker.register('./sw.js').catch(() => {
-    /* Cached app files are optional; the app also runs as a regular website. */
-  });
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
 function setupInstallPrompt() {
@@ -472,25 +515,54 @@ function setupInstallPrompt() {
 }
 
 async function boot() {
-  loadPrefs();
   bindEvents();
+  window.addEventListener('online', () => {
+    updateConnectivityUI();
+    loadHealth().then(() => render());
+  });
+  window.addEventListener('offline', () => {
+    state.server = { tts: false, stt: false, vision: false };
+    V.setCloudCapabilities(state.server);
+    updateConnectivityUI();
+    render();
+  });
+
+  const hydrated = await Store.hydrateStorage();
+  state.onboarding = hydrated.onboarding;
+  state.onboardingOpen = !hydrated.onboarding.completed;
+  state.onboardingDraft = { ...hydrated.onboarding };
+  state.lang = hydrated.onboarding.language || state.lang;
+  state.voicePrefs = hydrated.voicePrefs;
+  state.diary = hydrated.diary;
+  state.selectedCropShelf = hydrated.onboarding.primaryCrops?.[0] || 'Potato';
+  V.setVoicePreferences(state.voicePrefs);
+  preloadAvatarSet(activeGender());
+
   buildLangBar();
+  updateConnectivityUI();
   render();
+  renderOnboarding();
+  renderXray();
   setupInstallPrompt();
   registerServiceWorker();
-  S.initVoices();
+  V.initVoices();
 
-  await Promise.all([loadProducts(), loadProductReferences(), loadHealth()]);
+  await Promise.all([loadProducts(), loadHealth()]);
+  updateConnectivityUI();
   render();
   checkDueReminders();
   updateNotifyBadge();
 
   setTimeout(() => {
-    if (state.greeted || state.phase !== 'idle') return;
+    if (state.greeted || state.phase !== 'idle' || state.onboardingOpen) return;
     state.greeted = true;
-    hello(pack().greeting, { rate: 0.92 });
-  }, 900);
+    speak(pack().greeting);
+  }, 850);
 }
+
+/* ------------------------------------------------------------------ */
+/* Navigation & UI chrome                                              */
+/* ------------------------------------------------------------------ */
 
 function buildLangBar() {
   const bar = document.getElementById('langs');
@@ -509,12 +581,45 @@ function buildLangBar() {
   }
 }
 
+function syncBottomNav() {
+  const t = pack();
+  const labels = {
+    navHomeLbl: t.navHome,
+    navCropsLbl: t.navCrops,
+    navDiaryLbl: t.navDiary,
+    navWeatherLbl: t.navWeather,
+    navSosLbl: t.navSos
+  };
+  for (const [id, text] of Object.entries(labels)) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  document.querySelectorAll('.bnav-btn').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
+  });
+}
+
 function syncDemoUI() {
   if (!demoEl) return;
-  demoEl.classList.toggle('open', state.demoOpen);
-  const handle = demoEl.querySelector('.demo-handle');
-  if (handle) handle.setAttribute('aria-expanded', String(state.demoOpen));
+  demoEl.hidden = !state.demoOpen;
   document.body.classList.toggle('demo-open', state.demoOpen);
+}
+
+function renderOnboarding() {
+  if (!welcomeEl) return;
+  if (!state.onboardingOpen) {
+    welcomeEl.hidden = true;
+    welcomeEl.innerHTML = '';
+    return;
+  }
+  welcomeEl.hidden = false;
+  welcomeEl.innerHTML = renderOnboardingModal({
+    step: state.onboardingStep,
+    draft: state.onboardingDraft,
+    strings: STRINGS[state.onboardingDraft.language] || pack(),
+    cropLabelFn: (c) => (STRINGS[state.onboardingDraft.language]?.crops?.[c] || cropLabel(c)),
+    micSupported: state.micSupported
+  });
 }
 
 function render() {
@@ -525,14 +630,28 @@ function render() {
 
   const tagline = document.getElementById('tagline');
   if (tagline) tagline.textContent = t.tagline;
+  const skipLink = document.querySelector('.skip-link');
+  if (skipLink && t.skipLink) skipLink.textContent = t.skipLink;
+  const langsNav = document.getElementById('langs');
+  if (langsNav && t.chooseLangAria) langsNav.setAttribute('aria-label', t.chooseLangAria);
+  const bottomNav = document.getElementById('bottomNav');
+  if (bottomNav && t.fieldToolsAria) bottomNav.setAttribute('aria-label', t.fieldToolsAria);
+  const demoBtn = document.querySelector('.demo-toggle-btn');
+  if (demoBtn) {
+    demoBtn.setAttribute('aria-label', t.demoTitle);
+    demoBtn.title = t.demoTitle;
+  }
+  const settingsBtn = document.querySelector('.settings-btn');
+  if (settingsBtn && t.settingsTitle) {
+    settingsBtn.setAttribute('aria-label', t.settingsTitle);
+    settingsBtn.title = t.settingsTitle;
+  }
   const demoTitle = document.getElementById('demoTitle');
   if (demoTitle) demoTitle.textContent = t.demoTitle;
   const demoHint = document.getElementById('demoHint');
   if (demoHint) demoHint.textContent = t.demoHint;
   const windLabel = document.getElementById('windLabel');
   if (windLabel) windLabel.textContent = t.demoWind;
-  const diaryBtn = document.querySelector('.diary-btn');
-  if (diaryBtn) diaryBtn.setAttribute('aria-label', t.diaryTitle);
 
   const grid = document.getElementById('demoGrid');
   if (grid) {
@@ -544,9 +663,12 @@ function render() {
     `).join('');
   }
 
+  updateConnectivityUI();
   updateDiaryBadge();
   updateNotifyBadge();
+  syncBottomNav();
   syncDemoUI();
+  renderXray();
   if (state.sheet) renderSheet();
   stageEl.innerHTML = viewFor(state.phase);
 
@@ -568,7 +690,19 @@ function viewFor(phase) {
     case 'thinking': return thinkingView();
     case 'safe': return safeView();
     case 'banned': return bannedView();
-    case 'diary': return diaryView();
+    case 'diary': return renderDiaryView({ diary: state.diary, strings: pack(), cropLabel, dateLabel, totalLabel });
+    case 'crops': return renderShelfView({ products: state.products, activeCrop: state.selectedCropShelf, strings: pack(), cropLabel, productLabel });
+    case 'mix': return mixView();
+    case 'weather': return weatherView();
+    case 'sos': return renderHospitalSosView({
+      diary: state.diary,
+      products: state.products,
+      selectedSosId: state.selectedSosId,
+      activeResultProduct: state.result?.product || state.danger?.product || null,
+      lang: state.lang,
+      gender: activeGender(),
+      strings: pack()
+    });
     case 'vision': return visionBackdropView();
     default: return idleView();
   }
@@ -584,28 +718,10 @@ const MIC_SVG = `
     <path d="M5.2 11.3a6.8 6.8 0 0 0 13.6 0M12 18.1v3M8.9 21.1h6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
   </svg>`;
 
-const waveHtml = `<span class="wave" aria-hidden="true">${Array.from({ length: 11 }, (_, i) => `<i style="--i:${i}"></i>`).join('')}</span>`;
-
-function orbMarkup(visual, act, label, inner, extraClass = '') {
-  return `
-    <button class="orb ${extraClass}" data-state="${visual}" ${act ? `data-act="${act}"` : ''} aria-label="${esc(label)}">
-      <span class="orb-halo" aria-hidden="true"></span>
-      <span class="orb-halo h2" aria-hidden="true"></span>
-      <span class="orb-face" aria-hidden="true">${inner}</span>
-    </button>`;
-}
-
-function miniOrb(kind, glyph) {
-  return `<div class="mini-orb" data-state="${kind}" aria-hidden="true"><span>${glyph}</span></div>`;
-}
-
 function recentCard() {
   const t = pack();
   const entry = state.diary.find((item) => item.status === 'safe');
   if (!entry) return '';
-  const detail = entry.total != null
-    ? `${totalLabel(entry)} · ${t.safeHarvest}: ${dateLabel(entry.safeDateISO)}`
-    : t.blockedLog;
   return `
     <article class="recent-card">
       <div class="recent-head">
@@ -614,41 +730,81 @@ function recentCard() {
       </div>
       <div class="recent-body">
         <strong>${esc(cropLabel(entry.crop))} · ${esc(entry.product)}</strong>
-        <span>${esc(detail)}</span>
+        <span>${esc(totalLabel(entry))} · ${esc(t.safeHarvest)}: ${esc(dateLabel(entry.safeDateISO))}</span>
       </div>
     </article>`;
 }
 
+function renderTrafficLightCard(adv) {
+  if (!adv) return '';
+  const colorCls = adv.light === 'RED' ? 'is-red' : adv.light === 'AMBER' ? 'is-amber' : 'is-green';
+  const icon = adv.light === 'RED' ? '🔴' : adv.light === 'AMBER' ? '🟡' : '🟢';
+  return `
+    <aside class="traffic-card ${colorCls}" role="status">
+      <div class="traffic-lights" aria-hidden="true">
+        <span class="tl red ${adv.light === 'RED' ? 'lit' : ''}"></span>
+        <span class="tl amber ${adv.light === 'AMBER' ? 'lit' : ''}"></span>
+        <span class="tl green ${adv.light === 'GREEN' ? 'lit' : ''}"></span>
+      </div>
+      <div>
+        <strong>${icon} ${esc(adv.headline || adv.status)}</strong>
+        <p>${esc(adv.spokenAdvisory || adv.detail)}</p>
+      </div>
+    </aside>
+  `;
+}
+
 function idleView() {
   const t = pack();
-  const options = state.products.filter((p) => p.status === 'approved').map((p) => `<option value="${esc(p.id)}">${esc(p.brand)}</option>`).join('');
+  const avState = currentAvatarState();
+  const defaultTank = state.onboarding.defaultTankLiters || 15;
+  const primaryCrops = (state.onboarding.primaryCrops || []).map((c) => cropLabel(c)).join(', ');
+
   return `
     <section class="hero hero-idle">
-      <div class="hero-copy">
-        <p class="eyebrow">SPRAY SATHI</p>
-        <p class="greeting">${esc(t.greeting)}</p>
+      ${renderAvatar(avState, avatarStatusText(avState), activeGender())}
+
+      <div class="primary-cta-stack">
+        <button class="speak-hero-btn" data-act="talk" type="button" aria-label="${esc(t.tap)}">
+          <span class="speak-pulse" aria-hidden="true"></span>
+          <span class="speak-ico">${MIC_SVG}</span>
+          <span class="speak-copy">
+            <strong>${esc(t.speakBtn)}</strong>
+            <small>${esc(t.tap)}</small>
+          </span>
+        </button>
+
+        <div class="secondary-duo">
+          <button class="duo-btn scan" data-act="scanFromHome" type="button">
+            <span class="duo-ico" aria-hidden="true">📷</span>
+            <strong>${esc(t.scanBtn)}</strong>
+          </button>
+          <button class="duo-btn mix" data-act="openMix" type="button">
+            <span class="duo-ico" aria-hidden="true">🧪</span>
+            <strong>${esc(t.mixBtn)}</strong>
+          </button>
+        </div>
       </div>
-      ${orbMarkup('idle', 'talk', t.tap, `${MIC_SVG}${waveHtml}`)}
-      <p class="tap-hint">${esc(t.tap)}</p>
-      <button class="btn ghost camera-shortcut" data-act="scanFromHome">📷 ${esc(t.openCamera)}</button>
-      <div class="field-tools" aria-label="Spray-time checks">
-        <button class="btn ghost" data-act="weatherCheck">🌦️ Check next 4 hours</button>
-        <button class="btn danger" data-act="poisonHelp">🆘 Poison first aid</button>
+
+      <div class="profile-strip">
+        <span>🌾 ${esc(primaryCrops || cropLabel('Potato'))}</span>
+        <span>🛢️ ${defaultTank} ${esc(t.literShort || 'L')}</span>
+        <span>${activeGender() === 'male' ? '👨' : '👩'}</span>
+        ${state.voicePrefs.slow ? '<span>🐢 0.85x</span>' : ''}
       </div>
-      <details class="mix-check"><summary>🧪 Check two tank products</summary>
-        <label>First bottle<select id="mixProductA"><option value="">Choose product</option>${options}</select></label>
-        <label>Second bottle<select id="mixProductB"><option value="">Choose product</option>${options}</select></label>
-        <button class="btn ghost" data-act="mixCheck">Check compatibility</button>
-        <p>Only verified pair rules can clear a mix. If no rule is available, keep products separate and follow both labels.</p>
-      </details>
+
       ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
       <p class="example">💡 ${esc(t.example)}</p>
-      <p class="trust-row">
-        <span class="trust-item"><span class="status-dot" aria-hidden="true"></span>${esc(state.server.tts ? t.naturalVoice : t.phoneVoice)}</span>
-        <span class="trust-item">📶 ${esc(t.featureAvailability)}</span>
-        <span class="trust-item">🛡️ ${esc(t.labelVerified)}</span>
-      </p>
-      ${!state.micSupported && hasSecureBrowserContext() ? `<p class="warn-box">🎤 ${esc(t.voiceUnsupported)}</p>` : ''}
+
+      <details class="samples-drawer">
+        <summary>🗣️ ${esc(t.quickSamplesTitle)}</summary>
+        <div class="sample-chips">
+          ${QUICK_SAMPLES.map((s) => `
+            <button class="sample-chip" data-act="sampleUtterance" data-utterance="${esc(s.utterance)}" type="button">${esc(t[s.labelKey] || s.label)}</button>
+          `).join('')}
+        </div>
+      </details>
+
       ${recentCard()}
     </section>`;
 }
@@ -658,32 +814,17 @@ function listeningView() {
   const isDemo = state.isDemo;
   return `
     <section class="hero hero-listen">
+      ${renderAvatar('listening', t.avatarListen, activeGender())}
       <span class="pill ${isDemo ? 'amber' : 'blue'}">
         <span class="live-dot" aria-hidden="true"></span>
-        ${isDemo ? 'DEMO VOICE' : esc(t.listening)}
+        ${isDemo ? esc(t.demoVoiceBadge || 'DEMO VOICE') : esc(t.listening)}
       </span>
       ${state.question ? `<p class="ask-text">${esc(state.question)}</p>` : `<p class="ask-text small">${esc(t.speakNow)}</p>`}
-      ${orbMarkup('listening', 'stopListen', t.listening, `${waveHtml}<span class="orb-caption">${esc(t.speakNow)}</span>`)}
       <div class="live-transcript ${state.interim ? 'has-text' : ''}" id="liveTranscript" role="status">
         ${esc(state.interim || t.speakNow)}
       </div>
       <p class="example">💡 ${esc(t.example)}</p>
-      <button class="btn ghost" data-act="stopListen">✕ ${esc(t.cancel)}</button>
-    </section>`;
-}
-
-function askView() {
-  const t = pack();
-  const suggestions = recommendProducts(state.slots.crop, state.slots.pest, state.products);
-  return `
-    <section class="hero hero-ask">
-      <div class="ask-bubble"><span aria-hidden="true">🌬️</span>
-        <p>${esc(state.question || t.missingAll)}</p>
-      </div>
-      ${orbMarkup('ask', 'talk', t.tap, `<span class="orb-glyph">🎤</span>${waveHtml}`, 'compact')}
-      <p class="tap-hint">${esc(t.tap)}</p>
-      ${suggestions.length ? `<p class="suggestion-note">${esc(t.savedMatches)}</p><div class="suggestion-list">${suggestions.map((p) => `<button class="btn suggestion" data-act="suggestProduct" data-id="${esc(p.id)}">${esc(productLabel(p))}<small>${esc(p.chemical)}</small></button>`).join('')}</div>` : ''}
-      <button class="btn ghost" data-act="new">↺ ${esc(t.newSpray)}</button>
+      <button class="btn danger" data-act="stopListen" type="button">✕ ${esc(t.cancel)}</button>
     </section>`;
 }
 
@@ -692,60 +833,116 @@ function thinkingView() {
   const label = state.thinkingText || t.thinking;
   return `
     <section class="hero hero-think">
-      ${orbMarkup('thinking', '', label, `<span class="spinner" aria-hidden="true"></span><span class="orb-caption">${esc(label)}</span>`, 'compact')}
-      <p class="ask-text">${esc(label)}…</p>
-      <p class="example">🧾 ${esc(t.labelRule)}</p>
+      ${renderAvatar('thinking', label, activeGender())}
+      <span class="pill amber"><span class="spinner-inline" aria-hidden="true"></span> ${esc(label)}</span>
+      <p class="example">🛡️ ${esc(t.labelRule)}</p>
     </section>`;
+}
+
+function askView() {
+  const t = pack();
+  const agro = state.agronomyReply;
+  return `
+    <section class="hero hero-ask">
+      ${renderAvatar(currentAvatarState(), avatarStatusText(currentAvatarState()), activeGender())}
+
+      ${agro ? `
+        <article class="agro-card ${agro.blockedByGuardrail ? 'is-guarded' : ''}">
+          <span class="pill ${agro.blockedByGuardrail ? 'amber' : 'green'}">${agro.blockedByGuardrail ? esc(t.guardrailBadge || '🛡️ SAFETY GUARDRAIL') : '🌿 ' + esc(t.agronomyTitle)}</span>
+          <p>${esc(agro.text)}</p>
+          <div class="row-actions">
+            <button class="btn ghost" data-act="replayAgronomy" type="button">🔊 ${esc(t.speakAgain)}</button>
+            <button class="btn primary" data-act="talk" type="button">🎤 ${esc(t.speakBtn)}</button>
+          </div>
+        </article>
+      ` : `
+        <div class="ask-bubble"><span aria-hidden="true">🌬️</span>
+          <p>${esc(state.question || t.missingAll)}</p>
+        </div>
+        <button class="speak-hero-btn compact-cta" data-act="talk" type="button">
+          <span class="speak-ico">${MIC_SVG}</span>
+          <span class="speak-copy"><strong>${esc(t.speakBtn)}</strong><small>${esc(t.tap)}</small></span>
+        </button>
+      `}
+
+      <div class="row-actions">
+        <button class="btn ghost" data-act="navCrops" type="button">🌾 ${esc(t.navCrops)}</button>
+        <button class="btn ghost" data-act="new" type="button">↺ ${esc(t.newSpray)}</button>
+      </div>
+    </section>`;
+}
+
+function tankPickerChips(currentTank) {
+  const t = pack();
+  const tank = Number(currentTank) || 15;
+  const unit = t.literShort || 'L';
+  return `
+    <div class="tank-switcher" role="group" aria-label="${esc(t.tankSizeLabel || 'Tank size')}">
+      ${[10, 15, 16, 20].map((l) => `
+        <button class="tank-chip ${tank === l ? 'active' : ''}" data-act="setTank" data-tank="${l}" type="button">${l} ${esc(unit)}</button>
+      `).join('')}
+      <button class="tank-chip step" data-act="stepTank" data-delta="-1" type="button" aria-label="-1 ${esc(unit)}">-1${esc(unit)}</button>
+      <button class="tank-chip step" data-act="stepTank" data-delta="1" type="button" aria-label="+1 ${esc(unit)}">+1${esc(unit)}</button>
+    </div>
+  `;
 }
 
 function confirmView() {
   const t = pack();
   const { product, crop, tank, pest } = state.slots;
   if (!product) return idleView();
+  const activeCrop = crop || state.onboarding.primaryCrops?.[0] || product.approved_crops?.[0]?.crop || 'Potato';
+  const activeTank = tank || state.onboarding.defaultTankLiters || 15;
+  state.slots.crop = activeCrop;
+  state.slots.tank = activeTank;
+
   return `
     <section class="confirm">
-      ${orbMarkup('confirm', '', t.confirmStep, `${MIC_SVG}${waveHtml}`, 'compact')}
+      ${renderAvatar(currentAvatarState(), t.confirmStep, activeGender())}
       <span class="pill amber">${esc(t.confirmStep)}</span>
       <h2 class="section-title">${esc(t.heard)}…</h2>
+
+      ${renderToxicityTriangle(product.toxicity_color || product.toxicity_triangle, state.lang, product.toxicity_triangle)}
 
       <article class="match-card">
         <span class="match-icon" aria-hidden="true">🧪</span>
         <div>
-          <small>${esc(t.chemical)}</small>
+          <small>${esc(t.chemical)} · ${esc(product.formulation_type || '')} · ${esc(product.moa_group || '')}</small>
           <strong>${esc(productLabel(product))}</strong>
-          <span>${esc(product.chemical)}${pest ? ` · ${esc(pest)}` : ''}</span>
+          <span>${esc(product.active_ingredient || product.chemical)}${pest ? ` · ${esc(pest)}` : ''}</span>
         </div>
       </article>
-      ${inspectionCard(state.scanInspection)}
-      ${scannedExpiryExpired() && !state.expiryOverride ? '<button class="btn ghost" data-act="confirmExpiry">I checked the printed date; the scan was wrong</button>' : ''}
 
-      ${identificationCard(product)}
+      ${inspectionCard(state.scanInspection)}
 
       <div class="slots">
         <div class="slot">
-          <span class="slot-ico" aria-hidden="true">🥔</span>
-          <div><small>${esc(t.crop)}</small><strong>${esc(cropLabel(crop))}</strong></div>
+          <span class="slot-ico" aria-hidden="true">🌾</span>
+          <div><small>${esc(t.crop)}</small><strong>${esc(cropLabel(activeCrop))}</strong></div>
         </div>
         <div class="slot">
           <span class="slot-ico" aria-hidden="true">🛢️</span>
-          <div><small>${esc(t.tank)}</small><strong>${formatNumber(tank)} L</strong></div>
+          <div><small>${esc(t.tank)}</small><strong>${formatNumber(activeTank)} ${esc(t.literShort || 'L')}</strong></div>
         </div>
       </div>
+
+      ${tankPickerChips(activeTank)}
 
       <p class="confirm-tail">${esc(t.confirmTail)}</p>
 
       <div class="yesno">
-        <button class="yn yes" data-act="yes"><span aria-hidden="true">👍</span><span>${esc(t.yes)}</span></button>
-        <button class="yn no" data-act="no"><span aria-hidden="true">👎</span><span>${esc(t.no)}</span></button>
+        <button class="yn yes" data-act="yes" type="button"><span aria-hidden="true">👍</span><span>${esc(t.yes)}</span></button>
+        <button class="yn no" data-act="no" type="button"><span aria-hidden="true">👎</span><span>${esc(t.no)}</span></button>
       </div>
 
       <div class="yn-live" id="ynLive" role="status" hidden></div>
       ${state.demoAutoPending ? `<p class="demo-auto">${esc(t.demoAuto)}</p>` : ''}
 
-      <button class="btn ghost listen-yn" data-act="listenYesNo">🎤 ${esc(t.sayYesNo)}</button>
-
+      <div class="row-actions">
+        <button class="btn ghost" data-act="listenYesNo" type="button">🎤 ${esc(t.sayYesNo)}</button>
+        <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
+      </div>
       ${state.youSaid ? `<p class="you-said"><span>${esc(t.youSaid)}</span> “${esc(state.youSaid)}”</p>` : ''}
-      <button class="btn ghost" data-act="replay">🔊 ${esc(t.speakAgain)}</button>
     </section>`;
 }
 
@@ -753,29 +950,32 @@ function safeView() {
   const t = pack();
   const result = state.result;
   if (!result?.dose) return idleView();
-  const { product, crop, dose, entry } = result;
+  const { product, crop, dose, entry, weatherAdvisory } = result;
   const total = formatNumber(dose.total);
   const unit = unitLabel(dose.unit);
   const date = dateLabel(entry?.safeDateISO);
-  const previousSame = state.diary.find((item) => item.id !== entry?.id && item.status !== 'banned' &&
-    String(item.chemical || state.products.find((p) => p.id === item.productId)?.chemical || '').trim().toLowerCase() === String(product.chemical || '').trim().toLowerCase());
-  const repeatWarning = previousSame ? `Resistance warning: this active ingredient is already in your diary from ${dateLabel(previousSame.createdAt)}. Rotating modes of action reduces resistance risk. Check the crop label or ask an agriculture officer before repeating.` : '';
-  const scoops = dose.scoops
-    ? `${formatNumber(dose.scoops.exact)} ${t.scoopsUnit}`
-    : '';
+
   return `
     <section class="result safe">
+      ${renderAvatar(currentAvatarState(), t.labelVerified, activeGender())}
+
       <div class="result-head">
-        ${miniOrb('safe', '✓')}
         <div class="result-title">
           <span class="pill green">✓ ${esc(t.labelVerified)}</span>
           <h2>${esc(productLabel(product))}</h2>
-          <p class="sub">${esc(product.chemical)} · ${esc(cropLabel(crop))} · ${formatNumber(dose.tank)} L</p>
+          <p class="sub">${esc(product.active_ingredient)} · ${esc(cropLabel(crop))} · ${formatNumber(dose.tank)} ${esc(t.literShort || 'L')} · ${esc(product.moa_group || '')}</p>
         </div>
       </div>
 
-      <p class="rule-line">🧾 ${esc(t.labelRule)} · ${esc(doseLine(dose))}</p>
-      ${repeatWarning ? `<p class="warn-box">⚠️ ${esc(repeatWarning)}</p>` : ''}
+      ${renderToxicityTriangle(product.toxicity_color || product.toxicity_triangle, state.lang, product.toxicity_triangle)}
+      ${renderResistanceAlert(state.resistance, state.lang, cropLabel, t)}
+      ${weatherAdvisory ? renderTrafficLightCard(weatherAdvisory) : ''}
+
+      <p class="rule-line">🧾 ${esc(dose.sourceCitation || t.labelRule)} · ${esc(doseLine(dose))}</p>
+      ${tankPickerChips(dose.tank)}
+
+      ${dose.useSyringeWarning ? `<p class="syringe-alert">💉 <strong>${esc(t.syringeWarn)}</strong></p>` : ''}
+      ${dose.beeToxic && !weatherAdvisory ? `<p class="warn-box">🐝 <strong>${esc(t.beeWarning)}</strong></p>` : ''}
 
       <div class="cards">
         <article class="card dose">
@@ -784,110 +984,172 @@ function safeView() {
           <strong class="big">${total}<em>${esc(unit)}</em></strong>
           <span class="caps">${esc(capsPhrase(dose))}</span>
           <span class="math">${esc(doseLine(dose))}</span>
-          ${scoops ? `<span class="math">≈ ${esc(scoops)}</span>` : ''}
         </article>
 
         <article class="card phi">
           <span class="ico" aria-hidden="true">📅</span>
           <small>${esc(t.phiTitle)}</small>
-          <strong class="big">${product.phiDays}<em>${esc(t.days)}</em></strong>
-          <span class="caps">${esc(t.safeHarvest)}:<br><b>${esc(date)}</b></span>
+          <strong class="big">${dose.phiDays}<em>${esc(t.days)}</em></strong>
+          <span class="caps">${esc(t.safeHarvest)}: <b>${esc(date)}</b></span>
+          <span class="math">⏱️ ${esc(t.reiLabel)}: <b>${dose.reiHours} h</b></span>
         </article>
 
         <article class="card safety">
           <span class="ico" aria-hidden="true">🧤</span>
           <small>${esc(t.safetyTitle)}</small>
           <ul>
-            <li>${esc(t.safety1)}</li>
-            <li>${esc(t.safety2)}</li>
-            <li>${esc(t.safety3)}</li>
+            ${(state.lang === 'en' && product.safety_precautions?.length
+              ? product.safety_precautions.slice(0, 3)
+              : [t.safety1, t.safety2, t.safety3]).map((s) => `<li>${esc(s)}</li>`).join('')}
           </ul>
         </article>
       </div>
 
-      <p class="cost">💰 ${esc(t.costLine)}</p>
-
-      <div class="diary-card">
-        <div class="diary-copy">
-          <small>${esc(t.diaryTitle)}</small>
-          <strong>${esc(cropLabel(crop))} · ${esc(productLabel(product))} · ${total} ${esc(unit)}</strong>
-          <span>${esc(t.safeHarvest)}: ${esc(date)}</span>
-        </div>
-        <button class="spk" data-act="replay" aria-label="${esc(t.replay)}">🔊</button>
+      <div class="row-actions">
+        <button class="btn primary whatsapp-btn" data-act="shareWhatsapp" type="button">${esc(t.safeShareWhatsapp || '📲 Share Mixing Card (WhatsApp)')}</button>
+        <button class="btn danger" data-act="openSosEntry" data-id="${esc(entry?.id || '')}" type="button">${esc(t.safeShowDoctor || '🏥 Show Doctor (SOS 108)')}</button>
       </div>
 
       <div class="row-actions">
-        <button class="btn ghost" data-act="replay">🔊 ${esc(t.speakAgain)}</button>
-        <button class="btn primary" data-act="new">＋ ${esc(t.newSpray)}</button>
+        <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
+        <button class="btn ghost" data-act="new" type="button">＋ ${esc(t.newSpray)}</button>
       </div>
     </section>`;
 }
 
 function bannedView() {
   const t = pack();
-  const result = state.result;
-  if (!result?.product) return idleView();
-  const { product } = result;
+  const d = state.danger || {};
+  const product = d.product || state.result?.product;
+  const title = d.reason === 'expired'
+    ? (t.expiredStopTitle || 'STOP! EXPIRED BOTTLE')
+    : d.reason === 'crop_banned'
+      ? fmt(t.cropBanStopPrefix || 'STOP! BANNED ON {crop}', { crop: cropLabel(d.crop) })
+      : d.reason === 'unregistered_crop'
+        ? (t.unregisteredStopTitle || 'UNVERIFIED CROP COMBINATION')
+        : t.bannedTitle;
+
   return `
-    <section class="result banned">
-      <div class="result-head">
-        ${miniOrb('banned', '🚨')}
-        <div class="result-title">
-          <span class="pill red">${esc(t.bannedTag)}</span>
-          <h2>${esc(t.bannedTitle)}</h2>
-          <p class="sub">${esc(productLabel(product))} · ${esc(product.chemical)}</p>
-        </div>
+    <section class="result banned danger-fullscreen">
+      ${renderAvatar('danger', t.avatarDanger, activeGender())}
+
+      <div class="danger-alarm-banner">
+        <span class="pill red">🚨 ${esc(d.reason === 'expired' ? (t.expiredBadge || 'EXPIRED PESTICIDE') : t.bannedTag)}</span>
+        <h2>${esc(title)}</h2>
+        ${product ? `<p class="sub"><strong>${esc(productLabel(product))}</strong> · ${esc(product.active_ingredient || product.chemical || '')}</p>` : ''}
       </div>
 
-      <p class="danger-text">${esc(t.bannedReason)}</p>
+      ${product ? renderToxicityTriangle(product.toxicity_color || 'red', state.lang, product.toxicity_triangle) : ''}
+
+      <p class="danger-text">${esc(d.message || t.bannedReason)}</p>
+      ${d.order ? `<p class="rule-line">⚖️ ${esc(d.order)}</p>` : ''}
 
       <div class="call-card">
         <small>${esc(t.callKcc)}</small>
         <strong>${KCC_DISPLAY}</strong>
         <span>${esc(t.tollFree)}</span>
-        <button class="btn danger" data-act="call">📞 ${esc(t.callKcc)}</button>
+        <a class="btn danger call-btn-link" href="tel:${KCC_DIAL}" data-act="call">📞 ${esc(t.callKcc)}</a>
+        <a class="btn ghost call-btn-link" href="tel:${SOS_DIAL}">🚑 ${esc(t.call108)}</a>
+        <button class="btn ghost" data-act="openSos" type="button">${esc(t.bannedShowDoctorCard || '🏥 Show Doctor Emergency Card')}</button>
         <span class="calling" id="callStatus">${esc(state.callStatus)}</span>
       </div>
 
       <div class="row-actions">
-        <button class="btn ghost" data-act="replay">🔊 ${esc(t.speakAgain)}</button>
-        <button class="btn primary" data-act="new">＋ ${esc(t.newSpray)}</button>
+        <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
+        <button class="btn ghost" data-act="stopSiren" type="button">${esc(t.bannedMuteSiren || '🔇 Mute Siren')}</button>
+        <button class="btn primary" data-act="new" type="button">＋ ${esc(t.newSpray)}</button>
       </div>
-      <button class="btn ghost muted-btn" data-act="stopSiren" aria-label="Mute siren">🔇</button>
     </section>`;
 }
 
-function entryCard(entry) {
+function mixView() {
   const t = pack();
-  const date = dateLabel(entry.safeDateISO);
-  const detail = entry.status === 'banned'
-    ? t.blockedLog
-    : `${totalLabel(entry)} · ${t.safeHarvest}: ${date}`;
+  const options = state.products.map((p) => `
+    <option value="${esc(p.id)}">${esc(productLabel(p))} (${esc(p.formulation_type || '')} · ${esc(p.moa_group || '')})</option>
+  `).join('');
+  const cropOptions = [''].concat(['Potato', 'Tomato', 'Chilli', 'Brinjal', 'Okra', 'Cabbage', 'Onion', 'Paddy', 'Wheat', 'Cotton', 'Mustard']).map((c) => `
+    <option value="${esc(c)}" ${state.mixCrop === c ? 'selected' : ''}>${c ? esc(cropLabel(c)) : esc(t.mixAnyApprovedCrop || 'Any Approved Crop')}</option>
+  `).join('');
+  const byId = (id) => {
+    const p = state.products.find((item) => item.id === id);
+    return p ? productLabel(p) : id;
+  };
+
+  const r = state.mixResult;
+  const verdictClass = !r ? '' : r.hardBlock ? 'is-hard-block' : r.compatible ? (r.status === 'CAUTION' ? 'is-caution' : 'is-ok') : 'is-no-mix';
+
   return `
-    <article class="diary-entry ${entry.status === 'banned' ? 'is-banned' : ''}">
-      <button class="spk" data-act="replayEntry" data-id="${esc(entry.id)}" aria-label="${esc(t.replay)}">🔊</button>
-      <div>
-        <small>${esc(dateLabel(entry.createdAt))}</small>
-        <strong>${entry.status === 'banned' ? esc(entry.product) : `${esc(cropLabel(entry.crop))} · ${esc(entry.product)}`}</strong>
-        <span>${esc(detail)}</span>
+    <section class="mix-page">
+      <div class="page-head">
+        <h2>🧪 ${esc(t.mixTitle)}</h2>
+        <button class="icon-btn" data-act="new" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
-    </article>`;
+
+      <div class="mix-form">
+        <label><span>${esc(t.mixBottle1 || 'Bottle 1')}</span><select id="mixProductA">${options}</select></label>
+        <label><span>${esc(t.mixBottle2 || 'Bottle 2')}</span><select id="mixProductB">${options}</select></label>
+        <label><span>${esc(t.mixCropOptional || 'Crop (optional safety check)')}</span><select id="mixCropSelect">${cropOptions}</select></label>
+        <button class="btn primary" data-act="mixCheck" type="button">🧪 ${esc(t.mixCheckBtn)}</button>
+      </div>
+
+      <div class="sample-chips">
+        <button class="sample-chip" data-act="mixQuick" data-a="mancozeb_75_wp" data-b="chlorantraniliprole_18_5_sc" type="button">✅ ${esc(byId('mancozeb_75_wp'))} + ${esc(byId('chlorantraniliprole_18_5_sc'))}</button>
+        <button class="sample-chip" data-act="mixQuick" data-a="mancozeb_75_wp" data-b="imidacloprid_17_8_sl" type="button">⚠️ ${esc(byId('mancozeb_75_wp'))} + ${esc(byId('imidacloprid_17_8_sl'))}</button>
+        <button class="sample-chip" data-act="mixQuick" data-a="metalaxyl_m_4_mancozeb_64_wp" data-b="cymoxanil_8_mancozeb_64_wp" type="button">⛔ ${esc(byId('metalaxyl_m_4_mancozeb_64_wp'))} + ${esc(byId('cymoxanil_8_mancozeb_64_wp'))}</button>
+        <button class="sample-chip" data-act="mixQuick" data-a="copper_oxychloride_50_wp" data-b="mancozeb_75_wp" type="button">⛔ ${esc(byId('copper_oxychloride_50_wp'))} + ${esc(byId('mancozeb_75_wp'))}</button>
+        <button class="sample-chip" data-act="mixQuick" data-a="imidacloprid_17_8_sl" data-b="thiamethoxam_25_wg" type="button">⛔ ${esc(byId('imidacloprid_17_8_sl'))} + ${esc(byId('thiamethoxam_25_wg'))}</button>
+        <button class="sample-chip" data-act="mixQuick" data-a="monocrotophos_36_sl" data-b="chlorantraniliprole_18_5_sc" type="button">🚨 ${esc(byId('monocrotophos_36_sl'))} + ${esc(byId('chlorantraniliprole_18_5_sc'))}</button>
+      </div>
+
+      ${r ? `
+        <article class="mix-verdict ${verdictClass}" role="status">
+          <div class="mix-verdict-head">
+            <strong>${esc(r.summary)}</strong>
+            <button class="spk" data-act="replayMix" type="button" aria-label="${esc(t.replay)}">🔊</button>
+          </div>
+          <p>${esc(r.detail)}</p>
+          ${r.hardBlock ? `<a class="btn danger call-btn-link" href="tel:${KCC_DIAL}">📞 ${esc(t.callKcc)} (${KCC_DISPLAY})</a>` : ''}
+          ${r.wales ? `
+            <div class="wales-box">
+              <h3>🥣 ${esc(t.walesTitle)}</h3>
+              <ol>
+                ${r.wales.steps.map((s) => `<li><span class="wales-code">${esc(s.code)}</span> ${esc(s.label)}</li>`).join('')}
+              </ol>
+            </div>
+          ` : ''}
+        </article>
+      ` : ''}
+    </section>`;
 }
 
-function diaryView() {
+function weatherView() {
   const t = pack();
+  const w = state.weatherState;
   return `
-    <section class="diary-page">
-      <div class="diary-head">
-        <h2>🔊 ${esc(t.diaryTitle)}</h2>
-        <button class="icon-btn" data-act="notifyPanel" aria-label="${esc(t.reminders)}" title="${esc(t.reminders)}">🔔</button>
-        <button class="icon-btn" data-act="new" aria-label="${esc(t.close)}">✕</button>
+    <section class="weather-page">
+      <div class="page-head">
+        <h2>🌦️ ${esc(t.weatherTitle || 'Spray-Window Traffic Light')}</h2>
+        <button class="icon-btn" data-act="new" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
-      ${state.diary.length
-        ? `<div class="diary-list">${state.diary.map(entryCard).join('')}</div>`
-        : `<div class="empty"><span aria-hidden="true">📭</span><p>${esc(t.diaryEmpty)}</p></div>`}
-      <div class="row-actions">
-        <button class="btn primary" data-act="new">🎤 ${esc(t.newSpray)}</button>
+      <div class="weather-card">
+        ${w.loading ? `<p>${esc(t.weatherChecking || 'Checking 4-hour local rain probability and wind speed…')}</p>` : `
+          ${w.advisory ? renderTrafficLightCard(w.advisory) : `<p class="weather-summary">${esc(t.weatherPrompt || 'Tap below to check the 4-hour spray traffic light.')}</p>`}
+          ${w.rain != null ? `<div class="slots"><div class="slot"><span>🌧️</span><div><small>${esc(t.weatherRainLabel || 'Rain Chance (4h)')}</small><strong>${w.rainProb}% (${w.rain} mm/h)</strong></div></div><div class="slot"><span>💨</span><div><small>${esc(t.weatherWindLabel || 'Peak Wind')}</small><strong>${w.wind} km/h</strong></div></div></div>` : ''}
+          ${w.error ? `<p class="warn-box">${esc(w.error)}</p>` : ''}
+        `}
+        <div class="row-actions">
+          <button class="btn primary" data-act="refreshWeather" type="button">${esc(t.weatherRefreshBtn || '🔄 Check Forecast')}</button>
+          <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
+        </div>
+        <div class="weather-sim-row">
+          <small>${esc(t.weatherSimLabel || 'Test Offline Weather Scenarios:')}</small>
+          <div class="sample-chips">
+            <button class="sample-chip" data-act="simWeather" data-scenario="calm" type="button">🟢 8% / 6 km/h</button>
+            <button class="sample-chip" data-act="simWeather" data-scenario="rain" type="button">🔴 45% Rain</button>
+            <button class="sample-chip" data-act="simWeather" data-scenario="wind" type="button">🔴 20 km/h Wind</button>
+            <button class="sample-chip" data-act="simWeather" data-scenario="bee" type="button">🟡 Bee-Toxic 11 AM</button>
+          </div>
+        </div>
       </div>
     </section>`;
 }
@@ -896,7 +1158,7 @@ function visionBackdropView() {
   const t = pack();
   return `
     <section class="hero hero-think">
-      ${orbMarkup('vision', '', t.scanning, `<span class="spinner" aria-hidden="true"></span><span class="orb-caption">${esc(t.scanning)}</span>`, 'compact')}
+      ${renderAvatar('thinking', t.scanning, activeGender())}
       <p class="ask-text">${esc(t.ambiguousTitle)}</p>
       <p class="example">${esc(t.cameraHint)}</p>
     </section>`;
@@ -911,9 +1173,9 @@ function scanStatusText() {
 }
 
 function packetCard(product) {
-  const hint = product.packet?.hints?.[state.lang] || product.packet?.hints?.en || '';
+  const hint = product.packet?.hints?.[state.lang] || product.packet?.hints?.en || product.active_ingredient || '';
   return `
-    <button class="packet" data-act="packet" data-id="${esc(product.id)}" data-color="${esc(product.packet?.color || 'yellow')}">
+    <button class="packet" data-act="packet" data-id="${esc(product.id)}" data-color="${esc(product.packet?.color || product.toxicity_color || 'yellow')}" type="button">
       <span class="swatch" aria-hidden="true"></span>
       <strong>${esc(productLabel(product))}</strong>
       <small>${esc(hint)}</small>
@@ -922,97 +1184,25 @@ function packetCard(product) {
 
 function inspectionCard(scan) {
   if (!scan) return '';
-  const date = validExpiry(scan.expiryDate, scan.expiryMonth);
-  const expired = date && date < new Date(new Date().toDateString());
-  const dateText = date ? date.toLocaleDateString(getLang(state.lang).locale, { day: 'numeric', month: 'short', year: 'numeric' }) : 'Expiry date not clearly read';
-  const batch = scan.batchCode ? `Batch: ${scan.batchCode}` : 'Batch code not clearly read';
-  const qr = scan.qrText ? `QR data read: ${scan.qrText.slice(0, 140)}` : 'QR data not read';
-  return `<aside class="scan-inspection ${expired ? 'is-expired' : ''}" aria-live="polite">
-    <strong>${expired ? '⛔ Scanned expiry appears to have passed' : '🔎 Bottle text scan'}</strong>
-    <span>Expiry: ${esc(dateText)}${scan.expiryMonth && !scan.expiryDate ? ' (month label)' : ''}</span>
-    <span>${esc(batch)}</span><span>${esc(qr)}</span>
-    <small>${scan.qrText ? 'QR contents were read but not authenticated. A readable code does not prove the product is genuine.' : 'No official batch/QR registry connection is configured; authenticity is not verified.'} Check the printed label. OCR can be wrong.</small>
+  const t = pack();
+  const gate = validateExpiryAndBan(scan, null);
+  const dateText = gate.expiryDateObj
+    ? gate.expiryDateObj.toLocaleDateString(getLang(state.lang).locale, { day: 'numeric', month: 'short', year: 'numeric' })
+    : (t.scanNotRead || 'Not read');
+  const batch = scan.batchCode ? `${t.scanBatchLabel || 'Batch'}: ${scan.batchCode}` : (t.scanBatchNotRead || 'Batch not read');
+  const qr = scan.qrText ? `QR (${scan.format || 'raw'}): ${scan.qrText.slice(0, 120)}` : (t.scanQrNotRead || 'QR not read');
+  return `<aside class="scan-inspection ${gate.expired ? 'is-expired' : ''}" aria-live="polite">
+    <strong>${gate.expired ? esc(t.scanExpiredTitle || '⛔ EXPIRED BOTTLE DETECTED') : esc(t.scanInspectorTitle || '🔎 Bottle / QR Inspection')}</strong>
+    <span>${esc(t.scanExpiryLabel || 'Expiry')}: ${esc(dateText)} · ${esc(batch)}</span>
+    <span>${esc(qr)}</span>
   </aside>`;
-}
-
-function validExpiry(day, month) {
-  if (day) {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-    if (!match) return null;
-    const d = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-    return d.getFullYear() === Number(match[1]) && d.getMonth() === Number(match[2]) - 1 && d.getDate() === Number(match[3]) ? d : null;
-  }
-  if (month) {
-    const match = /^(\d{4})-(\d{2})$/.exec(month);
-    if (!match) return null;
-    return new Date(Number(match[1]), Number(match[2]), 0, 23, 59, 59);
-  }
-  return null;
-}
-
-function scannedExpiryExpired() {
-  const expiry = validExpiry(state.scanInspection?.expiryDate, state.scanInspection?.expiryMonth);
-  return Boolean(expiry && expiry < new Date(new Date().toDateString()));
-}
-
-function inspectQrPayload(value) {
-  const raw = String(value || '').trim().slice(0, 600);
-  if (!raw) return null;
-  let batchCode = null;
-  let expiryDate = null;
-  let expiryMonth = null;
-  // GS1 element strings: AI 10 is batch/lot; AI 17 is expiry YYMMDD.
-  const gs1 = raw;
-  const batch = /(?:\(10\)|(?:^|\u001d)10)([A-Z0-9-]{3,24}?)(?=\u001d|\(17\)|17\d{6}|$)/i.exec(gs1);
-  if (batch) batchCode = batch[1];
-  const expiry = /(?:\(17\)|(?:^|\u001d)17)(\d{6})/.exec(gs1);
-  if (expiry) {
-    const [, yymmdd] = expiry;
-    const yearPart = Number(yymmdd.slice(0, 2));
-    const year = yearPart < 50 ? 2000 + yearPart : 1900 + yearPart;
-    const month = Number(yymmdd.slice(2, 4));
-    const day = Number(yymmdd.slice(4, 6));
-    if (month >= 1 && month <= 12) {
-      expiryDate = day ? `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}` : null;
-      if (!day) expiryMonth = `${year}-${String(month).padStart(2, '0')}`;
-    }
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    batchCode ||= String(parsed.batch || parsed.batchNumber || '').slice(0, 80) || null;
-    const date = String(parsed.expiryDate || parsed.expiry || '');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date)) expiryDate ||= date;
-    else if (/^\d{4}-\d{2}$/.test(date)) expiryMonth ||= date;
-  } catch { /* QR may be a URL or GS1 string. */ }
-  try {
-    const url = new URL(raw);
-    const segments = url.pathname.split('/').filter(Boolean);
-    for (let i = 0; i < segments.length - 1; i += 1) {
-      if (segments[i] === '10') batchCode ||= segments[i + 1].slice(0, 80);
-      if (segments[i] === '17' && /^\d{6}$/.test(segments[i + 1])) {
-        const code = segments[i + 1];
-        const yy = Number(code.slice(0, 2));
-        const year = yy < 50 ? 2000 + yy : 1900 + yy;
-        const month = Number(code.slice(2, 4));
-        const day = Number(code.slice(4, 6));
-        if (month >= 1 && month <= 12) {
-          if (day) expiryDate ||= `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-          else expiryMonth ||= `${year}-${String(month).padStart(2, '0')}`;
-        }
-      }
-    }
-    batchCode ||= url.searchParams.get('batch') || url.searchParams.get('lot') || null;
-    const date = url.searchParams.get('expiry') || url.searchParams.get('exp');
-    if (/^\d{4}-\d{2}-\d{2}$/.test(date || '')) expiryDate ||= date;
-    else if (/^\d{4}-\d{2}$/.test(date || '')) expiryMonth ||= date;
-  } catch { /* Not a URL. */ }
-  return { productId: null, confidence: 0, visibleText: '', expiryDate, expiryMonth, batchCode, qrText: raw, localQr: true };
 }
 
 function cameraView() {
   const t = pack();
   const note = state.demoVision ? t.visionDemo : t.aiVisionNote;
   const cameraError = state.cameraBlockedByOrigin ? t.secureContextHint : t.camDenied;
+  const candidates = state.ambiguous.length ? state.ambiguous : state.products;
   return `
     <div class="cam-screen" data-cam="${state.cameraState}" data-scan="${state.scanState}">
       <video id="cam" autoplay playsinline muted></video>
@@ -1020,35 +1210,162 @@ function cameraView() {
 
       <div class="cam-topbar">
         <span class="pill amber">📷 ${esc(t.cameraHint)}</span>
-        <button class="icon-btn cam-close" data-act="closeCam" aria-label="${esc(t.close)}">✕</button>
+        <button class="icon-btn cam-close" data-act="closeCam" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
 
       <div class="scan-box" aria-hidden="true"><span class="scan-line"></span></div>
 
       <div class="cam-sheet">
-        <h2>${esc(t.ambiguousTitle)}</h2>
-        <p>${esc(t.ambiguousSay)}</p>
+        <h2>${esc(state.ambiguous.length && state.ambiguous.length < state.products.length ? t.ambiguousTitle : t.scanBtn)}</h2>
         <div class="scan-status" id="scanStatus">${esc(scanStatusText())}</div>
         <div id="scanInspection">${inspectionCard(state.scanInspection)}</div>
         <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
-        <div class="packets">${state.ambiguous.map(packetCard).join('')}</div>
+
+        <div class="qr-test-row">
+          ${DEMO_QRS.map((q) => `
+            <button class="sample-chip" data-act="simQr" data-qr="${esc(q.payload)}" type="button">${esc(t[q.labelKey] || q.label)}</button>
+          `).join('')}
+          <label class="sample-chip upload-chip">
+            ${esc(t.photoQrChip || '🖼️ Photo QR/Label')}
+            <input id="qrFileInput" type="file" accept="image/*" capture="environment" hidden>
+          </label>
+        </div>
+
+        <div class="packets">${candidates.slice(0, 8).map(packetCard).join('')}</div>
         <p class="vision-note">${esc(note)}</p>
         <div class="row-actions">
-          <button class="btn ghost" data-act="closeCam">✕ ${esc(t.cancel)}</button>
-          <button class="btn" id="openCamBtn" data-act="openCam" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
+          <button class="btn ghost" data-act="closeCam" type="button">✕ ${esc(t.cancel)}</button>
+          <button class="btn" id="openCamBtn" data-act="openCam" type="button" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
         </div>
       </div>
     </div>`;
 }
 
 /* ------------------------------------------------------------------ */
-/* Language + demo drawer                                              */
+/* Voice, Weather, Mix & Intent Processing                             */
 /* ------------------------------------------------------------------ */
+
+function latestChemical() {
+  const entry = state.diary.find((item) => item.status !== 'banned');
+  if (!entry) return 'No product recorded in the spray diary';
+  const product = state.products.find((item) => item.id === entry.productId);
+  return `${entry.product || product?.brand || 'Unknown product'}; active ingredient ${entry.chemical || product?.active_ingredient || 'not recorded'}`;
+}
+
+async function poisonHelp(entryId = null) {
+  const t = pack();
+  invalidate();
+  stopAudioInput();
+  closeCamera();
+  state.selectedSosId = entryId;
+  state.activeTab = 'sos';
+  state.phase = 'sos';
+  render();
+  const message = `${t.sosSpeechMsg || 'Poison emergency. Show this Hospital Card to the doctor. Move away from spray, flush eyes for 15 minutes, wash skin with soap, and call 108 ambulance.'} ${latestChemical()}.`;
+  await speak(message, { slow: true });
+}
+
+function weatherCheck() {
+  const t = pack();
+  invalidate();
+  stopAudioInput();
+  closeCamera();
+  state.activeTab = 'weather';
+  state.phase = 'weather';
+  if (!navigator.geolocation) {
+    state.weatherState = { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: t.weatherGeoUnsupported || 'Location unavailable on this device. Check local sky and wind before spraying.' };
+    render();
+    return;
+  }
+  state.weatherState = { loading: true, rainProb: 0, rain: null, wind: null, advisory: null, error: '' };
+  render();
+  navigator.geolocation.getCurrentPosition(
+    async ({ coords }) => {
+      try {
+        const query = new URLSearchParams({
+          latitude: String(coords.latitude),
+          longitude: String(coords.longitude),
+          hourly: 'precipitation_probability,precipitation,wind_speed_10m',
+          forecast_days: '1',
+          timezone: 'auto'
+        });
+        const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`);
+        if (!response.ok) throw new Error('forecast');
+        const data = await response.json();
+        const hours = data.hourly?.time || [];
+        const now = Date.now();
+        const indices = hours.map((time, i) => ({ at: new Date(time).getTime(), i })).filter((x) => x.at >= now && x.at <= now + 4 * 3600000);
+        const rainProb = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation_probability?.[x.i] || 0)), 0);
+        const rain = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation?.[x.i] || 0)), 0);
+        const wind = indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_speed_10m?.[x.i] || 0)), 0);
+        const advisory = evaluateSprayWindow({
+          rainProbPercent: rainProb,
+          rainMm: rain,
+          windSpeedKmh: wind,
+          beeToxic: Boolean(state.result?.product?.bee_toxic),
+          localHour: new Date().getHours(),
+          lang: state.lang
+        });
+        state.weatherState = { loading: false, rainProb, rain, wind, advisory, error: '' };
+        render();
+        speak(advisory.spokenAdvisory);
+      } catch {
+        const message = t.weatherOfflineErr || 'Weather forecast could not be reached offline. Look at the sky and wind before spraying.';
+        state.weatherState = { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: message };
+        render();
+        speak(message);
+      }
+    },
+    () => {
+      state.weatherState = { loading: false, rainProb: 0, rain: null, wind: null, advisory: null, error: t.weatherGeoDenied || 'Location permission not granted. Check local forecast before spraying.' };
+      render();
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 900000 }
+  );
+}
+
+function runMixCheck() {
+  const idA = document.getElementById('mixProductA')?.value || state.mixProductA;
+  const idB = document.getElementById('mixProductB')?.value || state.mixProductB;
+  const cropEl = document.getElementById('mixCropSelect');
+  if (cropEl) state.mixCrop = cropEl.value;
+  state.mixProductA = idA;
+  state.mixProductB = idB;
+  const pA = state.products.find((p) => p.id === idA);
+  const pB = state.products.find((p) => p.id === idB);
+  state.mixResult = checkTankMix(pA, pB, { crop: state.mixCrop || null, lang: state.lang });
+
+  updateXray({
+    stage1: { provider: 'Tank-Mix Tap', rawInput: `${pA?.id || '?'} + ${pB?.id || '?'}`, phoneticNormalized: state.mixCrop || 'any-crop', confidence: 1 },
+    stage2: {
+      recordId: `${pA?.id}+${pB?.id}`,
+      moaGroup: `${pA?.moa_group || ''} / ${pB?.moa_group || ''}`,
+      citation: 'Verified Indian Tank-Mix Matrix + WALES',
+      formula: state.mixResult.wales ? state.mixResult.wales.order.join(' → ') : state.mixResult.status,
+      guardrail: state.mixResult.hardBlock ? 'BAN_BLOCK' : state.mixResult.compatible ? 'PASS' : 'DO_NOT_MIX'
+    }
+  });
+
+  render();
+
+  const selA = document.getElementById('mixProductA');
+  const selB = document.getElementById('mixProductB');
+  if (selA) selA.value = state.mixProductA;
+  if (selB) selB.value = state.mixProductB;
+
+  if (state.mixResult.hardBlock) {
+    state.sirenStop = V.startSiren(5000);
+  }
+  const spoken = state.mixResult.wales
+    ? `${state.mixResult.summary} ${state.mixResult.wales.speakSummary}`
+    : `${state.mixResult.summary} ${state.mixResult.detail}`;
+  speak(spoken);
+}
 
 function setLanguage(code) {
   if (!STRINGS[code] || code === state.lang) return;
   const active = ['listening', 'ask', 'vision', 'thinking'].includes(state.phase);
-  S.stopSpeech();
+  V.stopSpeech();
   if (active) {
     invalidate();
     stopAudioInput();
@@ -1063,124 +1380,60 @@ function setLanguage(code) {
     state.isDemo = false;
   }
   if (state.phase === 'confirm') {
-    S.stopRecognition();
+    V.stopRecognition();
     clearTimer('yn');
     state.demoAutoPending = false;
   }
   state.lang = code;
-  state.notifPermission = N.permission();
-  persistLang();
+  state.onboarding = Store.saveOnboarding({ ...state.onboarding, language: code });
+  state.onboardingDraft.language = code;
+  if (state.weatherState?.advisory) {
+    state.weatherState.advisory = evaluateSprayWindow({
+      rainProbPercent: state.weatherState.rainProb,
+      rainMm: state.weatherState.rain || 0,
+      windSpeedKmh: state.weatherState.wind || 0,
+      beeToxic: state.weatherState.advisory.beeToxic,
+      localHour: new Date().getHours(),
+      lang: code
+    });
+  }
+  if (state.result && !state.result.blocked && state.result.weatherAdvisory) {
+    state.result.weatherAdvisory = evaluateSprayWindow({
+      rainProbPercent: state.weatherState.rainProb || 0,
+      rainMm: state.weatherState.rain || 0,
+      windSpeedKmh: state.weatherState.wind || 0,
+      beeToxic: Boolean(state.result.dose?.beeToxic),
+      localHour: new Date().getHours(),
+      lang: code
+    });
+  }
+  if (state.mixResult) {
+    const pA = state.products.find((p) => p.id === state.mixProductA);
+    const pB = state.products.find((p) => p.id === state.mixProductB);
+    if (pA && pB) state.mixResult = checkTankMix(pA, pB, { crop: state.mixCrop || null, lang: code });
+  }
   buildLangBar();
+  renderOnboarding();
   render();
 }
-
-function openDemo() {
-  state.demoOpen = true;
-  syncDemoUI();
-}
-
-function runDemo(id) {
-  const t = pack();
-  if (id === 'diary') {
-    invalidate();
-    stopAudioInput();
-    closeCamera();
-    seedDiaryIfEmpty();
-    state.phase = 'diary';
-    state.demoOpen = false;
-    syncDemoUI();
-    render();
-    setTimeout(() => {
-      if (state.phase === 'diary' && state.diary[0]) replayDiaryEntry(state.diary[0].id);
-    }, 450);
-    return;
-  }
-
-  if (!state.products.length) {
-    showToast('Label database is still loading. Try again in a moment.', 4000);
-    return;
-  }
-
-  const scenario = id === 'wind'
-    ? { id: 'wind', utterance: WIND_UTTERANCE }
-    : DEMOS.find((demo) => demo.id === id);
-  if (!scenario) return;
-
-  invalidate();
-  stopAudioInput();
-  closeCamera();
-  state.slots = emptySlots();
-  state.ambiguous = [];
-  state.result = null;
-  state.entry = null;
-  state.question = null;
-  state.youSaid = scenario.utterance;
-  state.interim = scenario.utterance;
-  state.isDemo = true;
-  state.demoVision = false;
-  state.demoAutoPending = false;
-  state.autoDialed = false;
-  state.callStatus = '';
-  state.demoOpen = false;
-  syncDemoUI();
-  state.phase = 'listening';
-  render();
-
-  const session = state.session;
-  timers.think = setTimeout(() => {
-    if (session !== state.session) return;
-    handleUtterance(scenario.utterance, { fromMic: false, demo: scenario.id });
-  }, 850);
-
-  if (scenario.id === 'wind') showToast(t.missingAll, 3000);
-}
-
-function seedDiaryIfEmpty() {
-  if (state.diary.length) return;
-  const product = state.products.find((p) => p.id === 'dithane-m45');
-  const phi = product?.phiDays ?? 7;
-  const created = new Date(Date.now() - 86400000);
-  const harvest = safeHarvestDate(phi, created);
-  const entry = {
-    id: 'demo-diary-entry',
-    createdAt: created.toISOString(),
-    crop: 'Potato',
-    productId: 'dithane-m45',
-    product: product?.brand || 'Dithane M-45',
-    tank: 15,
-    total: 37.5,
-    unit: 'g',
-    phiDays: phi,
-    safeDateISO: harvest ? harvest.toISOString() : null,
-    status: 'safe',
-    demo: true
-  };
-  state.diary = [entry];
-  persistDiary();
-  updateDiaryBadge();
-}
-
-/* ------------------------------------------------------------------ */
-/* Voice intake + slot recovery                                        */
-/* ------------------------------------------------------------------ */
 
 function startListening(options = {}) {
   const t = pack();
   if (!hasSecureBrowserContext()) {
     showToast(t.secureContextHint, 7000);
-    openDemo();
+    state.demoOpen = true;
+    syncDemoUI();
     return;
   }
   if (!state.products.length) {
-    showToast('Label database is still loading. Try again in a moment.', 4000);
+    showToast(t.loadingDbMsg || 'Database is still loading…', 3500);
     return;
   }
-  if (!state.micSupported && !S.captureSupported()) {
+  if (!state.micSupported && !V.captureSupported()) {
     showToast(t.voiceUnsupported, 6500);
-    openDemo();
     return;
   }
-  if (state.server.stt && S.captureSupported()) {
+  if (state.online && state.server.stt && V.captureSupported()) {
     startCloudListening(options);
     return;
   }
@@ -1199,23 +1452,22 @@ async function startCloudListening({ question = null } = {}) {
   state.isDemo = false;
   state.thinkingText = '';
   render();
-  S.beep('tap');
+  V.beep('tap');
 
   const session = state.session;
   let controller;
   try {
-    controller = await S.startCapture({
+    controller = await V.startCapture({
       onLevel(level) {
         if (session === state.session) setWaveLevel(level);
       },
-      maxMs: 30000,
-      silenceMs: 3000,
-      noSpeechMs: 12000
+      maxMs: 25000,
+      silenceMs: 2200,
+      noSpeechMs: 10000
     });
   } catch (error) {
     if (session !== state.session) return;
-    const denied = ['NotAllowedError', 'NotFoundError', 'SecurityError'].includes(error?.name);
-    if (denied) {
+    if (['NotAllowedError', 'NotFoundError', 'SecurityError'].includes(error?.name)) {
       handleMicError('not-allowed');
       return;
     }
@@ -1243,19 +1495,17 @@ async function startCloudListening({ question = null } = {}) {
   render();
 
   try {
-    const result = await S.transcribe(capture.blob, capture.mime, state.lang);
+    const result = await V.transcribe(capture.blob, capture.mime, state.lang);
     if (session !== state.session) return;
     if (!result.text) {
       askQuestion(t.noSpeech, { listen: false });
       return;
     }
-    handleUtterance(result.text, { fromMic: true });
+    handleUtterance(result.text, { fromMic: true, providerName: 'Sarvam Saaras v4 STT' });
   } catch {
     if (session !== state.session) return;
-    // A cloud STT request can fail after capture if the connection drops.
-    // Re-open the browser's on-device recognizer instead of ending the voice flow.
-    if (S.recognitionSupported()) {
-      showToast(t.cloudError, 3200);
+    if (V.recognitionSupported()) {
+      showToast(t.cloudError, 3000);
       startBrowserListening({ question });
     } else {
       showToast(t.cloudError, 5000);
@@ -1268,7 +1518,6 @@ function startBrowserListening({ question = null } = {}) {
   const t = pack();
   if (!state.micSupported) {
     showToast(t.voiceUnsupported, 6500);
-    openDemo();
     return;
   }
 
@@ -1282,10 +1531,10 @@ function startBrowserListening({ question = null } = {}) {
   state.youSaid = '';
   state.isDemo = false;
   render();
-  S.beep('tap');
+  V.beep('tap');
 
   const session = state.session;
-  S.startMeter((level) => {
+  V.startMeter((level) => {
     if (session === state.session) setWaveLevel(level);
   }).then((meter) => {
     if (session !== state.session) {
@@ -1295,7 +1544,7 @@ function startBrowserListening({ question = null } = {}) {
     state.meter = meter;
   });
 
-  S.startRecognition({
+  V.startRecognition({
     lang: getLang(state.lang).speech,
     onInterim(text) {
       if (session !== state.session) return;
@@ -1309,7 +1558,7 @@ function startBrowserListening({ question = null } = {}) {
     onFinal(text, alternatives) {
       if (session !== state.session) return;
       stopMeter();
-      handleUtterance(chooseSpeechAlternative(alternatives) || text, { fromMic: true });
+      handleUtterance(chooseSpeechAlternative(alternatives) || text, { fromMic: true, providerName: 'Browser Web Speech API' });
     },
     onError(code) {
       if (session !== state.session) return;
@@ -1331,25 +1580,12 @@ function startBrowserListening({ question = null } = {}) {
 function handleMicError(code) {
   stopMeter();
   const t = pack();
-  if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'unsupported') {
-    state.phase = 'ask';
-    state.question = state.question || t.micDenied;
-    render();
-    showToast(t.micDenied, 6500);
-    openDemo();
-    return;
-  }
-  if (code === 'network') {
-    state.phase = 'ask';
-    state.question = state.question || t.noSpeech;
-    render();
-    showToast('Speech service network error. Use the judge demo bar.', 6000);
-    return;
-  }
   state.phase = 'ask';
-  state.question = state.question || t.notUnderstood;
+  state.question = (code === 'not-allowed' || code === 'service-not-allowed' || code === 'unsupported')
+    ? t.micDenied
+    : t.notUnderstood;
   render();
-  showToast(t.notUnderstood);
+  showToast(state.question, 6000);
 }
 
 function chooseSpeechAlternative(alternatives = []) {
@@ -1364,18 +1600,80 @@ function chooseSpeechAlternative(alternatives = []) {
   }).sort((a, b) => b.score - a.score)[0]?.text || '';
 }
 
-function handleUtterance(text, { fromMic = false, demo = null } = {}) {
+function handleUtterance(text, { fromMic = false, demo = null, providerName = 'Direct Sample / Offline' } = {}) {
   stopMeter();
   const t = pack();
   state.youSaid = text.trim();
   state.interim = '';
+  state.agronomyReply = null;
 
-  if (/dawa.{0,18}(aankh|aankhon|muh|munh)|medicine.{0,18}(eye|mouth|swallow)|poison.{0,18}(eye|mouth|swallow)|বিষ.{0,12}(চোখ|মুখ)|जहर.{0,12}(आँख|मुंह)/i.test(text)) {
+  const routed = routeIntent(text, state.products);
+  const topScore = routed.parsed?.scores?.[0]?.score ?? null;
+
+  updateXray({
+    stage1: {
+      provider: fromMic ? providerName : demo ? `Judge Demo (${demo})` : providerName,
+      rawInput: text.trim(),
+      phoneticNormalized: routed.parsed?.phonetic || normalize(text),
+      confidence: topScore
+    },
+    stage2: {
+      recordId: routed.parsed?.product?.id || (routed.parsed?.candidates?.length ? `AMBIGUOUS(${routed.parsed.candidates.length})` : '—'),
+      moaGroup: routed.parsed?.product?.moa_group || '—',
+      citation: routed.parsed?.product?.source_citation || '—',
+      formula: 'Pending confirmation',
+      guardrail: routed.intent
+    }
+  });
+
+  if (routed.intent === INTENTS.POISON_SOS) {
     poisonHelp();
     return;
   }
 
-  const parsed = parseUtterance(text, state.products);
+  if (routed.intent === INTENTS.SCAN_BOTTLE) {
+    startVision(state.products, { demo: false });
+    return;
+  }
+
+  if (routed.intent === INTENTS.SPRAY_WEATHER) {
+    weatherCheck();
+    return;
+  }
+
+  if (routed.intent === INTENTS.TANK_MIX_CHECK) {
+    state.activeTab = 'home';
+    state.phase = 'mix';
+    if (routed.mixProducts?.length >= 1) state.mixProductA = routed.mixProducts[0].id;
+    if (routed.mixProducts?.length >= 2) {
+      state.mixProductB = routed.mixProducts[1].id;
+      runMixCheck();
+      return;
+    }
+    render();
+    return;
+  }
+
+  if (routed.intent === INTENTS.GENERAL_AGRONOMY) {
+    const reply = answerGeneralAgronomy(text, state.lang, state.products);
+    state.agronomyReply = reply;
+    state.phase = 'ask';
+    state.question = reply.text;
+    updateXray({
+      stage2: {
+        recordId: 'AGRONOMY_QA',
+        moaGroup: 'N/A',
+        citation: 'CIBRC Safety Guidelines',
+        formula: 'Zero numerical dose allowed',
+        guardrail: reply.blockedByGuardrail ? 'GUARDRAIL_STRIP' : 'PASS'
+      }
+    });
+    render();
+    speak(reply.text);
+    return;
+  }
+
+  const parsed = routed.parsed || parseUtterance(text, state.products);
 
   if (parsed.candidates?.length > 1) {
     const merged = mergeSlots(state.slots, parsed);
@@ -1397,18 +1695,15 @@ function handleUtterance(text, { fromMic = false, demo = null } = {}) {
     askQuestion(fmt(t.missingMed, { crop: cropLabel(crop), tank: formatNumber(tank) }), { listen: fromMic });
     return;
   }
+
   if (!product) {
     askQuestion(t.missingAll, { listen: fromMic });
     return;
   }
-  if (!crop) {
-    showConfirm(product, { demo: Boolean(demo), demoAuto: demo === 'banned' });
-    return;
-  }
-  if (!tank) {
-    showConfirm(product, { demo: Boolean(demo), demoAuto: demo === 'banned' });
-    return;
-  }
+
+  if (!state.slots.tank) state.slots.tank = state.onboarding.defaultTankLiters || 15;
+  if (!state.slots.crop) state.slots.crop = state.onboarding.primaryCrops?.[0] || product.approved_crops?.[0]?.crop || 'Potato';
+
   showConfirm(product, { demo: Boolean(demo), demoAuto: demo === 'banned' });
 }
 
@@ -1421,7 +1716,7 @@ async function askQuestion(question, { listen = true } = {}) {
   state.interim = '';
   render();
   const session = state.session;
-  await hello(question, { rate: 0.88 });
+  await speak(question);
   if (session !== state.session || state.phase !== 'ask') return;
   if (listen && state.micSupported) startListening({ question });
 }
@@ -1457,7 +1752,7 @@ function showYnStatus(text) {
 
 function startYesNoListening() {
   if (state.phase !== 'confirm') return;
-  if (state.server.stt && S.captureSupported()) {
+  if (state.online && state.server.stt && V.captureSupported()) {
     startCloudYesNo();
     return;
   }
@@ -1468,14 +1763,14 @@ async function startCloudYesNo() {
   if (state.phase !== 'confirm') return;
   const t = pack();
   clearTimer('yn');
-  S.stopRecognition();
-  S.stopSpeech();
+  V.stopRecognition();
+  V.stopSpeech();
   const session = state.session;
   showYnStatus(`🎤 ${t.listening}`);
 
   let controller;
   try {
-    controller = await S.startCapture({ maxMs: 15000, silenceMs: 2500, noSpeechMs: 10000 });
+    controller = await V.startCapture({ maxMs: 12000, silenceMs: 2000, noSpeechMs: 8500 });
   } catch {
     showYnStatus('');
     showToast(t.micDenied, 5000);
@@ -1497,7 +1792,7 @@ async function startCloudYesNo() {
 
   showYnStatus(t.understanding);
   try {
-    const result = await S.transcribe(capture.blob, capture.mime, state.lang);
+    const result = await V.transcribe(capture.blob, capture.mime, state.lang);
     if (session !== state.session || state.phase !== 'confirm') return;
     showYnStatus('');
     if (!result.text) {
@@ -1508,11 +1803,10 @@ async function startCloudYesNo() {
   } catch {
     if (session !== state.session) return;
     showYnStatus('');
-    if (S.recognitionSupported()) {
-      showToast(t.cloudError, 3200);
+    if (V.recognitionSupported()) {
       startBrowserYesNo();
     } else {
-      showToast(t.cloudError, 5000);
+      showToast(t.cloudError, 4500);
     }
   }
 }
@@ -1520,11 +1814,10 @@ async function startCloudYesNo() {
 function startBrowserYesNo() {
   if (state.phase !== 'confirm' || !state.micSupported) return;
   clearTimer('yn');
-  S.stopRecognition();
-  const t = pack();
+  V.stopRecognition();
   const session = state.session;
 
-  S.startRecognition({
+  V.startRecognition({
     lang: getLang(state.lang).speech,
     onInterim(text) {
       if (session !== state.session) return;
@@ -1539,22 +1832,15 @@ function startBrowserYesNo() {
       const answer = alternatives.map((item) => item.text).find((candidate) => parseYesNo(candidate)) || text;
       handleYesNoText(answer);
     },
-    onError(code) {
-      if (session !== state.session) return;
-      if (code === 'not-allowed' || code === 'service-not-allowed') {
-        showToast(t.micDenied, 5500);
-        openDemo();
-      }
-    }
+    onError() {}
   });
 
   timers.yn = setTimeout(() => {
-    if (session === state.session) S.stopRecognition();
+    if (session === state.session) V.stopRecognition();
   }, 8500);
 }
 
 async function showConfirm(product, { scanned = false, demo = false, demoAuto = false } = {}) {
-  const t = pack();
   invalidate();
   stopAudioInput();
   closeCamera();
@@ -1565,31 +1851,31 @@ async function showConfirm(product, { scanned = false, demo = false, demoAuto = 
   state.demoAutoPending = demoAuto;
 
   if (!state.slots.crop) {
-    state.demoAutoPending = false;
-    await askQuestion(fmt(t.missingCrop, {
-      product: productLabel(product),
-      tank: state.slots.tank ? formatNumber(state.slots.tank) : '—'
-    }), { listen: !demo });
-    return;
+    state.slots.crop = state.onboarding.primaryCrops?.[0] || product.approved_crops?.[0]?.crop || 'Potato';
   }
   if (!state.slots.tank) {
-    state.demoAutoPending = false;
-    await askQuestion(fmt(t.missingTank, {
-      product: productLabel(product),
-      crop: cropLabel(state.slots.crop)
-    }), { listen: !demo });
-    return;
+    state.slots.tank = state.onboarding.defaultTankLiters || 15;
   }
+
+  updateXray({
+    stage2: {
+      recordId: product.id,
+      moaGroup: product.moa_group || '—',
+      citation: product.source_citation || '—',
+      formula: 'Awaiting farmer confirmation',
+      guardrail: 'CONFIRM_REQUIRED'
+    }
+  });
 
   render();
   const session = state.session;
-  await hello(confirmSentence(product, { scanned }), { rate: 0.9 });
+  await speak(confirmSentence(product, { scanned }));
   if (session !== state.session || state.phase !== 'confirm') return;
 
   if (demoAuto) {
     timers.auto = setTimeout(() => {
       if (state.phase === 'confirm') confirmYes();
-    }, 2100);
+    }, 1800);
     return;
   }
   if (!demo && state.micSupported) startYesNoListening();
@@ -1597,22 +1883,29 @@ async function showConfirm(product, { scanned = false, demo = false, demoAuto = 
 
 function confirmYes() {
   if (state.phase !== 'confirm') return;
-  if (scannedExpiryExpired() && !state.expiryOverride) {
-    const message = 'The bottle scan suggests its expiry date has passed. Do not use it unless you check the printed date and confirm the scan was wrong.';
-    showToast(message, 9000);
-    hello(message);
+  const gate = validateExpiryAndBan(state.scanInspection, state.slots.product, new Date(), state.slots.crop);
+  if (gate.blocked) {
+    showDangerStop({
+      product: state.slots.product,
+      crop: state.slots.crop,
+      tank: state.slots.tank,
+      reason: gate.reason,
+      order: gate.order,
+      message: gate.message
+    });
     return;
   }
+
   invalidate();
   stopAudioInput();
   state.demoAutoPending = false;
   state.phase = 'thinking';
   render();
-  S.beep('ok');
+  V.beep('ok');
   const session = state.session;
   timers.think = setTimeout(() => {
     if (session === state.session) showResult();
-  }, 900);
+  }, 650);
 }
 
 async function confirmNo() {
@@ -1620,76 +1913,146 @@ async function confirmNo() {
   invalidate();
   stopAudioInput();
   state.slots.product = null;
+  state.scanInspection = null;
   state.demoAutoPending = false;
-  S.beep('warn');
+  V.beep('warn');
   await askQuestion(pack().askAgain, { listen: !state.isDemo });
 }
 
 /* ------------------------------------------------------------------ */
-/* Deterministic result + safety escalation                           */
+/* Deterministic Result + Resistance + Traffic Light + Red Stop Alarm  */
 /* ------------------------------------------------------------------ */
 
 function showResult() {
   const t = pack();
   const { product, crop, tank } = state.slots;
-  if (!product || !crop || !tank) {
+  if (!product) {
     resetFlow();
     return;
   }
-  const dose = computeDose(product, tank, state.units);
+  const activeCrop = crop || state.onboarding.primaryCrops?.[0] || 'Potato';
+  const activeTank = tank || state.onboarding.defaultTankLiters || 15;
+  const dose = computeVerifiedDose(product, activeCrop, activeTank, state.units);
+
   if (dose.blocked) {
-    showBanned(product, crop, tank);
+    showDangerStop({
+      product,
+      crop: activeCrop,
+      tank: activeTank,
+      reason: dose.reason,
+      order: dose.order,
+      message: dose.message
+    });
     return;
   }
 
-  const harvest = safeHarvestDate(product.phiDays);
+  const harvest = safeHarvestDate(dose.phiDays);
   const entry = {
     id: `dose-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     createdAt: new Date().toISOString(),
-    crop,
+    crop: dose.crop,
     productId: product.id,
     product: product.brand,
-    chemical: product.chemical,
-    tank,
+    chemical: product.active_ingredient,
+    moaGroup: product.moa_group,
+    tank: activeTank,
     total: dose.total,
     unit: dose.unit,
-    phiDays: product.phiDays,
+    phiDays: dose.phiDays,
     safeDateISO: harvest ? harvest.toISOString() : null,
     status: 'safe'
   };
 
+  // Evaluate 21-day IRAC/FRAC Resistance Rotation BEFORE appending this new entry
+  const resistance = analyzeEntryResistance({
+    product,
+    crop: dose.crop,
+    diary: state.diary,
+    products: state.products,
+    currentEntryId: entry.id,
+    now: new Date()
+  });
+
+  // Evaluate Spray-Window Traffic Light using latest cached weather or current time bee-safety
+  const weatherAdvisory = evaluateSprayWindow({
+    rainProbPercent: state.weatherState.rainProb || 0,
+    rainMm: state.weatherState.rain || 0,
+    windSpeedKmh: state.weatherState.wind || 0,
+    beeToxic: dose.beeToxic,
+    localHour: new Date().getHours(),
+    lang: state.lang
+  });
+
   addDiary(entry);
   state.entry = entry;
-  state.result = { blocked: false, product, crop, tank, dose, entry };
+  state.resistance = resistance;
+  state.result = { blocked: false, product, crop: dose.crop, tank: activeTank, dose, entry, weatherAdvisory };
   state.phase = 'safe';
+
+  updateXray({
+    stage2: {
+      recordId: product.id,
+      moaGroup: product.moa_group,
+      citation: dose.sourceCitation,
+      formula: dose.formula,
+      guardrail: resistance.risk ? 'RESISTANCE_WARN' : 'PASS'
+    }
+  });
+
   render();
   try {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch {
     /* noop */
   }
-  hello(doseSpeech(dose, product, tank), { rate: 0.82 });
+  speak(doseSpeech(dose, product, activeTank, { weatherAdvisory, resistance }));
   showToast(`✅ ${t.saved}`);
 }
 
-function showBanned(product, crop, tank) {
+function showDangerStop({ product = null, crop = null, tank = null, reason = 'banned', order = '', message = '' } = {}) {
   const t = pack();
-  const entry = {
-    id: `blocked-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    createdAt: new Date().toISOString(),
-    crop,
-    productId: product.id,
-    product: product.brand,
-    tank,
-    total: null,
-    unit: null,
-    phiDays: null,
-    safeDateISO: null,
-    status: 'banned'
-  };
-  addDiary(entry);
-  state.entry = entry;
-  state.result = { blocked: true, product, crop, tank, entry };
+  invalidate();
+  stopAudioInput();
+  closeCamera();
+
+  const guardrailCode = reason === 'expired'
+    ? 'EXPIRED_BLOCK'
+    : reason === 'crop_banned'
+      ? 'CROP_BLOCK'
+      : 'BAN_BLOCK';
+
+  updateXray({
+    stage2: {
+      recordId: product?.id || 'UNKNOWN',
+      moaGroup: product?.moa_group || '—',
+      citation: order || product?.restriction_order || 'Gazette / Expiry Safety Gate',
+      formula: 'BLOCKED — ZERO DOSE COMPUTED',
+      guardrail: guardrailCode
+    }
+  });
+
+  if (product) {
+    const entry = {
+      id: `blocked-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+      crop: crop || 'NONE',
+      productId: product.id,
+      product: product.brand || product.active_ingredient,
+      chemical: product.active_ingredient,
+      moaGroup: product.moa_group,
+      tank,
+      total: null,
+      unit: null,
+      phiDays: null,
+      safeDateISO: null,
+      status: 'banned'
+    };
+    addDiary(entry);
+    state.entry = entry;
+  }
+
+  state.danger = { product, crop, tank, reason, order, message };
+  state.result = { blocked: true, product, crop, tank };
   state.phase = 'banned';
   state.autoDialed = false;
   state.callStatus = '';
@@ -1700,41 +2063,41 @@ function showBanned(product, crop, tank) {
     /* noop */
   }
 
-  state.sirenStop = S.startSiren(9000);
-  hello(fmt(t.bannedSay, { product: productLabel(product) }), { rate: 0.86 });
-  showToast(`🚨 ${t.bannedTag}`, 5000);
-
-  timers.call = setTimeout(() => {
-    if (state.phase === 'banned' && !state.autoDialed) dialKcc(false);
-  }, 3200);
+  pulseHaptic([110, 50, 110, 50, 160]);
+  state.sirenStop = V.startSiren(8000);
+  const speechMsg = reason === 'expired'
+    ? message
+    : fmt(t.bannedSay, { product: productLabel(product) });
+  speak(speechMsg, { slow: true });
+  showToast(`🚨 ${reason === 'expired' ? (t.expiredBadge || 'EXPIRED BOTTLE') : t.bannedTag}`, 6000);
 }
 
-function dialKcc(manual = true) {
-  if (state.phase !== 'banned') return;
+function dialKcc() {
   state.autoDialed = true;
   state.callStatus = pack().calling;
   const el = document.getElementById('callStatus');
   if (el) el.textContent = state.callStatus;
-  try {
-    window.location.href = `tel:${KCC_DIAL}`;
-  } catch {
-    /* desktop browsers may refuse tel: */
-  }
-  if (manual) showToast(state.callStatus, 2600);
+  showToast(state.callStatus, 2600);
 }
 
 function replayCurrent() {
   const t = pack();
   if (state.phase === 'confirm' && state.slots.product) {
-    hello(confirmSentence(state.slots.product), { rate: 0.9 });
+    speak(confirmSentence(state.slots.product));
     return;
   }
   if (state.phase === 'safe' && state.result?.dose) {
-    hello(doseSpeech(state.result.dose, state.result.product, state.result.tank), { rate: 0.82 });
+    speak(doseSpeech(state.result.dose, state.result.product, state.result.tank, {
+      weatherAdvisory: state.result.weatherAdvisory,
+      resistance: state.resistance
+    }));
     return;
   }
-  if (state.phase === 'banned' && state.result?.product) {
-    hello(fmt(t.bannedSay, { product: productLabel(state.result.product) }), { rate: 0.86 });
+  if (state.phase === 'banned') {
+    const msg = state.danger?.reason === 'expired'
+      ? state.danger.message
+      : fmt(t.bannedSay, { product: productLabel(state.danger?.product || state.result?.product) });
+    speak(msg, { slow: true });
   }
 }
 
@@ -1743,16 +2106,79 @@ function replayDiaryEntry(id) {
   if (!entry) return;
   const t = pack();
   if (entry.status === 'banned') {
-    hello(fmt(t.bannedSay, { product: entry.product }), { rate: 0.86 });
+    speak(fmt(t.bannedSay, { product: entry.product }), { slow: true });
     return;
   }
   const text = `${cropLabel(entry.crop)}. ${entry.product}. ${totalLabel(entry)}. ${t.safeHarvest}: ${dateLabel(entry.safeDateISO)}.`;
-  hello(text, { rate: 0.86 });
+  speak(text);
 }
 
 /* ------------------------------------------------------------------ */
-/* Camera fallback                                                     */
+/* Universal QR + Vision Bottle Scanner                                */
 /* ------------------------------------------------------------------ */
+
+function startQrContinuousLoop(session) {
+  clearTimer('qrLoop');
+  timers.qrLoop = setInterval(async () => {
+    if (session !== state.session || state.phase !== 'vision' || state.cameraState !== 'live' || state.visionBusy) return;
+    const video = document.getElementById('cam');
+    const decoded = await decodeQrFromVideo(video);
+    if (decoded?.rawValue && session === state.session && state.phase === 'vision') {
+      clearTimer('qrLoop');
+      handleDecodedQr(decoded.rawValue, decoded.decoder);
+    }
+  }, 300);
+}
+
+function handleDecodedQr(rawQr, decoderName = 'jsQR Offline') {
+  const inspection = parseQrPayload(rawQr, state.products);
+  state.scanInspection = inspection;
+  const matchedProduct = inspection?.productId
+    ? state.products.find((p) => p.id === inspection.productId) || null
+    : null;
+
+  updateXray({
+    stage1: {
+      provider: `QR Decoder (${decoderName})`,
+      rawInput: rawQr,
+      phoneticNormalized: inspection?.format || 'raw',
+      confidence: inspection?.confidence || 0
+    },
+    stage2: {
+      recordId: matchedProduct?.id || 'UNKNOWN',
+      moaGroup: matchedProduct?.moa_group || '—',
+      citation: matchedProduct?.source_citation || '—',
+      formula: inspection?.expiryMonth || inspection?.expiryDate || 'No expiry in QR',
+      guardrail: 'CHECKING_EXPIRY_AND_BAN'
+    }
+  });
+
+  const gate = validateExpiryAndBan(inspection, matchedProduct, new Date(), state.slots.crop);
+  if (gate.blocked) {
+    showDangerStop({
+      product: matchedProduct,
+      crop: state.slots.crop,
+      tank: state.slots.tank,
+      reason: gate.reason,
+      order: gate.order,
+      message: gate.message
+    });
+    return;
+  }
+
+  if (matchedProduct) {
+    state.scanState = 'done';
+    state.scanSource = 'qr';
+    syncVision();
+    V.beep('ok');
+    showConfirm(matchedProduct, { scanned: true, demo: state.isDemo });
+    return;
+  }
+
+  state.scanState = 'fallback';
+  syncVision();
+  showToast(pack().scanQrTapMatch || 'QR read — tap the matching packet below.', 4500);
+}
 
 function scheduleScan(session, demo, ms) {
   clearTimer('scan');
@@ -1772,25 +2198,25 @@ function scheduleScan(session, demo, ms) {
 }
 
 async function startVision(candidates, { demo = false } = {}) {
-  if (!candidates.length) return;
+  const list = candidates?.length ? candidates : state.products;
+  if (!list.length) return;
   invalidate();
   stopAudioInput();
   state.phase = 'vision';
-  state.ambiguous = candidates;
+  state.ambiguous = list;
   state.cameraState = 'starting';
   state.cameraBlockedByOrigin = false;
   state.scanState = 'scanning';
   state.scanSource = '';
   state.scanInspection = null;
-  state.expiryOverride = false;
   state.visionBusy = false;
   state.isDemo = demo || state.isDemo;
   state.demoVision = demo;
   render();
   const session = state.session;
-  hello(pack().ambiguousSay, { rate: 0.9 });
+  speak(pack().ambiguousSay);
   openCamera();
-  scheduleScan(session, demo, demo ? 2500 : 3600);
+  scheduleScan(session, demo, demo ? 2200 : 3200);
   syncVision();
 }
 
@@ -1799,21 +2225,15 @@ async function openCamera() {
   if (state.stream) {
     state.cameraState = 'live';
     syncVision();
+    startQrContinuousLoop(state.session);
     return;
   }
   state.cameraState = 'starting';
   syncVision();
 
-  if (!hasSecureBrowserContext()) {
+  if (!hasSecureBrowserContext() || !navigator.mediaDevices?.getUserMedia) {
     state.cameraState = 'denied';
-    state.cameraBlockedByOrigin = true;
-    if (!state.demoVision) state.scanState = 'fallback';
-    syncVision();
-    return;
-  }
-
-  if (!navigator.mediaDevices?.getUserMedia) {
-    state.cameraState = 'denied';
+    state.cameraBlockedByOrigin = !hasSecureBrowserContext();
     if (!state.demoVision) state.scanState = 'fallback';
     syncVision();
     return;
@@ -1831,12 +2251,13 @@ async function openCamera() {
     state.stream = stream;
     state.cameraState = 'live';
     attachCamera();
+    startQrContinuousLoop(state.session);
     if (state.scanState === 'fallback' && !state.demoVision) {
       state.scanState = 'scanning';
-      scheduleScan(state.session, false, 2200);
+      scheduleScan(state.session, false, 2400);
     }
     syncVision();
-  } catch (error) {
+  } catch {
     state.cameraState = 'denied';
     if (!state.demoVision) state.scanState = 'fallback';
     syncVision();
@@ -1870,25 +2291,29 @@ function syncVision() {
   attachCamera();
 }
 
-async function identifyWithAI() {
-  if (state.cameraState !== 'live') return null;
-  const video = document.getElementById('cam');
-  const image = S.captureFrame(video);
+async function identifyWithAI(videoOrImage = null) {
+  let image = typeof videoOrImage === 'string' ? videoOrImage : null;
   let qrText = null;
-  if ('BarcodeDetector' in window) {
-    try {
-      const detector = new BarcodeDetector({ formats: ['qr_code'] });
-      const codes = await detector.detect(video);
-      qrText = codes.find((code) => code.rawValue)?.rawValue?.slice(0, 600) || null;
-    } catch { /* QR decoding is optional; OCR remains available. */ }
+  if (!image && state.cameraState === 'live') {
+    const video = document.getElementById('cam');
+    const decoded = await decodeQrFromVideo(video);
+    qrText = decoded?.rawValue || null;
+    if (qrText) {
+      const parsedQr = parseQrPayload(qrText, state.products);
+      if (parsedQr?.productId || parsedQr?.expiryDate || parsedQr?.expiryMonth) return parsedQr;
+    }
+    image = V.captureFrame(video);
   }
-  if (!state.server.vision) return inspectQrPayload(qrText);
-  if (!image) return inspectQrPayload(qrText);
-  const candidates = state.ambiguous.map((product) => ({
+
+  if (!state.online || !state.server.vision || !image) {
+    return qrText ? parseQrPayload(qrText, state.products) : null;
+  }
+
+  const candidates = (state.ambiguous.length ? state.ambiguous : state.products).slice(0, 30).map((product) => ({
     id: product.id,
     brand: product.brand,
-    chemical: product.chemical,
-    packet: product.packet?.hints?.en || product.packet?.band || ''
+    chemical: product.active_ingredient || product.chemical,
+    packet: product.packet?.hints?.en || product.toxicity_triangle || ''
   }));
   try {
     const response = await fetch('./api/vision', {
@@ -1897,11 +2322,11 @@ async function identifyWithAI() {
       body: JSON.stringify({ image, candidates, qrText }),
       signal: AbortSignal.timeout(18000)
     });
-    if (!response.ok) return null;
+    if (!response.ok) return qrText ? parseQrPayload(qrText, state.products) : null;
     const result = await response.json();
     return result && typeof result === 'object' ? { ...result, qrText: result.qrText || qrText } : null;
   } catch {
-    return null;
+    return qrText ? parseQrPayload(qrText, state.products) : null;
   }
 }
 
@@ -1913,7 +2338,7 @@ async function finishScan() {
   syncVision();
 
   const list = state.ambiguous;
-  const demoProduct = state.products.find((p) => p.id === 'dithane-m45') || list[0];
+  const demoProduct = state.products.find((p) => p.id === 'mancozeb_75_wp') || list[0];
   const ai = state.demoVision ? null : await identifyWithAI();
   if (state.phase !== 'vision') {
     state.visionBusy = false;
@@ -1926,46 +2351,79 @@ async function finishScan() {
     chosen = demoProduct;
     state.scanSource = 'demo';
   } else if (ai?.productId) {
-    chosen = list.find((product) => product.id === ai.productId) || null;
+    chosen = list.find((product) => product.id === ai.productId) || state.products.find((p) => p.id === ai.productId) || null;
     state.scanSource = chosen ? 'ai' : '';
+    updateXray({
+      stage1: {
+        provider: ai.localQr ? 'Offline QR' : 'Groq Vision OCR',
+        rawInput: ai.visibleText || ai.qrText || '—',
+        phoneticNormalized: chosen?.id || '—',
+        confidence: ai.confidence ?? null
+      }
+    });
+  }
+
+  const gate = validateExpiryAndBan(ai, chosen, new Date(), state.slots.crop);
+  if (gate.blocked) {
+    state.visionBusy = false;
+    showDangerStop({
+      product: chosen,
+      crop: state.slots.crop,
+      tank: state.slots.tank,
+      reason: gate.reason,
+      order: gate.order,
+      message: gate.message
+    });
+    return;
   }
 
   if (!chosen) {
-    // Never guess from a blurry or unknown packet: let the farmer tap it.
     state.visionBusy = false;
     state.scanState = 'fallback';
     syncVision();
-    showToast(t.scanFallback, 5500);
+    showToast(t.scanFallback, 5000);
     return;
   }
 
   state.visionBusy = false;
   state.scanState = 'done';
-  state.callStatus = '';
   syncVision();
-  S.beep('ok');
+  V.beep('ok');
   const session = state.session;
   timers.auto = setTimeout(() => {
     if (session === state.session && state.phase === 'vision') choosePacket(chosen.id);
-  }, 600);
+  }, 550);
 }
 
 function choosePacket(id) {
   if (state.phase !== 'vision') return;
-  const product = state.ambiguous.find((p) => p.id === id) || state.products.find((p) => p.id === id);
+  const product = state.products.find((p) => p.id === id);
   if (!product) return;
   state.visionBusy = false;
   const demo = state.isDemo;
-  const demoAuto = demo && product.status === 'banned';
+
+  if (isProductBannedGlobally(product)) {
+    showDangerStop({
+      product,
+      crop: state.slots.crop,
+      tank: state.slots.tank,
+      reason: 'banned',
+      order: product.restriction_order,
+      message: product.restriction_order
+    });
+    return;
+  }
+
   invalidate();
   stopAudioInput();
   closeCamera();
-  S.beep('ok');
-  showConfirm(product, { scanned: true, demo, demoAuto });
+  V.beep('ok');
+  showConfirm(product, { scanned: true, demo, demoAuto: false });
 }
 
 function closeCamera() {
   clearTimer('scan');
+  clearTimer('qrLoop');
   if (state.stream) {
     try {
       state.stream.getTracks().forEach((track) => track.stop());
@@ -1988,17 +2446,23 @@ function closeCamera() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Navigation                                                         */
+/* Navigation & Settings Sheet                                         */
 /* ------------------------------------------------------------------ */
 
 function resetFlow() {
   invalidate();
   stopAudioInput();
   closeCamera();
+  state.activeTab = 'home';
   state.phase = 'idle';
   state.slots = emptySlots();
   state.ambiguous = [];
   state.result = null;
+  state.resistance = null;
+  state.danger = null;
+  state.agronomyReply = null;
+  state.scanInspection = null;
+  state.selectedSosId = null;
   state.entry = null;
   state.question = null;
   state.interim = '';
@@ -2015,54 +2479,74 @@ function resetFlow() {
   render();
 }
 
-function cancelListening() {
-  invalidate();
-  stopAudioInput();
-  state.phase = 'idle';
-  state.question = null;
-  state.interim = '';
-  state.youSaid = '';
-  state.thinkingText = '';
-  render();
-}
-
-function cancelVision() {
-  invalidate();
-  stopAudioInput();
-  closeCamera();
-  state.phase = 'idle';
-  state.ambiguous = [];
-  state.question = null;
-  state.scanSource = '';
-  state.visionBusy = false;
-  render();
-}
-
-function openDiary() {
-  invalidate();
-  closeSheet();
-  stopAudioInput();
-  closeCamera();
-  state.phase = 'diary';
-  state.question = null;
-  render();
-}
-
-function stopSirenSound() {
-  if (state.sirenStop) {
-    try {
-      state.sirenStop();
-    } catch {
-      /* noop */
+function runDemo(id) {
+  const t = pack();
+  if (id === 'diary') {
+    invalidate();
+    stopAudioInput();
+    closeCamera();
+    if (!state.diary.length) {
+      const p = state.products.find((x) => x.id === 'mancozeb_75_wp');
+      if (p) {
+        const harvest = safeHarvestDate(8);
+        addDiary({
+          id: 'demo-diary-entry',
+          createdAt: new Date(Date.now() - 86400000).toISOString(),
+          crop: 'Potato',
+          productId: p.id,
+          product: p.brand,
+          chemical: p.active_ingredient,
+          moaGroup: p.moa_group,
+          tank: 15,
+          total: 30,
+          unit: 'g',
+          phiDays: 8,
+          safeDateISO: harvest ? harvest.toISOString() : null,
+          status: 'safe'
+        });
+      }
     }
-    state.sirenStop = null;
+    state.activeTab = 'diary';
+    state.phase = 'diary';
+    state.demoOpen = false;
+    render();
+    setTimeout(() => {
+      if (state.phase === 'diary' && state.diary[0]) replayDiaryEntry(state.diary[0].id);
+    }, 350);
+    return;
   }
-  S.stopSiren();
-}
 
-/* ------------------------------------------------------------------ */
-/* Reminders + install sheet                                          */
-/* ------------------------------------------------------------------ */
+  if (!state.products.length) return;
+  const scenario = id === 'wind'
+    ? { id: 'wind', utterance: WIND_UTTERANCE }
+    : DEMOS.find((demo) => demo.id === id);
+  if (!scenario) return;
+
+  invalidate();
+  stopAudioInput();
+  closeCamera();
+  state.slots = emptySlots();
+  state.ambiguous = [];
+  state.result = null;
+  state.danger = null;
+  state.question = null;
+  state.youSaid = scenario.utterance;
+  state.interim = scenario.utterance;
+  state.isDemo = true;
+  state.demoVision = false;
+  state.demoAutoPending = false;
+  state.demoOpen = false;
+  state.phase = 'listening';
+  render();
+
+  const session = state.session;
+  timers.think = setTimeout(() => {
+    if (session !== state.session) return;
+    handleUtterance(scenario.utterance, { fromMic: false, demo: scenario.id });
+  }, 750);
+
+  if (scenario.id === 'wind') showToast(t.missingAll, 3000);
+}
 
 function reminderCard(entry) {
   const t = pack();
@@ -2076,7 +2560,6 @@ function reminderCard(entry) {
     month = date.toLocaleDateString(getLang(state.lang).locale, { month: 'short' });
   } catch {
     day = String(date.getDate());
-    month = '';
   }
   return `
     <div class="reminder ${days != null && days <= 0 ? 'is-due' : ''}">
@@ -2085,7 +2568,7 @@ function reminderCard(entry) {
         <strong>${esc(cropLabel(entry.crop))} · ${esc(entry.product)}</strong>
         <span>${esc(when)} · ${esc(dateLabel(entry.safeDateISO))}</span>
       </div>
-      <button class="spk" data-act="replayEntry" data-id="${esc(entry.id)}" aria-label="${esc(t.replay)}">🔊</button>
+      <button class="spk" data-act="replayEntry" data-id="${esc(entry.id)}" aria-label="${esc(t.replay)}" type="button">🔊</button>
     </div>`;
 }
 
@@ -2100,15 +2583,10 @@ function notificationsSheet() {
     <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
     <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
       <div class="sheet-head">
-        <div>
-          <small>SPRAY SATHI</small>
-          <h2 id="sheetTitle">${esc(t.reminders)}</h2>
-        </div>
-        <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}">✕</button>
+        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.reminders)}</h2></div>
+        <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
-      <div class="sheet-body">
-        <div class="reminder-list">${reminderList}</div>
-      </div>
+      <div class="sheet-body"><div class="reminder-list">${reminderList}</div></div>
     </section>`;
 }
 
@@ -2117,38 +2595,70 @@ function settingsSheet() {
   const permission = N.permission();
   const enabled = N.isEnabled();
   const install = !N.isStandalone();
+  const isSlow = state.voicePrefs.slow;
+  const gender = state.voicePrefs.gender;
+  const farmerGender = activeGender();
+
   let note = t.notifyHint;
   if (permission === 'insecure') note = t.secureContextHint;
   else if (permission === 'denied') note = t.notifyBlocked;
   else if (permission === 'unsupported') note = t.notifyUnsupported;
+
   return `
     <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
     <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
       <div class="sheet-head">
         <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.settingsTitle)}</h2></div>
-        <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}">✕</button>
+        <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
       <div class="sheet-body">
         <div class="notify-card">
-          <div><strong>${esc(t.notifyTitle)}</strong><p>${esc(note)}</p></div>
-          <button class="switch" data-act="toggleNotify" role="switch" aria-checked="${enabled}" aria-label="${esc(t.notifyTitle)}" type="button"><span></span></button>
-        </div>
-        <div class="voice-status-card">
-          <span aria-hidden="true">${state.server.tts ? '🗣️' : '📱'}</span>
           <div>
-            <strong>${esc(state.server.tts ? t.naturalVoice : t.phoneVoice)}</strong>
-            <small>${esc(state.server.tts ? t.aiVisionNote : t.featureAvailability)}</small>
+            <strong>👤 ${esc(t.mascotTitle || 'Companion Mascot (Character & Voice)')}</strong>
+            <p>${farmerGender === 'male' ? esc(t.mascotMale || t.voiceMale) : esc(t.mascotFemale || t.voiceFemale)}</p>
+          </div>
+          <div class="gender-seg">
+            <button class="seg-btn ${farmerGender === 'female' ? 'active' : ''}" data-act="setFarmerGender" data-gender="female" type="button">👩 ${esc(t.mascotFemale || 'Female')}</button>
+            <button class="seg-btn ${farmerGender === 'male' ? 'active' : ''}" data-act="setFarmerGender" data-gender="male" type="button">👨 ${esc(t.mascotMale || 'Male')}</button>
           </div>
         </div>
 
+        <div class="notify-card">
+          <div>
+            <strong>🗣️ ${esc(t.voiceGender)}</strong>
+            <p>${gender === 'male' ? esc(t.voiceMale) : esc(t.voiceFemale)}</p>
+          </div>
+          <div class="gender-seg">
+            <button class="seg-btn ${gender === 'female' ? 'active' : ''}" data-act="setVoiceGender" data-gender="female" type="button">👩 ${esc(t.voiceFemale)}</button>
+            <button class="seg-btn ${gender === 'male' ? 'active' : ''}" data-act="setVoiceGender" data-gender="male" type="button">👨 ${esc(t.voiceMale)}</button>
+          </div>
+        </div>
+
+        <div class="notify-card">
+          <div>
+            <strong>🐢 ${esc(t.speakSlowly)}</strong>
+            <p>${esc(t.speakSlowlyHint)}</p>
+          </div>
+          <button class="switch" data-act="toggleSlowVoice" role="switch" aria-checked="${isSlow}" aria-label="${esc(t.speakSlowly)}" type="button"><span></span></button>
+        </div>
+
+        <div class="notify-card">
+          <div><strong>🔔 ${esc(t.notifyTitle)}</strong><p>${esc(note)}</p></div>
+          <button class="switch" data-act="toggleNotify" role="switch" aria-checked="${enabled}" aria-label="${esc(t.notifyTitle)}" type="button"><span></span></button>
+        </div>
+
+        <button class="btn ghost" data-act="openOnboarding" type="button">🌾 ${esc(t.editProfile)}</button>
+        <a class="btn ghost call-btn-link" href="./demo-labels">${esc(t.printQrLabelsBtn || '🖨️ Print Stage-Prop QR Labels')}</a>
+        <a class="btn ghost call-btn-link" href="./about.html">${esc(t.judgeBriefBtn || 'ℹ️ Judge Brief & Architecture')}</a>
+
         ${install ? `
           <div class="install-card">
-            <span aria-hidden="true">🌾</span>
+            <span aria-hidden="true">📲</span>
             <div>
               <strong>${esc(t.installTitle)}</strong>
               <small>${esc(t.installHint)}</small>
             </div>
-            ${state.installPrompt ? `<button class="btn" data-act="install">${esc(t.installBtn)}</button>` : ''}
+            ${state.installPrompt ? `<button class="btn" data-act="install" type="button">${esc(t.installBtn)}</button>` : ''}
           </div>` : ''}
       </div>
     </section>`;
@@ -2172,8 +2682,7 @@ function openSheet(kind = 'notifications') {
   document.body.classList.add('sheet-open');
   renderSheet();
   requestAnimationFrame(() => {
-    const panel = document.querySelector('.sheet-panel');
-    panel?.focus?.({ preventScroll: true });
+    document.querySelector('.sheet-panel')?.focus?.({ preventScroll: true });
   });
 }
 
@@ -2182,38 +2691,30 @@ function closeSheet() {
   state.sheet = null;
   document.body.classList.remove('sheet-open');
   renderSheet();
-  try {
-    state.lastFocus?.focus?.({ preventScroll: true });
-  } catch {
-    /* noop */
-  }
 }
 
 async function toggleNotifications() {
   const t = pack();
   const permission = N.permission();
   if (permission === 'denied' || permission === 'unsupported') {
-    showToast(permission === 'denied' ? t.notifyBlocked : t.notifyUnsupported, 6000);
+    showToast(permission === 'denied' ? t.notifyBlocked : t.notifyUnsupported, 5500);
     return;
   }
   if (permission === 'insecure') {
-    showToast(t.secureContextHint, 7000);
+    showToast(t.secureContextHint, 6500);
     return;
   }
   if (permission === 'granted') {
     N.setEnabled(!N.isEnabled());
     renderSheet();
     updateNotifyBadge();
-    showToast(N.isEnabled() ? t.notifyGranted : t.notifyHint);
     return;
   }
   const result = await N.enable();
   state.notifPermission = N.permission();
   if (result === 'granted') {
     await N.show(t.notifyTitle, { body: t.notifyGranted, tag: 'spray-sathi-welcome' });
-    showToast(t.notifyGranted, 5500);
-  } else {
-    showToast(N.permission() === 'denied' ? t.notifyBlocked : t.notifyUnsupported, 6000);
+    showToast(t.notifyGranted, 5000);
   }
   renderSheet();
   updateNotifyBadge();
@@ -2225,30 +2726,129 @@ async function installApp() {
     state.installPrompt.prompt();
     await state.installPrompt.userChoice;
   } catch {
-    /* The browser can decline the prompt. */
+    /* noop */
   }
   state.installPrompt = null;
   renderSheet();
 }
 
 /* ------------------------------------------------------------------ */
-/* Events                                                             */
+/* Events                                                              */
 /* ------------------------------------------------------------------ */
 
+function handleOnboardingVoice() {
+  if (!state.micSupported) return;
+  const step = state.onboardingStep;
+  const langObj = getLang(state.onboardingDraft.language || state.lang);
+  V.startRecognition({
+    lang: langObj.speech,
+    onFinal(text) {
+      const norm = normalize(text);
+      if (step === 1) {
+        if (/hindi|हिन्दी|हिंदी/.test(norm)) state.onboardingDraft.language = 'hi';
+        else if (/bengali|bangla|বাংলা/.test(norm)) state.onboardingDraft.language = 'bn';
+        else if (/hinglish/.test(norm)) state.onboardingDraft.language = 'hinglish';
+        else if (/marathi|मराठी/.test(norm)) state.onboardingDraft.language = 'mr';
+        else if (/telugu|తెలుగు/.test(norm)) state.onboardingDraft.language = 'te';
+        else if (/tamil|தமிழ்/.test(norm)) state.onboardingDraft.language = 'ta';
+        else if (/english/.test(norm)) state.onboardingDraft.language = 'en';
+        state.lang = state.onboardingDraft.language || state.lang;
+        state.onboarding = Store.saveOnboarding({ ...state.onboarding, language: state.lang });
+        if (/\bmale\b|\bman\b|\bpurush\b|\bkisan\b/i.test(norm)) state.onboardingDraft.farmerGender = 'male';
+        if (/\bfemale\b|\bwoman\b|\bmahila\b/i.test(norm)) state.onboardingDraft.farmerGender = 'female';
+        state.onboardingStep = 2;
+        buildLangBar();
+        render();
+      } else if (step === 2) {
+        const c = parseCrop(text);
+        if (c) {
+          const list = new Set(state.onboardingDraft.primaryCrops || []);
+          list.add(c);
+          state.onboardingDraft.primaryCrops = [...list];
+        }
+      } else if (step === 3) {
+        const tank = parseTank(text, state.products);
+        if (tank) state.onboardingDraft.defaultTankLiters = tank;
+      }
+      renderOnboarding();
+    }
+  });
+}
+
 function bindEvents() {
-  document.addEventListener('click', (event) => {
+  stageEl?.addEventListener('click', (event) => {
+    if (event.target.closest('kisan-avatar')) {
+      pulseHaptic(20);
+      if (state.phase === 'idle') speak(pack().greeting);
+      else replayCurrent();
+    }
+  });
+
+  // Triple-tap logo activates hidden Judge X-Ray Audit Drawer
+  document.getElementById('brandLogo')?.addEventListener('click', () => {
+    const now = Date.now();
+    logoTapTimes.push(now);
+    while (logoTapTimes.length && now - logoTapTimes[0] > 900) logoTapTimes.shift();
+    if (logoTapTimes.length >= 3) {
+      logoTapTimes.length = 0;
+      state.xray.enabled = !state.xray.enabled;
+      state.xray.collapsed = false;
+      renderXray();
+      showToast(state.xray.enabled ? '🔬 Judge X-Ray Audit Enabled' : 'Judge X-Ray Closed', 2200);
+    }
+  });
+
+  document.addEventListener('change', async (event) => {
+    if (event.target?.id === 'qrFileInput') {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      state.scanState = 'scanning';
+      syncVision();
+      const { image, qrText } = await inspectImageFile(file);
+      if (qrText) {
+        handleDecodedQr(qrText, 'jsQR Photo');
+        return;
+      }
+      if (image) {
+        const ai = await identifyWithAI(image);
+        if (ai?.qrText) {
+          handleDecodedQr(ai.qrText, 'OCR QR');
+          return;
+        }
+        if (ai?.productId) {
+          state.scanInspection = ai;
+          const chosen = state.products.find((p) => p.id === ai.productId);
+          const gate = validateExpiryAndBan(ai, chosen, new Date(), state.slots.crop);
+          if (gate.blocked) {
+            showDangerStop({ product: chosen, crop: state.slots.crop, reason: gate.reason, order: gate.order, message: gate.message });
+            return;
+          }
+          if (chosen) {
+            showConfirm(chosen, { scanned: true });
+            return;
+          }
+        }
+      }
+      state.scanState = 'fallback';
+      syncVision();
+      showToast(pack().scanPhotoFailed || 'Could not read QR from photo. Tap a packet below.', 4500);
+    }
+  });
+
+  document.addEventListener('click', async (event) => {
     const target = event.target.closest('[data-act]');
     if (!target) return;
     const act = target.dataset.act;
     if (!act) return;
-    event.preventDefault();
+    if (target.tagName !== 'A') event.preventDefault();
 
     switch (act) {
       case 'talk':
+        pulseHaptic(30);
         startListening({ question: state.question });
         break;
       case 'stopListen':
-        cancelListening();
+        resetFlow();
         break;
       case 'lang':
         setLanguage(target.dataset.lang);
@@ -2266,12 +2866,168 @@ function bindEvents() {
         replayCurrent();
         break;
       case 'new':
+      case 'navHome':
         resetFlow();
         break;
-      case 'diary':
-        closeSheet();
-        openDiary();
+      case 'navCrops':
+        invalidate();
+        stopAudioInput();
+        closeCamera();
+        state.activeTab = 'crops';
+        state.phase = 'crops';
+        render();
         break;
+      case 'diary':
+        invalidate();
+        closeSheet();
+        stopAudioInput();
+        closeCamera();
+        state.activeTab = 'diary';
+        state.phase = 'diary';
+        render();
+        break;
+      case 'weatherCheck':
+      case 'refreshWeather':
+        weatherCheck();
+        break;
+      case 'simWeather': {
+        const scenario = target.dataset.scenario;
+        const presets = {
+          calm: { rainProb: 8, rain: 0, wind: 6, beeToxic: false, hour: 9 },
+          rain: { rainProb: 45, rain: 2.5, wind: 10, beeToxic: false, hour: 10 },
+          wind: { rainProb: 10, rain: 0, wind: 20, beeToxic: false, hour: 10 },
+          bee: { rainProb: 5, rain: 0, wind: 6, beeToxic: true, hour: 11 }
+        };
+        const p = presets[scenario] || presets.calm;
+        const advisory = evaluateSprayWindow({
+          rainProbPercent: p.rainProb,
+          rainMm: p.rain,
+          windSpeedKmh: p.wind,
+          beeToxic: p.beeToxic,
+          localHour: p.hour,
+          lang: state.lang
+        });
+        state.weatherState = { loading: false, rainProb: p.rainProb, rain: p.rain, wind: p.wind, advisory, error: '' };
+        render();
+        speak(advisory.spokenAdvisory);
+        break;
+      }
+      case 'openSos':
+      case 'poisonHelp':
+        poisonHelp(null);
+        break;
+      case 'openSosEntry':
+        poisonHelp(target.dataset.id || null);
+        break;
+      case 'selectSosTarget':
+        state.selectedSosId = target.dataset.id || null;
+        render();
+        break;
+      case 'selectSosProduct':
+        state.selectedSosId = target.dataset.id || null;
+        render();
+        break;
+      case 'speakSos':
+        speak(`${pack().sosSpeechMsg || 'Poison emergency. Show this Hospital Card to the doctor.'} ${latestChemical()}.`, { slow: true });
+        break;
+      case 'shareWhatsapp':
+        if (state.result) {
+          const t = pack();
+          showToast(t.generatingMixCard || 'Generating visual mix card…', 2000);
+          await shareMixCardToWhatsApp(state.result, { cropLabel, productLabel, dateLabel, unitLabel, strings: t });
+        }
+        break;
+      case 'switchAlternative': {
+        const alt = state.products.find((p) => p.id === target.dataset.id);
+        if (alt) {
+          state.slots.product = alt;
+          updateXray({
+            stage1: { provider: 'Resistance Rotation Switch', rawInput: alt.brand, phoneticNormalized: alt.id, confidence: 1 }
+          });
+          showConfirm(alt);
+        }
+        break;
+      }
+      case 'openMix':
+        invalidate();
+        stopAudioInput();
+        closeCamera();
+        state.activeTab = 'home';
+        state.phase = 'mix';
+        render();
+        {
+          const selA = document.getElementById('mixProductA');
+          const selB = document.getElementById('mixProductB');
+          if (selA) selA.value = state.mixProductA;
+          if (selB) selB.value = state.mixProductB;
+        }
+        break;
+      case 'mixCheck':
+        runMixCheck();
+        break;
+      case 'mixQuick':
+        state.mixProductA = target.dataset.a;
+        state.mixProductB = target.dataset.b;
+        runMixCheck();
+        break;
+      case 'replayMix':
+        if (state.mixResult) {
+          speak(state.mixResult.wales ? `${state.mixResult.summary} ${state.mixResult.wales.speakSummary}` : state.mixResult.summary);
+        }
+        break;
+      case 'pickShelfCrop':
+        state.selectedCropShelf = target.dataset.crop;
+        render();
+        break;
+      case 'pickShelfProduct': {
+        const prod = state.products.find((p) => p.id === target.dataset.id);
+        if (prod) {
+          state.slots = {
+            crop: target.dataset.crop || state.selectedCropShelf,
+            tank: state.onboarding.defaultTankLiters || 15,
+            product: prod,
+            pest: null
+          };
+          updateXray({
+            stage1: { provider: 'Visual Crop Shelf Tap', rawInput: `${state.slots.crop} -> ${prod.brand}`, phoneticNormalized: prod.id, confidence: 1 }
+          });
+          showConfirm(prod);
+        }
+        break;
+      }
+      case 'askAgro': {
+        const q = target.dataset.q || '';
+        const reply = answerGeneralAgronomy(q, state.lang, state.products);
+        state.agronomyReply = reply;
+        state.phase = 'ask';
+        state.question = reply.text;
+        render();
+        speak(reply.text);
+        break;
+      }
+      case 'replayAgronomy':
+        if (state.agronomyReply?.text) speak(state.agronomyReply.text);
+        break;
+      case 'sampleUtterance':
+        if (target.dataset.utterance) handleUtterance(target.dataset.utterance, { fromMic: false });
+        break;
+      case 'setTank': {
+        const liters = Number(target.dataset.tank);
+        if (Number.isFinite(liters) && liters >= 1) {
+          state.slots.tank = liters;
+          if (state.phase === 'safe') showResult();
+          else render();
+        }
+        break;
+      }
+      case 'stepTank': {
+        const delta = Number(target.dataset.delta) || 0;
+        const cur = Number(state.slots.tank || state.onboarding.defaultTankLiters || 15);
+        state.slots.tank = Math.min(200, Math.max(1, cur + delta));
+        if (state.phase === 'safe') showResult();
+        else render();
+        break;
+      }
       case 'notifyPanel':
         openSheet('notifications');
         break;
@@ -2281,6 +3037,99 @@ function bindEvents() {
       case 'closeSheet':
         closeSheet();
         break;
+      case 'setFarmerGender': {
+        const fg = target.dataset.gender === 'male' ? 'male' : 'female';
+        state.onboarding = Store.saveOnboarding({ ...state.onboarding, farmerGender: fg });
+        state.voicePrefs = Store.saveVoicePrefs({ ...state.voicePrefs, gender: fg });
+        V.setVoicePreferences(state.voicePrefs);
+        preloadAvatarSet(fg);
+        renderSheet();
+        render();
+        speak(pack().tap);
+        break;
+      }
+      case 'setVoiceGender':
+        state.voicePrefs = Store.saveVoicePrefs({ ...state.voicePrefs, gender: target.dataset.gender });
+        V.setVoicePreferences(state.voicePrefs);
+        renderSheet();
+        speak(pack().tap);
+        break;
+      case 'toggleSlowVoice':
+        state.voicePrefs = Store.saveVoicePrefs({ ...state.voicePrefs, slow: !state.voicePrefs.slow });
+        V.setVoicePreferences(state.voicePrefs);
+        renderSheet();
+        render();
+        speak(pack().tap);
+        break;
+      case 'openOnboarding':
+        closeSheet();
+        state.onboardingStep = 1;
+        state.onboardingDraft = { ...state.onboarding };
+        state.onboardingOpen = true;
+        renderOnboarding();
+        break;
+      case 'obLang': {
+        pulseHaptic(20);
+        const langCode = target.dataset.lang;
+        state.onboardingDraft.language = langCode;
+        state.lang = langCode;
+        state.onboarding = Store.saveOnboarding({ ...state.onboarding, language: langCode });
+        V.stopSpeech();
+        buildLangBar();
+        renderOnboarding();
+        render();
+        break;
+      }
+      case 'obGender': {
+        const fg = target.dataset.gender === 'male' ? 'male' : 'female';
+        state.onboardingDraft.farmerGender = fg;
+        preloadAvatarSet(fg);
+        renderOnboarding();
+        break;
+      }
+      case 'obCrop': {
+        const c = target.dataset.crop;
+        const set = new Set(state.onboardingDraft.primaryCrops || []);
+        if (set.has(c) && set.size > 1) set.delete(c);
+        else set.add(c);
+        state.onboardingDraft.primaryCrops = [...set];
+        renderOnboarding();
+        break;
+      }
+      case 'obTank':
+        state.onboardingDraft.defaultTankLiters = Number(target.dataset.tank) || 15;
+        renderOnboarding();
+        break;
+      case 'obNext':
+        state.onboardingStep = Math.min(3, state.onboardingStep + 1);
+        renderOnboarding();
+        break;
+      case 'obBack':
+        state.onboardingStep = Math.max(1, state.onboardingStep - 1);
+        renderOnboarding();
+        break;
+      case 'obSpeak':
+        handleOnboardingVoice();
+        break;
+      case 'obSkip':
+      case 'obSave': {
+        const fg = state.onboardingDraft.farmerGender === 'male' ? 'male' : 'female';
+        state.onboarding = Store.saveOnboarding({ ...state.onboardingDraft, farmerGender: fg, completed: true });
+        state.lang = state.onboarding.language;
+        state.voicePrefs = Store.saveVoicePrefs({ ...state.voicePrefs, gender: fg });
+        V.setVoicePreferences(state.voicePrefs);
+        preloadAvatarSet(fg);
+        state.selectedCropShelf = state.onboarding.primaryCrops?.[0] || 'Potato';
+        state.onboardingOpen = false;
+        buildLangBar();
+        renderOnboarding();
+        render();
+        if (!state.greeted) {
+          state.greeted = true;
+          speak(pack().greeting);
+        }
+        break;
+      }
       case 'toggleNotify':
         toggleNotifications();
         break;
@@ -2298,44 +3147,50 @@ function bindEvents() {
         runDemo('wind');
         break;
       case 'call':
-        dialKcc(true);
+        dialKcc();
         break;
       case 'stopSiren':
-        stopSirenSound();
+        if (state.sirenStop) {
+          try { state.sirenStop(); } catch {}
+          state.sirenStop = null;
+        }
+        V.stopSiren();
         break;
       case 'closeCam':
-        cancelVision();
+        invalidate();
+        stopAudioInput();
+        closeCamera();
+        state.phase = 'idle';
+        state.ambiguous = [];
+        render();
         break;
       case 'openCam':
         openCamera();
         break;
       case 'scanFromHome':
-        if (state.phase === 'idle') startVision(state.products, { demo: false });
+        startVision(state.products, { demo: false });
         break;
-      case 'weatherCheck':
-        weatherCheck();
-        break;
-      case 'poisonHelp':
-        poisonHelp();
-        break;
-      case 'mixCheck':
-        checkTankMix();
-        break;
-      case 'confirmExpiry':
-        state.expiryOverride = true;
-        render();
-        showToast('Expiry warning cleared after your printed-label check.', 4500);
+      case 'simQr':
+        if (target.dataset.qr) handleDecodedQr(target.dataset.qr, 'Stage QR Tap');
         break;
       case 'packet':
         choosePacket(target.dataset.id);
         break;
       case 'suggestProduct': {
-        const product = state.products.find((item) => item.id === target.dataset.id && item.status === 'approved');
+        const product = state.products.find((item) => item.id === target.dataset.id);
         if (product) showConfirm(product);
         break;
       }
       case 'replayEntry':
         replayDiaryEntry(target.dataset.id);
+        break;
+      case 'xrayCollapse':
+        state.xray.collapsed = !state.xray.collapsed;
+        renderXray();
+        break;
+      case 'xrayClose':
+        state.xray.enabled = false;
+        renderXray();
         break;
       case 'close':
         resetFlow();
@@ -2347,34 +3202,10 @@ function bindEvents() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      S.stopRecognition();
+      V.stopRecognition();
       stopCapture();
       stopMeter();
-      stopSirenSound();
-    }
-  });
-
-  document.addEventListener('keydown', (event) => {
-    if (!state.sheet) return;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closeSheet();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    const panel = document.querySelector('.sheet-panel');
-    if (!panel) return;
-    const focusables = [...panel.querySelectorAll('button, a[href], [tabindex]:not([tabindex="-1"])')]
-      .filter((node) => !node.hidden && !node.disabled);
-    if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
+      V.stopSiren();
     }
   });
 }

@@ -1,0 +1,211 @@
+/**
+ * Spray Sathi — Offline-First Hybrid Storage (IndexedDB + localStorage).
+ *
+ * Reads synchronously from localStorage for instant zero-flicker boot,
+ * and mirrors preferences + spray diary to IndexedDB so data survives
+ * browser storage eviction during field use.
+ */
+
+const DB_NAME = 'spraysathi-db';
+const DB_VERSION = 1;
+const STORE_NAME = 'kv';
+
+export const KEYS = {
+  LANG: 'spraysathi.lang.v1',
+  WELCOME: 'spraysathi.welcome.v1',
+  ONBOARDING: 'spraysathi.onboarding.v2',
+  VOICE_PREFS: 'spraysathi.voice.v2',
+  DIARY: 'spraysathi.diary.v2'
+};
+
+let dbPromise = null;
+
+function openDb() {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+  return dbPromise;
+}
+
+export function readLocal(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw == null) return fallback;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeLocal(key, value) {
+  try {
+    const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+    localStorage.setItem(key, serialized);
+  } catch {
+    /* Private browsing or full quota must not crash the field UI. */
+  }
+}
+
+export async function idbGet(key) {
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(key);
+      req.onsuccess = () => resolve(req.result ?? null);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export async function idbSet(key, value) {
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put(value, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export function savePref(key, value) {
+  writeLocal(key, value);
+  idbSet(key, value).catch(() => {});
+}
+
+export function defaultOnboarding() {
+  return {
+    completed: false,
+    language: 'hi',
+    farmerGender: 'female',
+    primaryCrops: ['Potato'],
+    defaultTankLiters: 15
+  };
+}
+
+export function loadOnboardingSync() {
+  const stored = readLocal(KEYS.ONBOARDING, null);
+  const legacyWelcome = readLocal(KEYS.WELCOME, null);
+  const legacyLang = readLocal(KEYS.LANG, null);
+  if (stored && typeof stored === 'object') {
+    return {
+      completed: Boolean(stored.completed),
+      language: stored.language || (typeof legacyLang === 'string' ? legacyLang : 'hi'),
+      farmerGender: stored.farmerGender === 'male' ? 'male' : 'female',
+      primaryCrops: Array.isArray(stored.primaryCrops) && stored.primaryCrops.length ? stored.primaryCrops : ['Potato'],
+      defaultTankLiters: Number(stored.defaultTankLiters) || 15
+    };
+  }
+  if (legacyWelcome) {
+    return {
+      completed: true,
+      language: typeof legacyLang === 'string' ? legacyLang : 'hi',
+      farmerGender: 'female',
+      primaryCrops: ['Potato'],
+      defaultTankLiters: 15
+    };
+  }
+  return defaultOnboarding();
+}
+
+export function saveOnboarding(profile) {
+  const clean = {
+    completed: Boolean(profile.completed),
+    language: String(profile.language || 'hi'),
+    farmerGender: profile.farmerGender === 'male' ? 'male' : 'female',
+    primaryCrops: Array.isArray(profile.primaryCrops) && profile.primaryCrops.length ? profile.primaryCrops.slice(0, 11) : ['Potato'],
+    defaultTankLiters: Math.min(200, Math.max(1, Number(profile.defaultTankLiters) || 15))
+  };
+  savePref(KEYS.ONBOARDING, clean);
+  savePref(KEYS.LANG, clean.language);
+  if (clean.completed) savePref(KEYS.WELCOME, '1');
+  return clean;
+}
+
+export function loadVoicePrefsSync() {
+  const stored = readLocal(KEYS.VOICE_PREFS, null);
+  if (stored && typeof stored === 'object') {
+    return {
+      gender: stored.gender === 'male' ? 'male' : 'female',
+      slow: Boolean(stored.slow)
+    };
+  }
+  return { gender: 'female', slow: false };
+}
+
+export function saveVoicePrefs(prefs) {
+  const clean = {
+    gender: prefs?.gender === 'male' ? 'male' : 'female',
+    slow: Boolean(prefs?.slow)
+  };
+  savePref(KEYS.VOICE_PREFS, clean);
+  return clean;
+}
+
+export function loadDiarySync() {
+  const raw = readLocal(KEYS.DIARY, []);
+  return Array.isArray(raw) ? raw.slice(0, 40) : [];
+}
+
+export function saveDiary(entries) {
+  const clean = (Array.isArray(entries) ? entries : []).slice(0, 40);
+  savePref(KEYS.DIARY, clean);
+  return clean;
+}
+
+/**
+ * Hydrate from IndexedDB if localStorage was cleared while IndexedDB survived.
+ */
+export async function hydrateStorage() {
+  const [idbOnboard, idbVoice, idbDiary] = await Promise.all([
+    idbGet(KEYS.ONBOARDING),
+    idbGet(KEYS.VOICE_PREFS),
+    idbGet(KEYS.DIARY)
+  ]);
+
+  if (idbOnboard && !readLocal(KEYS.ONBOARDING, null)) {
+    writeLocal(KEYS.ONBOARDING, idbOnboard);
+    if (idbOnboard.language) writeLocal(KEYS.LANG, idbOnboard.language);
+    if (idbOnboard.completed) writeLocal(KEYS.WELCOME, '1');
+  }
+  if (idbVoice && !readLocal(KEYS.VOICE_PREFS, null)) {
+    writeLocal(KEYS.VOICE_PREFS, idbVoice);
+  }
+  if (Array.isArray(idbDiary) && idbDiary.length && !loadDiarySync().length) {
+    writeLocal(KEYS.DIARY, idbDiary);
+  }
+
+  return {
+    onboarding: loadOnboardingSync(),
+    voicePrefs: loadVoicePrefsSync(),
+    diary: loadDiarySync()
+  };
+}

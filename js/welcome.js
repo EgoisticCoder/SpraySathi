@@ -1,41 +1,121 @@
-const copy = {
-  hi: { title: 'आपका खेत का साथी', intro: 'अपनी भाषा चुनें। बड़े माइक पर टैप करके फसल, दवा और टंकी का साइज़ बोलें। मिलाने से पहले जवाब जाँचें।', label: 'अपनी भाषा चुनें', steps: ['पहले फसल चुनें', 'दवा और स्प्रेयर की टंकी का साइज़ बोलें', 'मिलाने से पहले दवा जाँचें'], start: 'ऐप शुरू करें' },
-  bn: { title: 'আপনার মাঠের সাথী', intro: 'আপনার ভাষা বেছে নিন। বড় মাইকে ট্যাপ করে ফসল, ওষুধ ও ট্যাংকের মাপ বলুন। মেশানোর আগে উত্তর মিলিয়ে নিন।', label: 'আপনার ভাষা বেছে নিন', steps: ['আগে ফসল বেছে নিন', 'ওষুধ ও স্প্রেয়ার ট্যাংকের মাপ বলুন', 'মেশানোর আগে ওষুধ মিলিয়ে নিন'], start: 'অ্যাপ শুরু করুন' },
-  hinglish: { title: 'Aapka khet ka saathi', intro: 'Apni language chuno. Bade mic par tap karke fasal, dawa aur tank ka size bolo. Milane se pehle jawab check karo.', label: 'Apni language chuno', steps: ['Pehle fasal chuno', 'Dawa aur sprayer tank ka size bolo', 'Milane se pehle dawa check karo'], start: 'App shuru karo' },
-  en: { title: 'Your field-side spray companion', intro: 'Choose your language. Tap the large microphone and say your crop, product, and tank size. Check the result before mixing.', label: 'Choose your language', steps: ['Choose the crop first', 'Say the product and sprayer size', 'Check the product before mixing'], start: 'Start using the app' }
-};
+/**
+ * Spray Sathi — 20-Second Voice-First First-Run Onboarding (3 quick choices).
+ *
+ * Step 1: Language (Hindi, Bengali, Hinglish, English, Marathi, Telugu)
+ * Step 2: Primary Crops (Visual Crop Cards)
+ * Step 3: Default Sprayer Tank Size (15L / 16L / 20L)
+ */
 
-const welcome = document.getElementById('welcome');
-const start = document.getElementById('welcomeStart');
-let selected = '';
-try {
-  if (new URLSearchParams(location.search).has('intro') || !localStorage.getItem('spraysathi.welcome.v1')) welcome.hidden = false;
-} catch {
-  welcome.hidden = false;
+export const ONBOARDING_LANGS = [
+  { code: 'hi', native: 'हिन्दी', english: 'Hindi' },
+  { code: 'bn', native: 'বাংলা', english: 'Bengali' },
+  { code: 'hinglish', native: 'Hinglish', english: 'Hinglish' },
+  { code: 'en', native: 'English', english: 'English' },
+  { code: 'mr', native: 'मराठी', english: 'Marathi' },
+  { code: 'te', native: 'తెలుగు', english: 'Telugu' },
+  { code: 'ta', native: 'தமிழ்', english: 'Tamil' }
+];
+
+export const CROP_CARDS = [
+  { id: 'Potato', icon: '🥔' },
+  { id: 'Tomato', icon: '🍅' },
+  { id: 'Chilli', icon: '🌶️' },
+  { id: 'Brinjal', icon: '🍆' },
+  { id: 'Okra', icon: '🫛' },
+  { id: 'Cabbage', icon: '🥬' },
+  { id: 'Onion', icon: '🧅' },
+  { id: 'Paddy', icon: '🌾' },
+  { id: 'Wheat', icon: '🌿' },
+  { id: 'Cotton', icon: '☁️' },
+  { id: 'Mustard', icon: '🌼' }
+];
+
+export const TANK_PRESETS = [15, 16, 20];
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
 }
 
-document.querySelectorAll('[data-welcome-lang]').forEach((button) => button.addEventListener('click', () => {
-  selected = button.dataset.welcomeLang;
-  const text = copy[selected];
-  document.querySelectorAll('[data-welcome-lang]').forEach((option) => option.classList.toggle('selected', option === button));
-  document.getElementById('welcomeTitle').textContent = text.title;
-  document.getElementById('welcomeIntro').textContent = text.intro;
-  document.getElementById('welcomeLangLabel').textContent = text.label;
-  const list = document.getElementById('welcomeSteps');
-  list.replaceChildren(...text.steps.map((item) => {
-    const li = document.createElement('li');
-    li.textContent = item;
-    return li;
-  }));
-  start.textContent = text.start;
-  start.disabled = false;
-}));
+export function renderOnboardingModal({ step, draft, strings, cropLabelFn, micSupported }) {
+  const t = strings;
+  const langOptions = ONBOARDING_LANGS.map((l) => `
+    <button class="ob-choice ob-lang ${draft.language === l.code ? 'selected' : ''}"
+      data-act="obLang" data-lang="${l.code}" type="button" aria-pressed="${draft.language === l.code}">
+      <strong>${esc(l.native)}</strong>
+      <span>${esc(l.english)}</span>
+    </button>
+  `).join('');
 
-start.addEventListener('click', () => {
-  if (!selected) return;
-  try {
-    localStorage.setItem('spraysathi.welcome.v1', '1');
-    localStorage.setItem('spraysathi.lang.v1', selected);
-  } catch { /* Selection is repeated if this device blocks storage. */ }
-  location.href = './?lang=' + encodeURIComponent(selected);
-});
+  const cropOptions = CROP_CARDS.map((c) => {
+    const selected = (draft.primaryCrops || []).includes(c.id);
+    return `
+      <button class="ob-choice ob-crop ${selected ? 'selected' : ''}"
+        data-act="obCrop" data-crop="${c.id}" type="button" aria-pressed="${selected}">
+        <span class="ob-ico" aria-hidden="true">${c.icon}</span>
+        <strong>${esc(cropLabelFn(c.id))}</strong>
+      </button>
+    `;
+  }).join('');
+
+  const tankDesc = {
+    10: t.tankSmallDesc || 'Small Tank',
+    15: t.tankStdDesc || 'Standard Knapsack',
+    16: t.tankBatteryDesc || 'Battery / Power',
+    20: t.tankLargeDesc || 'Large Backpack'
+  };
+
+  const tankOptions = [10, 15, 16, 20].map((liters) => `
+    <button class="ob-choice ob-tank ${Number(draft.defaultTankLiters) === liters ? 'selected' : ''}"
+      data-act="obTank" data-tank="${liters}" type="button" aria-pressed="${Number(draft.defaultTankLiters) === liters}">
+      <strong>${liters} ${esc(t.literShort || 'L')}</strong>
+      <span>${esc(tankDesc[liters])}</span>
+    </button>
+  `).join('');
+
+  return `
+    <div class="welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+      <div class="ob-top">
+        <p class="eyebrow">🌾 ${esc(t.onboardTitle)}</p>
+        <button class="ob-skip" data-act="obSkip" type="button">${esc(t.onboardSkip)}</button>
+      </div>
+
+      <div class="ob-progress" aria-hidden="true">
+        <span class="${step >= 1 ? 'active' : ''}"></span>
+        <span class="${step >= 2 ? 'active' : ''}"></span>
+        <span class="${step >= 3 ? 'active' : ''}"></span>
+      </div>
+
+      ${step === 1 ? `
+        <h2 id="welcomeTitle">${esc(t.onboardStep1)}</h2>
+        <div class="ob-grid ob-grid-2">${langOptions}</div>
+        <p class="ob-sub-label">👤 ${esc(t.mascotTitle || 'Companion Mascot (Character & Voice)')}</p>
+        <div class="ob-grid ob-grid-2">
+          <button class="ob-choice ob-gender ${draft.farmerGender !== 'male' ? 'selected' : ''}" data-act="obGender" data-gender="female" type="button" aria-pressed="${draft.farmerGender !== 'male'}">
+            <img class="ob-avatar-thumb" src="./brand/avatar/female-idle.webp" alt="" width="44" height="44">
+            <strong>👩 ${esc(t.mascotFemale || t.voiceFemale || 'Female Farmer')}</strong>
+          </button>
+          <button class="ob-choice ob-gender ${draft.farmerGender === 'male' ? 'selected' : ''}" data-act="obGender" data-gender="male" type="button" aria-pressed="${draft.farmerGender === 'male'}">
+            <img class="ob-avatar-thumb" src="./brand/avatar/male-idle.webp" alt="" width="44" height="44">
+            <strong>👨 ${esc(t.mascotMale || t.voiceMale || 'Male Farmer')}</strong>
+          </button>
+        </div>
+      ` : step === 2 ? `
+        <h2 id="welcomeTitle">${esc(t.onboardStep2)}</h2>
+        <div class="ob-grid ob-grid-3">${cropOptions}</div>
+      ` : `
+        <h2 id="welcomeTitle">${esc(t.onboardStep3)}</h2>
+        <div class="ob-grid ob-grid-2">${tankOptions}</div>
+      `}
+
+      <div class="ob-actions">
+        ${micSupported ? `<button class="btn ghost ob-voice-btn" data-act="obSpeak" type="button">🎤 ${esc(t.speakBtn)}</button>` : ''}
+        ${step > 1 ? `<button class="btn ghost" data-act="obBack" type="button">←</button>` : ''}
+        ${step < 3
+          ? `<button class="btn primary ob-next" data-act="obNext" type="button">${esc(t.onboardNext)}</button>`
+          : `<button class="btn primary ob-next" data-act="obSave" type="button">${esc(t.onboardDone)}</button>`}
+      </div>
+    </div>
+  `;
+}

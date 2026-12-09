@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0D3B26">
-  <meta name="description" content="Spray Sathi — voice-first pesticide dosing, label safety and spray diary for Indian farmers.">
+  <meta name="description" content="Spray Sathi — voice-first pesticide dosing, label safety, tank-mix checker and spray diary for Indian farmers.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Spray Sathi">
@@ -21,24 +21,24 @@
     <header class="topbar">
       <div class="brand-row">
         <div class="brand">
-          <img class="brand-logo" src="./brand/spray-sathi-wordmark.png" alt="Spray Sathi · स्प्रे साथी" width="170" height="46">
+          <img class="brand-logo" id="brandLogo" src="./brand/spray-sathi-wordmark.png" alt="Spray Sathi · स्प्रे साथी" width="150" height="42">
           <h1 class="sr-only">Spray Sathi</h1>
           <span class="sr-only" id="tagline">Voice-first dosing that keeps you safe</span>
         </div>
 
+        <div class="net-pill" id="netPill" role="status" aria-live="polite" data-online="true">
+          <span class="net-dot" aria-hidden="true"></span>
+          <span id="netPillText">Online • Cloud Voice Ready</span>
+        </div>
+
         <div class="top-actions">
-          <a class="icon-btn news-link" href="./about.html#news" aria-label="Agriculture news" title="Agriculture news">📰</a>
-          <a class="icon-btn about-link" href="./about.html" aria-label="About Spray Sathi" title="About / Pitch">ℹ️</a>
-          <button class="icon-btn settings-btn" data-act="settingsPanel" aria-label="Settings" title="Settings" type="button">
-            <span aria-hidden="true">⚙️</span>
-          </button>
-          <button class="icon-btn notify-btn" data-act="notifyPanel" aria-label="Harvest reminders" title="Harvest reminders">
+          <button class="icon-btn demo-toggle-btn" data-act="demoToggle" aria-label="Judge demo" title="Judge demo" type="button">⚡</button>
+          <button class="icon-btn notify-btn" data-act="notifyPanel" aria-label="Harvest reminders" title="Harvest reminders" type="button">
             <span aria-hidden="true">🔔</span>
             <span class="badge" id="notifyCount" hidden>0</span>
           </button>
-          <button class="icon-btn diary-btn" data-act="diary" aria-label="Voice spray diary" title="Voice spray diary">
-            <span aria-hidden="true">🔊</span>
-            <span class="badge" id="diaryCount" hidden>0</span>
+          <button class="icon-btn settings-btn" data-act="settingsPanel" aria-label="Settings" title="Settings" type="button">
+            <span aria-hidden="true">⚙️</span>
           </button>
         </div>
       </div>
@@ -46,17 +46,45 @@
     </header>
 
     <main id="stage" class="stage" tabindex="-1"></main>
+    <div id="xrayHost"></div>
 
-    <section class="demo" id="demo" aria-label="Judge demo">
-      <button class="demo-handle" data-act="demoToggle" aria-expanded="false" aria-controls="demoPanel">
-        <span class="demo-spark" aria-hidden="true">⚡</span>
-        <span id="demoTitle">Judge demo</span>
-        <span class="chev" aria-hidden="true">⌃</span>
+    <!-- Facebook / YouTube simple bottom icon tab bar -->
+    <nav class="bottom-nav" id="bottomNav" aria-label="Field tools">
+      <button class="bnav-btn active" data-act="navHome" data-tab="home" type="button">
+        <span class="bnav-ico" aria-hidden="true">🏠</span>
+        <span class="bnav-lbl" id="navHomeLbl">Home</span>
       </button>
-      <div class="demo-body" id="demoPanel">
+      <button class="bnav-btn" data-act="navCrops" data-tab="crops" type="button">
+        <span class="bnav-ico" aria-hidden="true">🌾</span>
+        <span class="bnav-lbl" id="navCropsLbl">Crops</span>
+      </button>
+      <button class="bnav-btn" data-act="diary" data-tab="diary" type="button">
+        <span class="bnav-ico" aria-hidden="true">📒</span>
+        <span class="bnav-lbl" id="navDiaryLbl">Diary</span>
+        <span class="bnav-badge" id="diaryCount" hidden>0</span>
+      </button>
+      <button class="bnav-btn" data-act="weatherCheck" data-tab="weather" type="button">
+        <span class="bnav-ico" aria-hidden="true">🌦️</span>
+        <span class="bnav-lbl" id="navWeatherLbl">Weather</span>
+      </button>
+      <button class="bnav-btn bnav-sos" data-act="openSos" data-tab="sos" type="button">
+        <span class="bnav-ico" aria-hidden="true">🆘</span>
+        <span class="bnav-lbl" id="navSosLbl">SOS 108</span>
+      </button>
+    </nav>
+
+    <!-- Judge Demo Drawer (compact, toggles from header ⚡ button) -->
+    <section class="demo" id="demo" aria-label="Judge demo" hidden>
+      <div class="demo-backdrop" data-act="demoToggle" aria-hidden="true"></div>
+      <div class="demo-drawer">
+        <div class="demo-head">
+          <span class="demo-spark" aria-hidden="true">⚡</span>
+          <strong id="demoTitle">Judge demo</strong>
+          <button class="icon-btn sheet-close" data-act="demoToggle" aria-label="Close" type="button">✕</button>
+        </div>
         <p class="demo-hint" id="demoHint"></p>
         <div class="demo-grid" id="demoGrid"></div>
-        <button class="wind-btn" data-act="wind">
+        <button class="wind-btn" data-act="wind" type="button">
           <span aria-hidden="true">🌬️</span><span id="windLabel">Wind noise test</span>
         </button>
       </div>
@@ -65,25 +93,12 @@
     <div id="overlay" class="overlay" hidden></div>
     <div id="sheet" class="sheet" hidden></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <section class="welcome" id="welcome" aria-labelledby="welcomeTitle" hidden>
-    <div class="welcome-card">
-      <p class="eyebrow">🌾 SPRAY SATHI</p>
-      <h2 id="welcomeTitle">Your field-side spray companion</h2>
-      <p id="welcomeIntro">Choose your language. Tap the large microphone and say your crop, product, and tank size. Check the result before mixing.</p>
-      <p class="welcome-label" id="welcomeLangLabel">Choose your language</p>
-      <div class="welcome-languages" role="group" aria-label="Choose a language">
-        <button class="welcome-language" data-welcome-lang="hi">हिन्दी <span>Hindi</span></button>
-        <button class="welcome-language" data-welcome-lang="bn">বাংলা <span>Bengali</span></button>
-        <button class="welcome-language" data-welcome-lang="hinglish">Hinglish</button>
-        <button class="welcome-language" data-welcome-lang="en">English</button>
-      </div>
-      <ol class="welcome-steps" id="welcomeSteps"><li>Choose the crop first</li><li>Say the product and sprayer size</li><li>Check the product before mixing</li></ol>
-      <button class="btn primary welcome-start" id="welcomeStart" type="button" disabled>Choose a language to begin</button>
-    </div>
-  </section>
+
+    <!-- 20-Second Voice-First Onboarding (First Run Only) -->
+    <section class="welcome" id="welcome" aria-labelledby="welcomeTitle" hidden></section>
   </div>
 
+  <script defer src="./js/vendor/jsQR.js"></script>
   <script type="module" src="./js/app.js"></script>
-  <script type="module" src="./js/welcome.js"></script>
 </body>
 </html>

@@ -31,10 +31,19 @@ test('accepts fenced JSON from a vision model', () => {
   assert.equal(result.productId, 'sulphur-80');
 });
 
-test('maps Hinglish to the code-mixed Sarvam persona', () => {
-  const config = speechConfig('hinglish');
-  assert.equal(config.code, 'hi-IN');
-  assert.equal(config.voice, 'simran_enhi_customer');
+test('maps Hinglish to the code-mixed Sarvam persona and supports voice gender', () => {
+  const female = speechConfig('hinglish');
+  assert.equal(female.code, 'hi-IN');
+  assert.equal(female.voice, 'simran_enhi_customer');
+
+  const male = speechConfig('hinglish', 'male');
+  assert.equal(male.code, 'hi-IN');
+  assert.equal(male.gender, 'male');
+  assert.notEqual(male.voice, female.voice);
+
+  const hiMale = speechConfig('hi', 'male');
+  assert.equal(hiMale.code, 'hi-IN');
+  assert.equal(hiMale.voice, 'shubh_hi_customer');
 });
 
 test('voice cache keys include text, language, voice and pace', () => {

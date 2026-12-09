@@ -36,6 +36,7 @@ const MIME = {
   '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
   '.mp3': 'audio/mpeg',
@@ -169,6 +170,20 @@ function providerFailure(res, error) {
   });
 }
 
+const PUBLIC_LIB_FILES = new Set([
+  '/lib/matcher.js',
+  '/lib/intent-router.js',
+  '/lib/tank-mix.js',
+  '/lib/resistance.js',
+  '/lib/weather-advisory.js'
+]);
+const PUBLIC_DATA_FILES = new Set([
+  '/data/verified-pesticides.json',
+  '/data/pesticides.json',
+  '/data/product-identification.json',
+  '/data/product-identification.csv'
+]);
+
 function publicFilePath(pathname) {
   let decoded;
   try {
@@ -177,9 +192,11 @@ function publicFilePath(pathname) {
     return null;
   }
   if (decoded.includes('\0') || decoded.startsWith('/.') || PRIVATE_FILES.has(decoded)) return null;
-  if (/^\/(?:lib|tests|scripts|node_modules)\//.test(decoded)) return null;
-  if (decoded.startsWith('/data/') && !['/data/pesticides.json', '/data/product-identification.json', '/data/product-identification.csv'].includes(decoded)) return null;
+  if (/^\/(?:tests|scripts|node_modules)\//.test(decoded)) return null;
+  if (decoded.startsWith('/lib/') && !PUBLIC_LIB_FILES.has(decoded)) return null;
+  if (decoded.startsWith('/data/') && !PUBLIC_DATA_FILES.has(decoded)) return null;
   if (decoded === '/') decoded = '/index.html';
+  if (decoded === '/demo-labels') decoded = '/demo-labels.html';
   const file = path.resolve(root, `.${decoded}`);
   if (file !== root && !file.startsWith(`${root}${path.sep}`)) return null;
   return file;
@@ -230,7 +247,7 @@ function cacheControlFor(ext) {
   if (ext === '.html') return 'no-cache';
   if (ext === '.js' || ext === '.css') return 'public, max-age=60, stale-while-revalidate=300';
   if (ext === '.json') return 'public, max-age=300, stale-while-revalidate=86400';
-  if (ext === '.png' || ext === '.svg' || ext === '.ico') return 'public, max-age=604800';
+  if (ext === '.png' || ext === '.webp' || ext === '.svg' || ext === '.ico') return 'public, max-age=604800';
   return 'public, max-age=300';
 }
 
@@ -334,8 +351,9 @@ async function handleApi(req, res, url) {
     }
     const lang = url.searchParams.get('lang') || 'hi';
     const pace = Number(url.searchParams.get('pace') || 0.9);
+    const gender = url.searchParams.get('gender') === 'male' ? 'male' : 'female';
     try {
-      const audio = await synthesize({ text, lang, pace });
+      const audio = await synthesize({ text, lang, pace, gender });
       const etag = `"${audio.etag}"`;
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304, { ETag: etag, 'Cache-Control': 'public, max-age=31536000, immutable' });
@@ -366,7 +384,7 @@ async function handleApi(req, res, url) {
       const result = await transcribe({
         buffer: audio,
         contentType: req.headers['content-type'],
-        languageCode: ['hi-IN', 'bn-IN', 'en-IN'].includes(requestedLanguage) ? requestedLanguage : 'unknown',
+        languageCode: ['hi-IN', 'bn-IN', 'en-IN', 'mr-IN', 'ta-IN', 'te-IN'].includes(requestedLanguage) ? requestedLanguage : 'unknown',
         mode: requestedLanguage === 'hinglish' ? 'codemix' : 'transcribe'
       });
       sendJson(res, 200, result);
@@ -408,9 +426,15 @@ async function handleApi(req, res, url) {
   return false;
 }
 
-const server = http.createServer(async (req, res) => {
+async function handler(req, res) {
   try {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    // Vercel rewrites routes through server.js with ?route=/... while local Node uses req.url directly.
+    const rewrittenRoute = url.searchParams.get('route');
+    if (rewrittenRoute?.startsWith('/')) {
+      url.pathname = rewrittenRoute;
+      url.searchParams.delete('route');
+    }
     baseHeaders(res);
 
     if (req.method === 'OPTIONS') {
@@ -445,20 +469,26 @@ const server = http.createServer(async (req, res) => {
     if (!res.headersSent) sendJson(res, 500, { error: 'server_error' });
     else res.end();
   }
-});
+}
+
+export default handler;
+
+const server = http.createServer(handler);
 
 server.requestTimeout = 45_000;
 server.headersTimeout = 12_000;
 server.keepAliveTimeout = 5_000;
 
-server.listen(port, host, () => {
-  const status = providerStatus();
-  console.log(`Spray Sathi ${version} running at http://localhost:${port}`);
-  console.log(`Providers — Sarvam TTS:${status.tts ? 'on' : 'off'}, STT:${status.stt ? 'on' : 'off'}, Groq vision:${status.vision ? 'on' : 'off'}`);
-  if (!status.tts || !status.vision) {
-    console.warn('Missing provider keys: the app will use browser speech and packet-button fallbacks.');
-  }
-});
+if (!process.env.VERCEL) {
+  server.listen(port, host, () => {
+    const status = providerStatus();
+    console.log(`Spray Sathi ${version} running at http://localhost:${port}`);
+    console.log(`Providers — Sarvam TTS:${status.tts ? 'on' : 'off'}, STT:${status.stt ? 'on' : 'off'}, Groq vision:${status.vision ? 'on' : 'off'}`);
+    if (!status.tts || !status.vision) {
+      console.warn('Missing provider keys: the app will use browser speech and packet-button fallbacks.');
+    }
+  });
+}
 
 function shutdown(signal) {
   console.log(`\n[server] ${signal} received; closing.`);

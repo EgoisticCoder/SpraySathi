@@ -1,0 +1,2825 @@
+{
+  "metadata": {
+    "database_name": "Spray Sathi Verified Pesticide Dosage & Safety Database",
+    "version": "2.0.0-india",
+    "compiled_from": "spray_sathi_dosage_db.csv",
+    "total_products": 18,
+    "total_crop_combinations": 60,
+    "regulatory_sources": [
+      "CIBRC Major Uses of Pesticides - Fungicides (as on 31.03.2026, ppqs.gov.in)",
+      "CIBRC Major Uses of Pesticides - Insecticides (as on 30.09.2026, ppqs.gov.in)",
+      "Insecticides (Prohibition) Order, 2023 - S.O. 4294(E)",
+      "Paraquat Dichloride Prohibition Order, 2026 - S.O. 5234(E) dated 22.09.2026",
+      "PPQS AESA-Based IPM Package for Potato & Approved Indian Product Labels"
+    ],
+    "units": {
+      "cap_ml": 10,
+      "cap_g": 10,
+      "scoop_g": 15,
+      "syringe_threshold_ml": 2,
+      "standard_tank_sizes_l": [
+        10,
+        15,
+        16,
+        20
+      ]
+    },
+    "emergency_contacts": {
+      "kisan_call_centre": "1800-180-1551",
+      "national_ambulance": "108",
+      "national_poisons_info_centre_aiims": "1800-116-117"
+    }
+  },
+  "products": [
+    {
+      "id": "mancozeb_75_wp",
+      "status": "APPROVED_WITH_CROP_RESTRICTIONS",
+      "brand": "Dithane M-45",
+      "popular_brands": [
+        "Dithane M-45",
+        "Indofil M-45",
+        "Uthane M-45",
+        "Zebthane"
+      ],
+      "active_ingredient": "Mancozeb 75% WP",
+      "chemical": "Mancozeb 75% WP",
+      "category": "Fungicide (Contact, Broad-Spectrum)",
+      "formulation_type": "WP",
+      "moa_group": "FRAC M03",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides & S.O. 4294(E) Oct 2023",
+      "toxicity_triangle": "GREEN (Slightly Toxic)",
+      "toxicity_color": "green",
+      "localNames": {
+        "en": "Dithane M-45 (Mancozeb 75% WP)",
+        "hi": "डाइथेन एम-45 (मैंकोज़ेब 75%)",
+        "bn": "ডাইথেন এম-৪৫ (ম্যানকোজেব ৭৫%)",
+        "hinglish": "Dithane M-45",
+        "mr": "डायथेन एम-४५",
+        "te": "డైథేన్ ఎం-45",
+        "ta": "டைதேன் எம்-45"
+      },
+      "local_aliases": {
+        "bengali": [
+          "হলুদ ওষুধ",
+          "holud oshudh",
+          "আলুর ধ্বসা ওষুধ",
+          "aalur dhasa oshudh",
+          "ডাইথেন",
+          "daithan",
+          "ইন্ডোফিল",
+          "m-45"
+        ],
+        "hindi_hinglish": [
+          "peeli dawa",
+          "पीली दवा",
+          "jhulsa ki dawa",
+          "झुलसा की दवा",
+          "dithane",
+          "indofil m45"
+        ],
+        "marathi": [
+          "पिवळी पावडर",
+          "karpa aushadh"
+        ],
+        "tamil": [
+          "மஞ்சள் மருந்து",
+          "karugal marundhu"
+        ],
+        "telugu": [
+          "పసుపు మందు",
+          "mancozeb mandu"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Yellowish-grey fine wettable powder (WP)",
+        "common_packaging": "Foil pouch or cardboard box (100g, 250g, 500g, 1kg), typically white/yellow/green graphics",
+        "toxicity_triangle_color": "GREEN (Slightly Toxic)",
+        "reference_image_path": "assets/bottles/mancozeb_75_wp.jpg"
+      },
+      "packet": {
+        "color": "yellow",
+        "band": "red",
+        "shape": "sachet",
+        "hints": {
+          "en": "Yellow sachet, red band",
+          "bn": "হলুদ প্যাকেট, লাল দাগ",
+          "hi": "पीला पैकेट, लाल पट्टी",
+          "hinglish": "Peela packet, laal patti"
+        }
+      },
+      "what_it_is": "Protective contact fungicide that forms a shield on leaves to prevent fungal blights before they spread.",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [
+            "alu",
+            "aalu",
+            "আলু",
+            "आलू",
+            "batata",
+            "urulaikizhangu",
+            "bangaladumpa"
+          ],
+          "target_pests": [
+            "Late Blight (Jhulsa / Dhasa)",
+            "Early Blight"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps (10g cap)",
+          "waiting_period_days": 8,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & S.O. 4294(E) Oct 2023",
+          "spray_notes": "Preventive spray; ensure underside of leaves is covered. Repeat every 7-10 days if fog/humidity persists."
+        },
+        {
+          "crop": "Tomato",
+          "local_crop_names": [
+            "tomato",
+            "টমেটো",
+            "टमाटर",
+            "thakkali"
+          ],
+          "target_pests": [
+            "Early Blight",
+            "Late Blight",
+            "Leaf Spot"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 6,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & S.O. 4294(E) Oct 2023",
+          "spray_notes": "Do not harvest tomatoes for at least 6 days after spraying."
+        },
+        {
+          "crop": "Chilli",
+          "local_crop_names": [
+            "lonka",
+            "mirch",
+            "লঙ্কা",
+            "मिर्च",
+            "mirchi"
+          ],
+          "target_pests": [
+            "Fruit Rot",
+            "Die-back",
+            "Leaf Spot"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & S.O. 4294(E) Oct 2023",
+          "spray_notes": "Spray at first sign of black spots on leaves or fruits."
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Blast",
+            "Brown Leaf Spot"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 21,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & S.O. 4294(E) Oct 2023",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Wheat",
+          "local_crop_names": [],
+          "target_pests": [
+            "Brown and Black Rust",
+            "Alternaria Leaf Blight"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 21,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & S.O. 4294(E) Oct 2023",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Onion",
+          "local_crop_names": [],
+          "target_pests": [
+            "Purple Blotch",
+            "Stemphylium Blight"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & S.O. 4294(E) Oct 2023",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Guava (Peyara/Amrud)",
+        "Jowar (Sorghum)",
+        "Tapioca"
+      ],
+      "restriction_order": "Banned on Guava, Jowar, and Tapioca under S.O. 4294(E) dated Oct 2023.",
+      "tank_mix_warnings": [
+        "Do not mix with Bordeaux mixture, lime sulphur, or strongly alkaline solutions."
+      ],
+      "safety_precautions": [
+        "Wear rubber gloves, face mask/cloth over nose and mouth, and full-sleeve shirt.",
+        "Never spray against the wind; spray in early morning or late afternoon.",
+        "Wash hands, face, and clothes with soap immediately after spraying.",
+        "Keep powder away from ponds, wells, children, and livestock."
+      ],
+      "poisoning_first_aid": "If powder enters eyes, flush gently with clean water for 15 minutes. If inhaled or swallowed, move to fresh air and take the packet to the nearest doctor; no specific antidote (symptomatic treatment)."
+    },
+    {
+      "id": "metalaxyl_m_4_mancozeb_64_wp",
+      "status": "APPROVED",
+      "brand": "Ridomil Gold",
+      "popular_brands": [
+        "Ridomil Gold",
+        "Matco",
+        "Master",
+        "Magnet-72 (8%+64%)"
+      ],
+      "active_ingredient": "Metalaxyl-M 4% + Mancozeb 64% WP",
+      "chemical": "Metalaxyl-M 4% + Mancozeb 64% WP",
+      "category": "Fungicide (Systemic + Contact Combination)",
+      "formulation_type": "WP",
+      "moa_group": "FRAC 4 + M03",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides & PPQS Potato IPM",
+      "toxicity_triangle": "BLUE (Moderately Toxic)",
+      "toxicity_color": "blue",
+      "localNames": {
+        "en": "Ridomil Gold (Metalaxyl-M + Mancozeb)",
+        "hi": "रिडोमिल गोल्ड",
+        "bn": "রিডোমিল গোল্ড",
+        "hinglish": "Ridomil Gold",
+        "mr": "रिडोमिल गोल्ड",
+        "te": "రిడోమిల్ గోల్డ్",
+        "ta": "ரிடோமில் கோல்ட்"
+      },
+      "local_aliases": {
+        "bengali": [
+          "রিডোমিল",
+          "ridomil",
+          "নাবি ধ্বসা ওষুধ",
+          "nabi dhasa oshudh",
+          "বড় ধ্বসার ওষুধ",
+          "holud sada powder"
+        ],
+        "hindi_hinglish": [
+          "ridomil gold",
+          "jhulsa ka bada dawa",
+          "late blight dawa",
+          "metalaxyl"
+        ],
+        "marathi": [
+          "रिडोमिल गोल्ड",
+          "karpa nashak"
+        ],
+        "tamil": [
+          "ரிடோமில் கோல்ட்"
+        ],
+        "telugu": [
+          "రిడోమిల్ గోల్డ్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Yellowish wettable powder",
+        "common_packaging": "Distinctive white/gold/green laminated pouch (100g, 250g, 500g)",
+        "toxicity_triangle_color": "BLUE (Moderately Toxic)",
+        "reference_image_path": "assets/bottles/ridomil_gold.jpg"
+      },
+      "packet": {
+        "color": "white",
+        "band": "green",
+        "shape": "sachet",
+        "hints": {
+          "en": "White & gold sachet",
+          "bn": "সাদা ও সোনালি প্যাকেট",
+          "hi": "सफेद और सुनहरा पैकेट",
+          "hinglish": "White-gold packet"
+        }
+      },
+      "what_it_is": "Heavy-duty systemic + contact fungicide that enters the plant to stop severe Late Blight from inside while protecting the leaf surface.",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [
+            "alu",
+            "aalu",
+            "আলু",
+            "आलू"
+          ],
+          "target_pests": [
+            "Late Blight (Nabi Dhasa / Pichheti Jhulsa)"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps (3.75 caps)",
+          "waiting_period_days": 8,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & PPQS Potato IPM",
+          "spray_notes": "Use at first sight of foggy weather or blight spots. Do not spray more than 2 times per season to avoid fungal resistance."
+        },
+        {
+          "crop": "Mustard",
+          "local_crop_names": [],
+          "target_pests": [
+            "White Rust",
+            "Downy Mildew"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps (3.75 caps)",
+          "waiting_period_days": 21,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [],
+      "restriction_order": "Approved for registered crops; avoid repeated consecutive sprays (max 2/season).",
+      "tank_mix_warnings": [
+        "Avoid mixing with alkaline copper/lime products; always jar-test before mixing."
+      ],
+      "safety_precautions": [
+        "Wear gloves, mask, and eye protection—do not inhale powder dust while opening pouch.",
+        "Do not spray against the wind or within 2 hours of expected rain.",
+        "Wait at least 8 days before digging/harvesting potatoes."
+      ],
+      "poisoning_first_aid": "Wash contaminated skin with soap and water. Flush eyes for 15 minutes. Seek medical help with product pouch."
+    },
+    {
+      "id": "cymoxanil_8_mancozeb_64_wp",
+      "status": "APPROVED",
+      "brand": "Curzate M-8",
+      "popular_brands": [
+        "Curzate M-8",
+        "Moximate",
+        "Cymox"
+      ],
+      "active_ingredient": "Cymoxanil 8% + Mancozeb 64% WP",
+      "chemical": "Cymoxanil 8% + Mancozeb 64% WP",
+      "category": "Fungicide (Curative + Preventive Combination)",
+      "formulation_type": "WP",
+      "moa_group": "FRAC 27 + M03",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "PPQS Potato IPM & CIBRC Registration",
+      "toxicity_triangle": "BLUE (Moderately Toxic)",
+      "toxicity_color": "blue",
+      "localNames": {
+        "en": "Curzate M-8 (Cymoxanil + Mancozeb)",
+        "hi": "कर्ज़ेट एम-8",
+        "bn": "কার্জেট এম-৮",
+        "hinglish": "Curzate M-8",
+        "mr": "कर्झेट एम-८",
+        "te": "కర్జేట్ ఎం-8",
+        "ta": "கர்சேட் எம்-8"
+      },
+      "local_aliases": {
+        "bengali": [
+          "কার্জেট",
+          "curzate",
+          "karjet",
+          "m-8",
+          "ধ্বসা থামানোর ওষুধ"
+        ],
+        "hindi_hinglish": [
+          "curzate",
+          "karjet",
+          "m8 powder",
+          "jhulsa rokne ki dawa"
+        ],
+        "marathi": [
+          "कर्झेट"
+        ],
+        "tamil": [
+          "கர்சேட்"
+        ],
+        "telugu": [
+          "కర్జేట్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Fine yellowish-cream powder",
+        "common_packaging": "Laminated silver/green/red foil pouch (300g, 600g)",
+        "toxicity_triangle_color": "BLUE (Moderately Toxic)",
+        "reference_image_path": "assets/bottles/curzate_m8.jpg"
+      },
+      "packet": {
+        "color": "white",
+        "band": "blue",
+        "shape": "sachet",
+        "hints": {
+          "en": "Silver/green foil pouch",
+          "bn": "সিলভার/সবুজ প্যাকেট",
+          "hi": "सिल्वर/हरा पैकेट",
+          "hinglish": "Silver-hara pouch"
+        }
+      },
+      "what_it_is": "Fast-acting curative fungicide used when Late Blight has already started appearing on potato or tomato leaves.",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [
+            "alu",
+            "aalu",
+            "আলু",
+            "आलू"
+          ],
+          "target_pests": [
+            "Late Blight"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps",
+          "waiting_period_days": 10,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "PPQS Potato IPM & CIBRC Registration",
+          "spray_notes": "Best sprayed within 24-48 hours of first blight spots. Do not mix with alkaline water."
+        },
+        {
+          "crop": "Tomato",
+          "local_crop_names": [
+            "tomato",
+            "টমেটো",
+            "टमाटर"
+          ],
+          "target_pests": [
+            "Late Blight"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps",
+          "waiting_period_days": 10,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "PPQS Potato IPM & CIBRC Registration",
+          "spray_notes": "Observe full 10-day pre-harvest waiting period."
+        }
+      ],
+      "banned_crops": [],
+      "restriction_order": "Approved per PPQS Potato IPM & CIBRC registration.",
+      "tank_mix_warnings": [
+        "Incompatible with alkaline sprays (pH > 7.5 breaks down Cymoxanil quickly)."
+      ],
+      "safety_precautions": [
+        "Wear gloves, nose/mouth cover, and full sleeves.",
+        "Spray immediately after mixing in clean neutral water; do not store mixed solution overnight.",
+        "Never spray against the wind."
+      ],
+      "poisoning_first_aid": "Move to fresh air, wash skin/eyes thoroughly, and take pouch to doctor."
+    },
+    {
+      "id": "carbendazim_12_mancozeb_63_wp",
+      "status": "APPROVED",
+      "brand": "Saaf",
+      "popular_brands": [
+        "Saaf",
+        "Companion",
+        "Sixer",
+        "Sprint",
+        "Safal"
+      ],
+      "active_ingredient": "Carbendazim 12% + Mancozeb 63% WP",
+      "chemical": "Carbendazim 12% + Mancozeb 63% WP",
+      "category": "Fungicide (Systemic + Contact Combination)",
+      "formulation_type": "WP",
+      "moa_group": "FRAC 1 + M03",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+      "toxicity_triangle": "GREEN (Slightly Toxic)",
+      "toxicity_color": "green",
+      "localNames": {
+        "en": "Saaf (Carbendazim + Mancozeb)",
+        "hi": "साफ (कार्बेन्डाजिम + मैंकोज़ेब)",
+        "bn": "সাফ (কার্বেন্ডাজিম + ম্যানকোজেব)",
+        "hinglish": "Saaf Powder",
+        "mr": "साफ पावडर",
+        "te": "సాఫ్ మందు",
+        "ta": "சாப் மருந்து"
+      },
+      "local_aliases": {
+        "bengali": [
+          "সাফ",
+          "saaf",
+          "নীল প্যাকেট",
+          "neel packet",
+          "পাতা পচা ওষুধ",
+          "ছত্রাকনাশক"
+        ],
+        "hindi_hinglish": [
+          "saaf powder",
+          "saf dawa",
+          "neela packet",
+          "bavistin mix",
+          "fungus ki dawa"
+        ],
+        "marathi": [
+          "साफ पावडर"
+        ],
+        "tamil": [
+          "சாப் மருந்து"
+        ],
+        "telugu": [
+          "సాఫ్ మందు"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Light blue-green fine powder",
+        "common_packaging": "Iconic bright blue UPL Saaf pouch (100g, 250g, 500g)",
+        "toxicity_triangle_color": "GREEN (Slightly Toxic)",
+        "reference_image_path": "assets/bottles/saaf_upl.jpg"
+      },
+      "packet": {
+        "color": "blue",
+        "band": "green",
+        "shape": "sachet",
+        "hints": {
+          "en": "Bright blue UPL Saaf pouch",
+          "bn": "উজ্জ্বল নীল প্যাকেট",
+          "hi": "चमकीला नीला पैकेट",
+          "hinglish": "Neela packet (Saaf)"
+        }
+      },
+      "what_it_is": "Popular dual-action fungicide combining systemic Carbendazim and contact Mancozeb for leaf spots, blight, and damping-off.",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [
+            "alu",
+            "aalu",
+            "আলু",
+            "आलू"
+          ],
+          "target_pests": [
+            "Early Blight",
+            "Late Blight",
+            "Black Scurf"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 10,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+          "spray_notes": "Effective for early disease prevention; do not confuse with paddy waiting period (57 days)."
+        },
+        {
+          "crop": "Chilli",
+          "local_crop_names": [
+            "lonka",
+            "mirch",
+            "লঙ্কা",
+            "मिर्च"
+          ],
+          "target_pests": [
+            "Fruit Rot",
+            "Powdery Mildew",
+            "Leaf Spot"
+          ],
+          "dose_per_liter": 1.5,
+          "unit": "g",
+          "dose_per_15L_tank": 22.5,
+          "bottle_caps_15L": "2 and a quarter bottle-caps",
+          "waiting_period_days": 10,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+          "spray_notes": "Also used for nursery soil drenching against damping-off."
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Blast",
+            "Sheath Blight"
+          ],
+          "dose_per_liter": 1.5,
+          "unit": "g",
+          "dose_per_15L_tank": 22.5,
+          "bottle_caps_15L": "2 and a quarter bottle-caps",
+          "waiting_period_days": 57,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & State Advisories",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Onion",
+          "local_crop_names": [],
+          "target_pests": [
+            "Purple Blotch",
+            "Leaf Spot"
+          ],
+          "dose_per_liter": 1.5,
+          "unit": "g",
+          "dose_per_15L_tank": 22.5,
+          "bottle_caps_15L": "2 and a quarter bottle-caps",
+          "waiting_period_days": 10,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Basmati Rice in Punjab/UP restricted seasonal windows (state orders)"
+      ],
+      "restriction_order": "Approved on potato & chilli nationally; check state restrictions for basmati paddy.",
+      "tank_mix_warnings": [
+        "Do not mix with Bordeaux mixture or strongly alkaline lime sprays."
+      ],
+      "safety_precautions": [
+        "Wear gloves and face cover while scooping blue powder.",
+        "Do not eat, drink, or chew tobacco/paan while spraying.",
+        "Wash hands thoroughly with soap after work."
+      ],
+      "poisoning_first_aid": "Wash exposed skin/eyes with clean water. Consult physician immediately if ingested; show the blue Saaf packet."
+    },
+    {
+      "id": "copper_oxychloride_50_wp",
+      "status": "APPROVED",
+      "brand": "Blitox-50",
+      "popular_brands": [
+        "Blitox-50",
+        "Blue Copper",
+        "Fytolan",
+        "Fi-Tox"
+      ],
+      "active_ingredient": "Copper Oxychloride 50% WP",
+      "chemical": "Copper Oxychloride 50% WP",
+      "category": "Fungicide & Bactericide (Contact)",
+      "formulation_type": "WP",
+      "moa_group": "FRAC M01",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides (Fungicides)",
+      "toxicity_triangle": "BLUE (Moderately Toxic)",
+      "toxicity_color": "blue",
+      "localNames": {
+        "en": "Blitox-50 (Copper Oxychloride)",
+        "hi": "ब्लाइटॉक्स-50 (कॉपर ऑक्सीक्लोराइड)",
+        "bn": "ব্লাইটক্স-৫০ (কপার অক্সিক্লোরাইড)",
+        "hinglish": "Blitox-50",
+        "mr": "ब्लायटॉक्स-५०",
+        "te": "బ్లైటాక్స్-50",
+        "ta": "பிளைடாக்ஸ்-50"
+      },
+      "local_aliases": {
+        "bengali": [
+          "ব্লাইটক্স",
+          "blitox",
+          "ব্লু কপার",
+          "নীল তুঁতে",
+          "tute powder",
+          "tamra oshudh"
+        ],
+        "hindi_hinglish": [
+          "blitox",
+          "blue copper",
+          "neela thotha dawa",
+          "copper powder"
+        ],
+        "marathi": [
+          "ब्लायटॉक्स",
+          "कॉपर"
+        ],
+        "tamil": [
+          "பிளைடாக்ஸ்",
+          "காப்பர் மருந்து"
+        ],
+        "telugu": [
+          "బ్లైటాక్స్",
+          "బ్లూ కాపర్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Bright bluish-green fine powder",
+        "common_packaging": "500g carton or pouch, green/blue print (Tata Rallis Blitox)",
+        "toxicity_triangle_color": "BLUE (Moderately Toxic)",
+        "reference_image_path": "assets/bottles/blitox_50.jpg"
+      },
+      "packet": {
+        "color": "blue",
+        "band": "blue",
+        "shape": "box",
+        "hints": {
+          "en": "Blue-green powder pack",
+          "bn": "নীল-সবুজ প্যাকেট",
+          "hi": "नीला-हरा पैकेट",
+          "hinglish": "Blue-green packet"
+        }
+      },
+      "what_it_is": "Contact copper fungicide and bactericide effective against both fungal blight and bacterial leaf spots.",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [
+            "alu",
+            "aalu",
+            "আলু",
+            "आलू"
+          ],
+          "target_pests": [
+            "Early Blight",
+            "Late Blight"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides)",
+          "spray_notes": "Stir continuously—copper powder settles at the bottom of the tank."
+        },
+        {
+          "crop": "Tomato",
+          "local_crop_names": [
+            "tomato",
+            "টমেটো",
+            "टमाटर"
+          ],
+          "target_pests": [
+            "Early Blight",
+            "Late Blight",
+            "Leaf Spot"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides)",
+          "spray_notes": "Do not spray during peak afternoon heat—copper can scorch tender leaves."
+        },
+        {
+          "crop": "Chilli",
+          "local_crop_names": [],
+          "target_pests": [
+            "Leaf Spot",
+            "Fruit Rot",
+            "Die-back"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Bacterial Leaf Blight",
+            "False Smut"
+          ],
+          "dose_per_liter": 2.5,
+          "unit": "g",
+          "dose_per_15L_tank": 37.5,
+          "bottle_caps_15L": "Nearly 4 bottle-caps",
+          "waiting_period_days": 14,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [],
+      "restriction_order": "CIBRC registered for potato, tomato, chilli, citrus, and vegetables.",
+      "tank_mix_warnings": [
+        "DO NOT mix with organophosphate insecticides, dithiocarbamates, or foliar calcium/acidic fertilizers—causes nozzle clogging and leaf burn."
+      ],
+      "safety_precautions": [
+        "Wear gloves, mask, and eye protection—copper dust irritates eyes and throat.",
+        "Rinse sprayer tank thoroughly after use to prevent corrosion.",
+        "Keep away from fish ponds—toxic to aquatic life."
+      ],
+      "poisoning_first_aid": "Flush eyes for 15 minutes with clean water. If swallowed, seek immediate hospital care; do not force vomiting unless directed by a doctor."
+    },
+    {
+      "id": "azoxystrobin_23_sc",
+      "status": "APPROVED",
+      "brand": "Amistar",
+      "popular_brands": [
+        "Amistar",
+        "Mirador",
+        "Azoxy"
+      ],
+      "active_ingredient": "Azoxystrobin 23% SC",
+      "chemical": "Azoxystrobin 23% SC",
+      "category": "Fungicide (Systemic Strobilurin)",
+      "formulation_type": "SC",
+      "moa_group": "FRAC 11",
+      "rei_hours": 12,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides & PPQS IPM",
+      "toxicity_triangle": "GREEN (Slightly Toxic)",
+      "toxicity_color": "green",
+      "localNames": {
+        "en": "Amistar (Azoxystrobin 23% SC)",
+        "hi": "अमिस्टार (एज़ोक्सीस्ट्रोबिन)",
+        "bn": "অ্যামিস্টার (অ্যাজোক্সিস্ট্রোবিন)",
+        "hinglish": "Amistar",
+        "mr": "अॅमिस्टार",
+        "te": "అమిస్టార్",
+        "ta": "அமிஸ்டார்"
+      },
+      "local_aliases": {
+        "bengali": [
+          "অ্যামিস্টার",
+          "amistar",
+          "সাদা তরল ছত্রাকনাশক",
+          "dami blight oshudh"
+        ],
+        "hindi_hinglish": [
+          "amistar",
+          "safed liquid dawa",
+          "blight ki acchi dawa"
+        ],
+        "marathi": [
+          "अॅमिस्टार"
+        ],
+        "tamil": [
+          "அமிஸ்டார்"
+        ],
+        "telugu": [
+          "అమిస్టార్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Off-white thick liquid (Suspension Concentrate)",
+        "common_packaging": "White plastic bottle with green/blue Syngenta Amistar label (100ml, 200ml, 500ml)",
+        "toxicity_triangle_color": "GREEN (Slightly Toxic)",
+        "reference_image_path": "assets/bottles/amistar.jpg"
+      },
+      "packet": {
+        "color": "white",
+        "band": "green",
+        "shape": "bottle",
+        "hints": {
+          "en": "White plastic bottle, green label",
+          "bn": "সাদা বোতল, সবুজ লেবেল",
+          "hi": "सफेद बोतल, हरा लेबल",
+          "hinglish": "White bottle, green label"
+        }
+      },
+      "what_it_is": "Broad-spectrum systemic fungicide offering strong preventive protection and greener foliage on potato, tomato, and chilli.",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [
+            "alu",
+            "aalu",
+            "আলু",
+            "आलू"
+          ],
+          "target_pests": [
+            "Late Blight",
+            "Early Blight"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1 and a half bottle-caps (15 ml)",
+          "waiting_period_days": 12,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & PPQS IPM",
+          "spray_notes": "Shake bottle well before measuring. Rotate with non-strobilurin fungicides."
+        },
+        {
+          "crop": "Tomato",
+          "local_crop_names": [
+            "tomato",
+            "টমেটো",
+            "टमाटर"
+          ],
+          "target_pests": [
+            "Early Blight",
+            "Late Blight"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps",
+          "waiting_period_days": 5,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & PPQS IPM",
+          "spray_notes": "Wait at least 5 days before harvesting tomatoes."
+        },
+        {
+          "crop": "Chilli",
+          "local_crop_names": [
+            "lonka",
+            "mirch",
+            "লঙ্কা",
+            "मिर्च"
+          ],
+          "target_pests": [
+            "Fruit Rot",
+            "Powdery Mildew"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps",
+          "waiting_period_days": 5,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides & PPQS IPM",
+          "spray_notes": "Wait at least 5 days before picking chillies."
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Sheath Blight",
+            "Rice Blast"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps",
+          "waiting_period_days": 30,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Wheat",
+          "local_crop_names": [],
+          "target_pests": [
+            "Yellow and Brown Rust",
+            "Powdery Mildew"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps",
+          "waiting_period_days": 30,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Onion",
+          "local_crop_names": [],
+          "target_pests": [
+            "Purple Blotch",
+            "Downy Mildew"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Do not spray on sensitive apple varieties (phytotoxic)"
+      ],
+      "restriction_order": "Approved per PPQS Potato IPM & CIBRC label.",
+      "tank_mix_warnings": [
+        "Do not mix with silicone spreaders or EC formulations without jar-testing (risk of leaf burn)."
+      ],
+      "safety_precautions": [
+        "Wear gloves and mask; toxic to fish and aquatic organisms—never wash tank in village ponds.",
+        "Do not spray against wind."
+      ],
+      "poisoning_first_aid": "Wash exposed skin with soap and water. Seek doctor's advice with bottle."
+    },
+    {
+      "id": "sulphur_80_wg",
+      "status": "APPROVED",
+      "brand": "Sulfex",
+      "popular_brands": [
+        "Sulfex",
+        "Cosavet",
+        "Insulf",
+        "Thiovit"
+      ],
+      "active_ingredient": "Sulphur 80% WDG",
+      "chemical": "Sulphur 80% WDG",
+      "category": "Fungicide & Miticide (Contact Multi-Site)",
+      "formulation_type": "WG",
+      "moa_group": "FRAC M02",
+      "rei_hours": 12,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+      "toxicity_triangle": "GREEN (Slightly Toxic)",
+      "toxicity_color": "green",
+      "localNames": {
+        "en": "Sulphur 80% WDG",
+        "hi": "सल्फर 80% WDG",
+        "bn": "সালফার ৮০% WDG",
+        "hinglish": "Sulphur 80 (Sulfex)",
+        "mr": "सल्फर ८०% डब्ल्यूडीजी",
+        "te": "సల్ఫర్ 80% WDG",
+        "ta": "சல்பர் 80% WDG"
+      },
+      "local_aliases": {
+        "bengali": [
+          "সালফার",
+          "হলুদ ওষুধ",
+          "holud oshudh",
+          "হলুদ গুঁড়ো",
+          "holud gunda",
+          "সালফেক্স"
+        ],
+        "hindi_hinglish": [
+          "salfar",
+          "sulfex",
+          "peela powder",
+          "peeli dawa",
+          "gandhak",
+          "गंधक",
+          "सल्फर"
+        ],
+        "marathi": [],
+        "tamil": [],
+        "telugu": [],
+        "extra": [
+          "sulphur",
+          "sulfur",
+          "sulphur 80",
+          "sulphur 80 wdg",
+          "sulfar",
+          "sulfer",
+          "sulpher",
+          "yellow powder",
+          "holud dawa"
+        ]
+      },
+      "visual_identification": {
+        "formulation_appearance": "WG formulation",
+        "toxicity_triangle_color": "GREEN (Slightly Toxic)"
+      },
+      "packet": {
+        "color": "yellow",
+        "band": "green",
+        "shape": "bag",
+        "hints": {
+          "en": "Yellow bag / pouch, green band",
+          "bn": "হলুদ প্যাকেট, সবুজ দাগ",
+          "hi": "पीला बैग, हरा पट्टी",
+          "hinglish": "Peela bag, hari patti"
+        }
+      },
+      "what_it_is": "Fungicide & Miticide (Contact Multi-Site)",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [],
+          "target_pests": [
+            "Powdery Mildew",
+            "Mites"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Chilli",
+          "local_crop_names": [],
+          "target_pests": [
+            "Powdery Mildew",
+            "Yellow Mite"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 7,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Wheat",
+          "local_crop_names": [],
+          "target_pests": [
+            "Powdery Mildew"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 14,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Mustard",
+          "local_crop_names": [],
+          "target_pests": [
+            "Powdery Mildew"
+          ],
+          "dose_per_liter": 2,
+          "unit": "g",
+          "dose_per_15L_tank": 30,
+          "bottle_caps_15L": "3 bottle-caps",
+          "waiting_period_days": 10,
+          "rei_hours": 12,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [],
+      "restriction_order": "CIBRC registered for powdery mildew and mites; do not spray when temperature exceeds 32C.",
+      "tank_mix_warnings": [],
+      "safety_precautions": [
+        "Wear gloves, mask, and eye glasses to avoid eye irritation.",
+        "Avoid spraying in harsh midday heat above 32C.",
+        "Wash hands and face thoroughly after spraying."
+      ],
+      "poisoning_first_aid": "Flush eyes with clean water for 15 minutes. Wash skin with soap and water; seek medical advice if irritation persists."
+    },
+    {
+      "id": "tricyclazole_75_wp",
+      "status": "APPROVED",
+      "brand": "Beam",
+      "popular_brands": [
+        "Beam",
+        "Baan",
+        "Sivic",
+        "Blastoff"
+      ],
+      "active_ingredient": "Tricyclazole 75% WP",
+      "chemical": "Tricyclazole 75% WP",
+      "category": "Fungicide (Systemic Paddy Blast Control)",
+      "formulation_type": "WP",
+      "moa_group": "FRAC 16.1",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+      "toxicity_triangle": "YELLOW (Highly Toxic)",
+      "toxicity_color": "yellow",
+      "localNames": {
+        "en": "Tricyclazole 75% WP (Beam)",
+        "hi": "ट्राइसाइक्लाज़ोल 75% WP (बीम)",
+        "bn": "ট্রাইসাইক্লাজল ৭৫% WP (বিম)",
+        "hinglish": "Beam (Tricyclazole)",
+        "mr": "ट्रायसायक्लाझोल ७५% (बीम)",
+        "te": "ట్రైసైక్లాజోల్ 75% (బీమ్)",
+        "ta": "ட்ரைசைக்ளசோல் 75%"
+      },
+      "local_aliases": {
+        "bengali": [
+          "বিম",
+          "beam",
+          "ধানের ব্লাস্ট ওষুধ",
+          "dhaner blast oshudh",
+          "baan"
+        ],
+        "hindi_hinglish": [
+          "beam",
+          "baan",
+          "dhan ke blast ki dawa",
+          "tricyclazole"
+        ],
+        "marathi": [],
+        "tamil": [],
+        "telugu": [],
+        "extra": [
+          "tricyclazole",
+          "tricyclazole 75",
+          "beam 75",
+          "baan"
+        ]
+      },
+      "visual_identification": {
+        "formulation_appearance": "WP formulation",
+        "toxicity_triangle_color": "YELLOW (Highly Toxic)"
+      },
+      "packet": {
+        "color": "white",
+        "band": "yellow",
+        "shape": "sachet",
+        "hints": {
+          "en": "Silver/white pouch, yellow triangle",
+          "bn": "সাদা প্যাকেট, হলুদ ত্রিভুজ",
+          "hi": "सफेद पैकेट, पीला त्रिकोण",
+          "hinglish": "White pouch, yellow triangle"
+        }
+      },
+      "what_it_is": "Fungicide (Systemic Paddy Blast Control)",
+      "approved_crops": [
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Rice Blast",
+            "Neck Blast"
+          ],
+          "dose_per_liter": 0.6,
+          "unit": "g",
+          "dose_per_15L_tank": 9,
+          "bottle_caps_15L": "Nearly 1 bottle-cap (9 g)",
+          "waiting_period_days": 30,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Basmati Rice in Punjab/Haryana export window restrictions"
+      ],
+      "restriction_order": "CIBRC registered on paddy; check state Basmati export residue advisories before late-stage spray.",
+      "tank_mix_warnings": [],
+      "safety_precautions": [
+        "Wear gloves, face mask, and full sleeves.",
+        "Toxic to fish and aquatic organisms; do not drain paddy water into fish ponds.",
+        "Observe full 30-day pre-harvest interval."
+      ],
+      "poisoning_first_aid": "Move to fresh air; wash skin and eyes with clean water. Take packet to doctor; symptomatic treatment."
+    },
+    {
+      "id": "propiconazole_25_ec",
+      "status": "APPROVED",
+      "brand": "Tilt",
+      "popular_brands": [
+        "Tilt",
+        "Result",
+        "Bumper",
+        "Radar"
+      ],
+      "active_ingredient": "Propiconazole 25% EC",
+      "chemical": "Propiconazole 25% EC",
+      "category": "Fungicide (Systemic Triazole)",
+      "formulation_type": "EC",
+      "moa_group": "FRAC 3",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+      "toxicity_triangle": "YELLOW (Highly Toxic)",
+      "toxicity_color": "yellow",
+      "localNames": {
+        "en": "Propiconazole 25% EC (Tilt)",
+        "hi": "प्रोपिकोनाज़ोल 25% EC (टिल्ट)",
+        "bn": "প্রোপিকোনাজল ২৫% EC (টিল্ট)",
+        "hinglish": "Tilt (Propiconazole)",
+        "mr": "प्रोपिकोनाझोल २५% (टिल्ट)",
+        "te": "ప్రొపికొనజోల్ 25% (టిల్ట్)",
+        "ta": "புரோபிகோனசோல் 25%"
+      },
+      "local_aliases": {
+        "bengali": [
+          "টিল্ট",
+          "tilt",
+          "প্রোপিকোনাজল",
+          "খোলপচা ওষুধ"
+        ],
+        "hindi_hinglish": [
+          "tilt",
+          "propiconazole",
+          "gehu ke ratua ki dawa",
+          "dhan ki dawa"
+        ],
+        "marathi": [],
+        "tamil": [],
+        "telugu": [],
+        "extra": [
+          "propiconazole",
+          "propiconazole 25",
+          "tilt 25"
+        ]
+      },
+      "visual_identification": {
+        "formulation_appearance": "EC formulation",
+        "toxicity_triangle_color": "YELLOW (Highly Toxic)"
+      },
+      "packet": {
+        "color": "white",
+        "band": "yellow",
+        "shape": "bottle",
+        "hints": {
+          "en": "White bottle, yellow triangle",
+          "bn": "সাদা বোতল, হলুদ ত্রিভুজ",
+          "hi": "सफेद बोतल, पीला त्रिकोण",
+          "hinglish": "White bottle, yellow triangle"
+        }
+      },
+      "what_it_is": "Fungicide (Systemic Triazole)",
+      "approved_crops": [
+        {
+          "crop": "Wheat",
+          "local_crop_names": [],
+          "target_pests": [
+            "Yellow and Brown Rust",
+            "Karnal Bunt"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps",
+          "waiting_period_days": 30,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Sheath Blight",
+            "False Smut"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps",
+          "waiting_period_days": 30,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Fungicides, ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [],
+      "restriction_order": "CIBRC approved for wheat rust and paddy sheath blight; rotate triazole chemistry.",
+      "tank_mix_warnings": [],
+      "safety_precautions": [
+        "Wear rubber gloves, eye protection, and mask.",
+        "Avoid spraying during hot midday sun.",
+        "Wait 30 days before harvest."
+      ],
+      "poisoning_first_aid": "Flush eyes for 15 minutes with clean water. Wash skin with soap; seek medical attention with bottle."
+    },
+    {
+      "id": "chlorantraniliprole_18_5_sc",
+      "status": "APPROVED",
+      "brand": "Coragen",
+      "popular_brands": [
+        "Coragen",
+        "Cover",
+        "Cosko",
+        "Ferterra (GR)"
+      ],
+      "active_ingredient": "Chlorantraniliprole 18.5% SC",
+      "chemical": "Chlorantraniliprole 18.5% SC",
+      "category": "Insecticide (Diamide - Caterpillar & Borer Control)",
+      "formulation_type": "SC",
+      "moa_group": "IRAC 28",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+      "toxicity_triangle": "GREEN (Slightly Toxic / Low mammalian toxicity)",
+      "toxicity_color": "green",
+      "localNames": {
+        "en": "Coragen (Chlorantraniliprole 18.5% SC)",
+        "hi": "कोराजेन (क्लोरेंट्रानिलिप्रोल)",
+        "bn": "কোরাজেন (ক্লোরান্ট্রানিলিপ্রোল)",
+        "hinglish": "Coragen",
+        "mr": "कोराजन",
+        "te": "కొరాజెన్",
+        "ta": "கொராஜன்"
+      },
+      "local_aliases": {
+        "bengali": [
+          "কোরাজেন",
+          "corajen",
+          "korajen",
+          "ছোট সাদা শিশি",
+          "ফল ছিদ্রকারী পোকার ওষুধ",
+          "ডগা পোকার ওষুধ",
+          "begun pokar oshudh"
+        ],
+        "hindi_hinglish": [
+          "coragen",
+          "corajen",
+          "korajen",
+          "fal chhedak dawa",
+          "sundi ki dawa",
+          "illi ki dami dawa",
+          "chhoti safed shishi"
+        ],
+        "marathi": [
+          "कोराजन",
+          "अळीचे औषध"
+        ],
+        "tamil": [
+          "கொராஜன்",
+          "புழு மருந்து"
+        ],
+        "telugu": [
+          "కొరాజెన్",
+          "పురుగు మందు"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Milky white liquid suspension (SC)",
+        "common_packaging": "Small white FMC bottle (10ml, 30ml, 60ml, 150ml) with red/green/white Coragen branding",
+        "toxicity_triangle_color": "GREEN (Slightly Toxic / Low mammalian toxicity)",
+        "reference_image_path": "assets/bottles/coragen_fmc.jpg"
+      },
+      "packet": {
+        "color": "white",
+        "band": "blue",
+        "shape": "small bottle",
+        "hints": {
+          "en": "Small white bottle, red/green label",
+          "bn": "ছোট সাদা বোতল",
+          "hi": "छोटी सफेद बोतल",
+          "hinglish": "Chhoti safed bottle"
+        }
+      },
+      "what_it_is": "Highly concentrated modern insecticide that paralyzes fruit borers, shoot borers, and caterpillars within minutes—requires a VERY SMALL dose.",
+      "approved_crops": [
+        {
+          "crop": "Brinjal",
+          "local_crop_names": [
+            "begun",
+            "baingan",
+            "বেগুন",
+            "बैंगन",
+            "vangi",
+            "kathirikai",
+            "vankaya"
+          ],
+          "target_pests": [
+            "Shoot and Fruit Borer (Doga o Fal Chhidrakari)"
+          ],
+          "dose_per_liter": 0.3,
+          "unit": "ml",
+          "dose_per_15L_tank": 4.5,
+          "bottle_caps_15L": "HALF of a 10ml bottle-cap (4.5 ml ONLY — do not pour a full cap!)",
+          "waiting_period_days": 3,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Very concentrated! Pouring 2 caps wastes ₹300+ per tank. Max 2 sprays per season."
+        },
+        {
+          "crop": "Tomato",
+          "local_crop_names": [
+            "tomato",
+            "টমেটো",
+            "टमाटर"
+          ],
+          "target_pests": [
+            "Fruit Borer (Helicoverpa)"
+          ],
+          "dose_per_liter": 0.3,
+          "unit": "ml",
+          "dose_per_15L_tank": 4.5,
+          "bottle_caps_15L": "Half a bottle-cap (4.5 ml)",
+          "waiting_period_days": 3,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 3 days before harvesting tomatoes."
+        },
+        {
+          "crop": "Chilli",
+          "local_crop_names": [
+            "lonka",
+            "mirch",
+            "লঙ্কা",
+            "मिर्च"
+          ],
+          "target_pests": [
+            "Fruit Borer",
+            "Tobacco Caterpillar"
+          ],
+          "dose_per_liter": 0.3,
+          "unit": "ml",
+          "dose_per_15L_tank": 4.5,
+          "bottle_caps_15L": "Half a bottle-cap (4.5 ml)",
+          "waiting_period_days": 3,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 3 days before harvesting chillies."
+        },
+        {
+          "crop": "Cabbage",
+          "local_crop_names": [
+            "bandhakopi",
+            "patta gobhi",
+            "বাঁধাকপি",
+            "पत्ता गोभी"
+          ],
+          "target_pests": [
+            "Diamondback Moth (DBM)"
+          ],
+          "dose_per_liter": 0.1,
+          "unit": "ml",
+          "dose_per_15L_tank": 1.5,
+          "bottle_caps_15L": "Tiny dose: 1.5 ml ONLY (use a syringe/dropper, less than 1/5th cap!)",
+          "waiting_period_days": 3,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Cabbage requires one-third the brinjal dose."
+        },
+        {
+          "crop": "Okra",
+          "local_crop_names": [
+            "dherosh",
+            "bhindi",
+            "ঢেঁড়স",
+            "भिंडी",
+            "vendakkai"
+          ],
+          "target_pests": [
+            "Fruit and Shoot Borer"
+          ],
+          "dose_per_liter": 0.5,
+          "unit": "ml",
+          "dose_per_15L_tank": 7.5,
+          "bottle_caps_15L": "Three-quarters of a bottle-cap (7.5 ml)",
+          "waiting_period_days": 5,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 5 days before harvesting okra."
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Yellow Stem Borer",
+            "Leaf Folder"
+          ],
+          "dose_per_liter": 0.3,
+          "unit": "ml",
+          "dose_per_15L_tank": 4.5,
+          "bottle_caps_15L": "Half a bottle-cap (4.5 ml)",
+          "waiting_period_days": 47,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Cotton",
+          "local_crop_names": [],
+          "target_pests": [
+            "American Bollworm",
+            "Spotted Bollworm"
+          ],
+          "dose_per_liter": 0.3,
+          "unit": "ml",
+          "dose_per_15L_tank": 4.5,
+          "bottle_caps_15L": "Half a bottle-cap (4.5 ml)",
+          "waiting_period_days": 9,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Mulberry / Silkworm rearing areas (extremely toxic to silkworms)"
+      ],
+      "restriction_order": "CIBRC approved on vegetables; strictly avoid near mulberry/sericulture farms (important in Murshidabad/Malda, WB).",
+      "tank_mix_warnings": [
+        "Avoid mixing with strong alkaline fungicides; rotate IRAC Group 28 after 2 sprays."
+      ],
+      "safety_precautions": [
+        "Measure carefully with the small inner measuring cap—never eyeball!",
+        "Wear gloves, mask, and full sleeves; do not re-enter field for 24 hours.",
+        "Do not spray near mulberry trees or ponds."
+      ],
+      "poisoning_first_aid": "Wash skin and eyes with clean water. If swallowed, take bottle to doctor immediately."
+    },
+    {
+      "id": "imidacloprid_17_8_sl",
+      "status": "APPROVED",
+      "brand": "Confidor",
+      "popular_brands": [
+        "Confidor",
+        "Tatamida",
+        "Media",
+        "Victor",
+        "Imida"
+      ],
+      "active_ingredient": "Imidacloprid 17.8% SL",
+      "chemical": "Imidacloprid 17.8% SL",
+      "category": "Insecticide (Systemic Neonicotinoid - Sucking Pests)",
+      "formulation_type": "SL",
+      "moa_group": "IRAC 4A",
+      "rei_hours": 24,
+      "bee_toxic": true,
+      "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+      "toxicity_triangle": "YELLOW (Highly Toxic)",
+      "toxicity_color": "yellow",
+      "localNames": {
+        "en": "Confidor (Imidacloprid 17.8% SL)",
+        "hi": "कॉन्फिडोर (इमिडाक्लोप्रिड)",
+        "bn": "কনফিডর (ইমিডাক্লোপ্রিড)",
+        "hinglish": "Confidor",
+        "mr": "कॉन्फिडोर",
+        "te": "కాన్ఫిడోర్",
+        "ta": "கான்ஃபிடார்"
+      },
+      "local_aliases": {
+        "bengali": [
+          "কনফিডর",
+          "confidor",
+          "টাটামিডা",
+          "tatamida",
+          "জাব পোকার ওষুধ",
+          "শোষক পোকার ওষুধ",
+          "সাদা মাছি ওষুধ",
+          "পাতা কোঁকড়ানো ওষুধ"
+        ],
+        "hindi_hinglish": [
+          "confidor",
+          "tatamida",
+          "choshak keet dawa",
+          "tela mahu dawa",
+          "safed makkhi dawa",
+          "patta marod dawa"
+        ],
+        "marathi": [
+          "कॉन्फिडोर",
+          "मावा तुडतुडे औषध"
+        ],
+        "tamil": [
+          "கான்பிடோர்",
+          "அசுவினி மருந்து"
+        ],
+        "telugu": [
+          "కాన్ఫిడోర్",
+          "రసం పీల్చే పురుగు మందు"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Clear to pale yellow liquid (Soluble Concentrate)",
+        "common_packaging": "Small white/silver bottle (50ml, 100ml, 250ml) with Bayer Confidor or Tata Tatamida label",
+        "toxicity_triangle_color": "YELLOW (Highly Toxic)",
+        "reference_image_path": "assets/bottles/confidor_bayer.jpg"
+      },
+      "packet": {
+        "color": "white",
+        "band": "yellow",
+        "shape": "bottle",
+        "hints": {
+          "en": "White bottle, yellow triangle",
+          "bn": "সাদা বোতল, হলুদ ত্রিভুজ",
+          "hi": "सफेद बोतल, पीला त्रिकोण",
+          "hinglish": "White bottle, yellow triangle"
+        }
+      },
+      "what_it_is": "Systemic liquid insecticide absorbed by the plant to kill sap-sucking pests like aphids, whiteflies, jassids, and thrips that cause leaf curl.",
+      "approved_crops": [
+        {
+          "crop": "Chilli",
+          "local_crop_names": [
+            "lonka",
+            "mirch",
+            "লঙ্কা",
+            "मिर्च"
+          ],
+          "target_pests": [
+            "Aphids (Jab Poka)",
+            "Thrips",
+            "Jassids",
+            "Whitefly"
+          ],
+          "dose_per_liter": 0.4,
+          "unit": "ml",
+          "dose_per_15L_tank": 6,
+          "bottle_caps_15L": "Slightly over half a bottle-cap (6 ml)",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Max 2 consecutive sprays; rotate to avoid resistance."
+        },
+        {
+          "crop": "Tomato",
+          "local_crop_names": [
+            "tomato",
+            "টমেটো",
+            "टमाटर"
+          ],
+          "target_pests": [
+            "Whitefly",
+            "Aphids",
+            "Leaf Miner"
+          ],
+          "dose_per_liter": 0.4,
+          "unit": "ml",
+          "dose_per_15L_tank": 6,
+          "bottle_caps_15L": "Slightly over half a bottle-cap (6 ml)",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Do not spray during daytime flowering when bees are visiting."
+        },
+        {
+          "crop": "Okra",
+          "local_crop_names": [
+            "dherosh",
+            "bhindi",
+            "ঢেঁড়স",
+            "भिंडी"
+          ],
+          "target_pests": [
+            "Jassids",
+            "Aphids",
+            "Thrips"
+          ],
+          "dose_per_liter": 0.35,
+          "unit": "ml",
+          "dose_per_15L_tank": 5.25,
+          "bottle_caps_15L": "Half a bottle-cap (5 ml)",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 7 days before picking bhindi."
+        },
+        {
+          "crop": "Brinjal",
+          "local_crop_names": [
+            "begun",
+            "baingan",
+            "বেগুন",
+            "बैंगन"
+          ],
+          "target_pests": [
+            "Jassids",
+            "Whiteflies",
+            "Aphids"
+          ],
+          "dose_per_liter": 0.35,
+          "unit": "ml",
+          "dose_per_15L_tank": 5.25,
+          "bottle_caps_15L": "Half a bottle-cap (5 ml)",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 7 days before harvesting brinjal."
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Brown Planthopper (BPH)",
+            "Green Leafhopper"
+          ],
+          "dose_per_liter": 0.25,
+          "unit": "ml",
+          "dose_per_15L_tank": 3.75,
+          "bottle_caps_15L": "Just over one-third bottle-cap (3.75 ml)",
+          "waiting_period_days": 40,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Cotton",
+          "local_crop_names": [],
+          "target_pests": [
+            "Aphids",
+            "Whitefly",
+            "Jassids",
+            "Thrips"
+          ],
+          "dose_per_liter": 0.25,
+          "unit": "ml",
+          "dose_per_15L_tank": 3.75,
+          "bottle_caps_15L": "Just over one-third bottle-cap (3.75 ml)",
+          "waiting_period_days": 40,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Mustard",
+          "local_crop_names": [],
+          "target_pests": [
+            "Mustard Aphid",
+            "Painted Bug"
+          ],
+          "dose_per_liter": 0.3,
+          "unit": "ml",
+          "dose_per_15L_tank": 4.5,
+          "bottle_caps_15L": "Half a bottle-cap (4.5 ml)",
+          "waiting_period_days": 21,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Basmati rice seasonal state bans in Punjab/UP"
+      ],
+      "restriction_order": "CIBRC registered nationally; toxic to pollinators—avoid daytime bloom spraying.",
+      "tank_mix_warnings": [
+        "Avoid mixing with alkaline Bordeaux or lime solutions. Do not combine with Actara (same neonicotinoid class)."
+      ],
+      "safety_precautions": [
+        "YELLOW LABEL (Highly Toxic): Mandatory rubber gloves, face mask, and full-sleeve clothes.",
+        "TOXIC TO HONEY BEES: Spray only before 8 AM or after 6 PM if flowers are open.",
+        "Never spray against wind; wash thoroughly after spraying."
+      ],
+      "poisoning_first_aid": "Remove contaminated clothes, wash skin with soap. Move to fresh air. Seek immediate medical care with bottle; symptomatic treatment."
+    },
+    {
+      "id": "emamectin_benzoate_5_sg",
+      "status": "APPROVED",
+      "brand": "Proclaim",
+      "popular_brands": [
+        "Proclaim",
+        "EM-1",
+        "Missile",
+        "Ema",
+        "Spol"
+      ],
+      "active_ingredient": "Emamectin Benzoate 5% SG",
+      "chemical": "Emamectin Benzoate 5% SG",
+      "category": "Insecticide (Avermectin - Caterpillar & Borer Control)",
+      "formulation_type": "SG",
+      "moa_group": "IRAC 6",
+      "rei_hours": 24,
+      "bee_toxic": true,
+      "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+      "toxicity_triangle": "YELLOW (Highly Toxic)",
+      "toxicity_color": "yellow",
+      "localNames": {
+        "en": "Proclaim (Emamectin Benzoate 5% SG)",
+        "hi": "प्रोक्लेम (इमामेक्टिन बेंजोएट)",
+        "bn": "প্রোক্লেম (ইমামেক্টিন বেনজোয়েট)",
+        "hinglish": "Proclaim",
+        "mr": "प्रोक्लेम",
+        "te": "ప్రోక్లెయిమ్",
+        "ta": "புரோக்ளைம்"
+      },
+      "local_aliases": {
+        "bengali": [
+          "প্রোক্লেম",
+          "proclaim",
+          "ইএম ওয়ান",
+          "em-1",
+          "দানা পোকার ওষুধ",
+          "বেগুন ছেদা ওষুধ",
+          "কীড়া ওষুধ"
+        ],
+        "hindi_hinglish": [
+          "proclaim",
+          "em1",
+          "emamectin",
+          "sundi dana dawa",
+          "illi ki dawa",
+          "chhedak dana"
+        ],
+        "marathi": [
+          "प्रोक्लेम",
+          "अळी दाणेदार"
+        ],
+        "tamil": [
+          "புரோக்ளைம்"
+        ],
+        "telugu": [
+          "ప్రోక్లెయిమ్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Small off-white water-soluble granules (SG)",
+        "common_packaging": "Compact laminated pouch or plastic jar (50g, 100g, 250g)",
+        "toxicity_triangle_color": "YELLOW (Highly Toxic)",
+        "reference_image_path": "assets/bottles/proclaim_emamectin.jpg"
+      },
+      "packet": {
+        "color": "white",
+        "band": "yellow",
+        "shape": "sachet",
+        "hints": {
+          "en": "Compact pouch, yellow triangle",
+          "bn": "ছোট পাউচ, হলুদ ত্রিভুজ",
+          "hi": "छोटा पाउच, पीला त्रिकोण",
+          "hinglish": "Chhota pouch, yellow triangle"
+        }
+      },
+      "what_it_is": "Concentrated soluble-granule insecticide for stubborn fruit borers and caterpillars. Pests stop eating within hours and die in 2-4 days.",
+      "approved_crops": [
+        {
+          "crop": "Brinjal",
+          "local_crop_names": [
+            "begun",
+            "baingan",
+            "বেগুন",
+            "बैंगन"
+          ],
+          "target_pests": [
+            "Shoot and Fruit Borer"
+          ],
+          "dose_per_liter": 0.4,
+          "unit": "g",
+          "dose_per_15L_tank": 6,
+          "bottle_caps_15L": "Slightly over half a 10g cap (6 g ONLY)",
+          "waiting_period_days": 3,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "IMPORTANT: Worms stop eating in hours but take 2-4 days to die—DO NOT re-spray the next day!"
+        },
+        {
+          "crop": "Chilli",
+          "local_crop_names": [
+            "lonka",
+            "mirch",
+            "লঙ্কা",
+            "मिर्च"
+          ],
+          "target_pests": [
+            "Fruit Borer",
+            "Thrips",
+            "Mites (suppression)"
+          ],
+          "dose_per_liter": 0.4,
+          "unit": "g",
+          "dose_per_15L_tank": 6,
+          "bottle_caps_15L": "Slightly over half a cap (6 g)",
+          "waiting_period_days": 3,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Spray in early morning or evening; bright midday sun degrades Emamectin."
+        },
+        {
+          "crop": "Okra",
+          "local_crop_names": [
+            "dherosh",
+            "bhindi",
+            "ঢেঁড়স",
+            "भिंडी"
+          ],
+          "target_pests": [
+            "Fruit and Shoot Borer"
+          ],
+          "dose_per_liter": 0.4,
+          "unit": "g",
+          "dose_per_15L_tank": 6,
+          "bottle_caps_15L": "Slightly over half a cap (6 g)",
+          "waiting_period_days": 5,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 5 days before harvesting okra."
+        },
+        {
+          "crop": "Cabbage",
+          "local_crop_names": [
+            "bandhakopi",
+            "patta gobhi",
+            "বাঁধাকপি",
+            "पत्ता गोभी"
+          ],
+          "target_pests": [
+            "Diamondback Moth (DBM)"
+          ],
+          "dose_per_liter": 0.4,
+          "unit": "g",
+          "dose_per_15L_tank": 6,
+          "bottle_caps_15L": "Slightly over half a cap (6 g)",
+          "waiting_period_days": 7,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 7 days before harvesting cabbage."
+        },
+        {
+          "crop": "Cotton",
+          "local_crop_names": [],
+          "target_pests": [
+            "Bollworm Complex"
+          ],
+          "dose_per_liter": 0.4,
+          "unit": "g",
+          "dose_per_15L_tank": 6,
+          "bottle_caps_15L": "Slightly over half a cap (6 g)",
+          "waiting_period_days": 10,
+          "rei_hours": 24,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [],
+      "restriction_order": "CIBRC approved for brinjal, okra, cabbage, chilli, cotton, pulses.",
+      "tank_mix_warnings": [
+        "Do not mix with alkaline products (pH > 8). Max 2 sprays/season; rotate with Coragen (Group 28)."
+      ],
+      "safety_precautions": [
+        "YELLOW LABEL: Wear gloves, mask, and goggles.",
+        "Toxic to bees and fish—spray early morning/evening away from ponds.",
+        "Do not enter sprayed field for 24 hours."
+      ],
+      "poisoning_first_aid": "Wash exposed skin/eyes for 15 minutes. Seek immediate doctor help with pouch; do not give GABA-enhancing drugs."
+    },
+    {
+      "id": "thiamethoxam_25_wg",
+      "status": "APPROVED",
+      "brand": "Actara",
+      "popular_brands": [
+        "Actara",
+        "Extra Super",
+        "Maxima",
+        "Areva",
+        "7 Star"
+      ],
+      "active_ingredient": "Thiamethoxam 25% WG",
+      "chemical": "Thiamethoxam 25% WG",
+      "category": "Insecticide (Systemic Neonicotinoid Granules)",
+      "formulation_type": "WG",
+      "moa_group": "IRAC 4A",
+      "rei_hours": 12,
+      "bee_toxic": true,
+      "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+      "toxicity_triangle": "BLUE (Moderately Toxic)",
+      "toxicity_color": "blue",
+      "localNames": {
+        "en": "Actara (Thiamethoxam 25% WG)",
+        "hi": "एक्टारा (थियामेथोक्सम)",
+        "bn": "অ্যাক্টারা (থিয়ামেথক্সাম)",
+        "hinglish": "Actara",
+        "mr": "अॅक्टारा",
+        "te": "యాక్టారా",
+        "ta": "ஆக்டாரா"
+      },
+      "local_aliases": {
+        "bengali": [
+          "অ্যাক্টারা",
+          "actara",
+          "একতারা",
+          "সাদা দানা",
+          "আলুর জাব পোকার ওষুধ"
+        ],
+        "hindi_hinglish": [
+          "actara",
+          "ektara",
+          "safed dana",
+          "mahu tela dana",
+          "aalu ke keede ki dawa"
+        ],
+        "marathi": [
+          "अॅक्टारा"
+        ],
+        "tamil": [
+          "ஆக்டாரா"
+        ],
+        "telugu": [
+          "యాక్టారా"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Small brownish-white water-dispersible granules (WG)",
+        "common_packaging": "Distinctive white/green/blue Syngenta Actara pouch (100g, 250g)",
+        "toxicity_triangle_color": "BLUE (Moderately Toxic)",
+        "reference_image_path": "assets/bottles/actara_syngenta.jpg"
+      },
+      "packet": {
+        "color": "white",
+        "band": "blue",
+        "shape": "sachet",
+        "hints": {
+          "en": "White/green/blue Actara pouch",
+          "bn": "সাদা/সবুজ/নীল প্যাকেট",
+          "hi": "सफेद/नीला पैकेट",
+          "hinglish": "White-blue pouch"
+        }
+      },
+      "what_it_is": "Fast-dissolving systemic granule insecticide that protects potato, tomato, brinjal, and okra from sap-sucking aphids, jassids, and whiteflies.",
+      "approved_crops": [
+        {
+          "crop": "Potato",
+          "local_crop_names": [
+            "alu",
+            "aalu",
+            "আলু",
+            "आलू"
+          ],
+          "target_pests": [
+            "Aphids (Jab Poka)"
+          ],
+          "dose_per_liter": 0.25,
+          "unit": "g",
+          "dose_per_15L_tank": 3.75,
+          "bottle_caps_15L": "Slightly over ONE-THIRD of a 10g cap (4 g ONLY)",
+          "waiting_period_days": 21,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Very low dose needed for foliar spray! Do not confuse with higher soil-drench rate."
+        },
+        {
+          "crop": "Tomato",
+          "local_crop_names": [
+            "tomato",
+            "টমেটো",
+            "टमाटर"
+          ],
+          "target_pests": [
+            "Whitefly",
+            "Aphids"
+          ],
+          "dose_per_liter": 0.25,
+          "unit": "g",
+          "dose_per_15L_tank": 3.75,
+          "bottle_caps_15L": "4 g (just over one-third cap)",
+          "waiting_period_days": 5,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Max 2 sprays before flowering to protect pollinating bees."
+        },
+        {
+          "crop": "Okra",
+          "local_crop_names": [
+            "dherosh",
+            "bhindi",
+            "ঢেঁড়স",
+            "भिंडी"
+          ],
+          "target_pests": [
+            "Jassids",
+            "Aphids",
+            "Whitefly"
+          ],
+          "dose_per_liter": 0.2,
+          "unit": "g",
+          "dose_per_15L_tank": 3,
+          "bottle_caps_15L": "One-third of a 10g cap (3 g ONLY)",
+          "waiting_period_days": 5,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 5 days before harvesting bhindi."
+        },
+        {
+          "crop": "Brinjal",
+          "local_crop_names": [
+            "begun",
+            "baingan",
+            "বেগুন",
+            "बैंगन"
+          ],
+          "target_pests": [
+            "Whitefly",
+            "Jassids"
+          ],
+          "dose_per_liter": 0.25,
+          "unit": "g",
+          "dose_per_15L_tank": 3.75,
+          "bottle_caps_15L": "4 g (under half a cap)",
+          "waiting_period_days": 5,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": "Wait 5 days before picking brinjal."
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Stem Borer",
+            "Brown Planthopper",
+            "Gall Midge"
+          ],
+          "dose_per_liter": 0.2,
+          "unit": "g",
+          "dose_per_15L_tank": 3,
+          "bottle_caps_15L": "One-third of a 10g cap (3 g ONLY)",
+          "waiting_period_days": 14,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Cotton",
+          "local_crop_names": [],
+          "target_pests": [
+            "Jassids",
+            "Aphids",
+            "Whitefly"
+          ],
+          "dose_per_liter": 0.2,
+          "unit": "g",
+          "dose_per_15L_tank": 3,
+          "bottle_caps_15L": "One-third of a 10g cap (3 g ONLY)",
+          "waiting_period_days": 21,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Wheat",
+          "local_crop_names": [],
+          "target_pests": [
+            "Wheat Aphids"
+          ],
+          "dose_per_liter": 0.2,
+          "unit": "g",
+          "dose_per_15L_tank": 3,
+          "bottle_caps_15L": "One-third of a 10g cap (3 g ONLY)",
+          "waiting_period_days": 21,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        },
+        {
+          "crop": "Mustard",
+          "local_crop_names": [],
+          "target_pests": [
+            "Mustard Aphids"
+          ],
+          "dose_per_liter": 0.2,
+          "unit": "g",
+          "dose_per_15L_tank": 3,
+          "bottle_caps_15L": "One-third of a 10g cap (3 g ONLY)",
+          "waiting_period_days": 21,
+          "rei_hours": 12,
+          "bee_toxic": true,
+          "source_citation": "CIBRC Major Uses of Pesticides (Insecticides, ppqs.gov.in)",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Basmati rice seasonal state bans in Punjab/UP"
+      ],
+      "restriction_order": "CIBRC registered nationally; toxic to honey bees.",
+      "tank_mix_warnings": [
+        "Do not tank-mix with Confidor/Imidacloprid (duplicate neonicotinoid group—wastes money and causes resistance)."
+      ],
+      "safety_precautions": [
+        "Wear gloves and mask; avoid spraying on blooming flowers during daytime bee hours.",
+        "Never spray against wind."
+      ],
+      "poisoning_first_aid": "Wash skin/eyes thoroughly with clean water. Seek medical attention with packet."
+    },
+    {
+      "id": "monocrotophos_36_sl",
+      "status": "BANNED_DANGER",
+      "brand": "Monocil",
+      "popular_brands": [
+        "Monocil",
+        "Nuvacron",
+        "Monophos",
+        "Monocrown",
+        "Phoskill"
+      ],
+      "active_ingredient": "Monocrotophos 36% SL",
+      "chemical": "Monocrotophos 36% SL",
+      "category": "BANNED / PHASED-OUT Organophosphate Insecticide",
+      "formulation_type": "SL",
+      "moa_group": "IRAC 1B",
+      "rei_hours": -1,
+      "bee_toxic": true,
+      "source_citation": "Gazette Orders S.O. 1482(E) Oct 2005 & S.O. 4294(E) Oct 2023",
+      "toxicity_triangle": "RED (Extremely Toxic - WHO Class Ib)",
+      "toxicity_color": "red",
+      "localNames": {
+        "en": "Monocrotophos 36% SL (BANNED)",
+        "hi": "मोनोक्रोटोफॉस 36% (प्रतिबंधित)",
+        "bn": "মোনোক্রোটোফস ৩৬% (নিষিদ্ধ)",
+        "hinglish": "Monocrotophos 36 (BANNED)",
+        "mr": "मोनोक्रोटोफॉस ३६% (बंदी)",
+        "te": "మోనోక్రోటోఫాస్ 36% (నిషేధం)",
+        "ta": "மோனோகுரோட்டோபாஸ் (தடை)"
+      },
+      "local_aliases": {
+        "bengali": [
+          "লাল ওষুধ",
+          "লাল দাওয়া",
+          "lal oshudh",
+          "lal shishi",
+          "মনোসিল",
+          "monocil",
+          "monophos",
+          "নুভাক্রন"
+        ],
+        "hindi_hinglish": [
+          "lal dawa",
+          "लाल दवा",
+          "monocrown",
+          "monophos",
+          "monocil",
+          "nuvacron",
+          "lal shishi"
+        ],
+        "marathi": [
+          "मोनोक्रोटोफॉस",
+          "लाल औषध"
+        ],
+        "tamil": [
+          "மோனோகுரோட்டோபாஸ்"
+        ],
+        "telugu": [
+          "మోనోక్రోటోఫాస్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Reddish-brown pungent liquid",
+        "common_packaging": "Plastic/aluminium bottle with RED POISON TRIANGLE",
+        "toxicity_triangle_color": "RED (Extremely Toxic - WHO Class Ib)",
+        "reference_image_path": "assets/bottles/banned_monocrotophos.jpg"
+      },
+      "packet": {
+        "color": "red",
+        "band": "red",
+        "shape": "bottle",
+        "hints": {
+          "en": "Red triangle poison bottle (BANNED)",
+          "bn": "লাল ত্রিভুজ বিষাক্ত বোতল (নিষিদ্ধ)",
+          "hi": "लाल त्रिकोण ज़हर बोतल (प्रतिबंधित)",
+          "hinglish": "Red triangle bottle (BANNED)"
+        }
+      },
+      "what_it_is": "Extremely hazardous organophosphate nerve poison that causes fatal human poisoning and leaves dangerous residues on vegetables.",
+      "approved_crops": [],
+      "banned_crops": [
+        "ALL VEGETABLES (Banned since S.O. 1482(E), Oct 2005)",
+        "36% SL formulation phased out/cancelled under S.O. 4294(E), Oct 2023"
+      ],
+      "restriction_order": "HARD BLOCK: Banned on vegetables (2005) and 36% SL phased out nationally (S.O. 4294(E), Oct 2023). Connect farmer immediately to Kisan Call Centre (1800-180-1551).",
+      "tank_mix_warnings": [
+        "DO NOT MIX OR SPRAY. Return or dispose safely."
+      ],
+      "safety_precautions": [
+        "STOP IMMEDIATELY: Do not open or spray this chemical on vegetables or potatoes.",
+        "High risk of fatal poisoning through skin absorption or breathing fumes.",
+        "Call Kisan Call Centre (1800-180-1551) for safe approved alternatives like Coragen or Confidor."
+      ],
+      "poisoning_first_aid": "MEDICAL EMERGENCY (Call 108 immediately)! Remove soaked clothes, wash skin with soap for 15 mins. Doctor antidote: Atropine + PAM (Pralidoxime)."
+    },
+    {
+      "id": "paraquat_dichloride_24_sl",
+      "status": "BANNED_DANGER",
+      "brand": "Gramoxone",
+      "popular_brands": [
+        "Gramoxone",
+        "Paragold",
+        "Milquat",
+        "Allquat"
+      ],
+      "active_ingredient": "Paraquat Dichloride 24% SL",
+      "chemical": "Paraquat Dichloride 24% SL",
+      "category": "COMPLETELY BANNED Herbicide (Sept 2026 Gazette Order)",
+      "formulation_type": "SL",
+      "moa_group": "HRAC 22",
+      "rei_hours": -1,
+      "bee_toxic": false,
+      "source_citation": "Gazette Prohibition Order S.O. 5234(E) dated 22 Sept 2026",
+      "toxicity_triangle": "YELLOW / HIGH FATALITY HAZARD (NO KNOWN ANTIDOTE)",
+      "toxicity_color": "yellow",
+      "localNames": {
+        "en": "Paraquat 24% SL (BANNED)",
+        "hi": "पैराक्वाट 24% (प्रतिबंधित)",
+        "bn": "প্যারাকোয়াট ২৪% (নিষিদ্ধ)",
+        "hinglish": "Paraquat / Gramoxone (BANNED)",
+        "mr": "पॅराक्वाट २४% (बंदी)",
+        "te": "పారాక్వాట్ 24% (నిషేధం)",
+        "ta": "பாராகுவாட் (தடை)"
+      },
+      "local_aliases": {
+        "bengali": [
+          "গ্রামক্সন",
+          "gramoxone",
+          "নীল ঘাস মারা ওষুধ",
+          "ghash porano oshudh",
+          "প্যারাকোয়াট"
+        ],
+        "hindi_hinglish": [
+          "gramoxone",
+          "paraquat",
+          "ghas jalane ki neeli dawa",
+          "kharpatwar neela zeher"
+        ],
+        "marathi": [
+          "ग्रामोक्सोन",
+          "पॅराक्वाट"
+        ],
+        "tamil": [
+          "கிராமோக்சோன்"
+        ],
+        "telugu": [
+          "గ్రామోక్సోన్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Dark blue-green liquid with sharp warning odor",
+        "common_packaging": "Plastic bottle (500ml, 1L) with Gramoxone / Paraquat label",
+        "toxicity_triangle_color": "YELLOW / HIGH FATALITY HAZARD (NO KNOWN ANTIDOTE)",
+        "reference_image_path": "assets/bottles/banned_paraquat.jpg"
+      },
+      "packet": {
+        "color": "blue",
+        "band": "red",
+        "shape": "bottle",
+        "hints": {
+          "en": "Dark blue-green herbicide (BANNED)",
+          "bn": "নীল-সবুজ আগাছানাশক (নিষিদ্ধ)",
+          "hi": "नीली-हरी खरपतवार दवा (प्रतिबंधित)",
+          "hinglish": "Neeli ghas dawa (BANNED)"
+        }
+      },
+      "what_it_is": "Non-selective burn-down herbicide with NO medical antidote—even a single accidental sip can cause irreversible lung and kidney failure.",
+      "approved_crops": [],
+      "banned_crops": [
+        "ALL CROPS IN INDIA — Registration prohibited and cancelled nationwide under S.O. 5234(E) dated 22 September 2026"
+      ],
+      "restriction_order": "HARD BLOCK: Banned nationwide in India under Gazette Order S.O. 5234(E) dated 22 September 2026. Route to Kisan Call Centre (1800-180-1551).",
+      "tank_mix_warnings": [
+        "DO NOT USE OR STORE AT HOME."
+      ],
+      "safety_precautions": [
+        "STOP: Paraquat is completely banned in India (Sept 2026) and has NO antidote.",
+        "Never transfer to water bottles or soft-drink bottles.",
+        "Call Kisan Call Centre (1800-180-1551) for legal weed-control guidance."
+      ],
+      "poisoning_first_aid": "EXTREME EMERGENCY (Call 108 / 1800-116-117 immediately)! Even tiny ingestion is fatal. Wash skin/eyes continuously; rush to hospital—NEVER give supplemental oxygen unless directed by a specialist (worsens paraquat lung injury)."
+    },
+    {
+      "id": "phorate_10_cg",
+      "status": "BANNED_DANGER",
+      "brand": "Thimet",
+      "popular_brands": [
+        "Thimet",
+        "Umet",
+        "Foratox"
+      ],
+      "active_ingredient": "Phorate 10% CG",
+      "chemical": "Phorate 10% CG",
+      "category": "COMPLETELY BANNED Domestic Soil Insecticide",
+      "formulation_type": "CG",
+      "moa_group": "IRAC 1B",
+      "rei_hours": -1,
+      "bee_toxic": true,
+      "source_citation": "CIBRC Domestic Prohibition Order (Export-Only Manufacture)",
+      "toxicity_triangle": "RED (Extremely Toxic - WHO Class Ia)",
+      "toxicity_color": "red",
+      "localNames": {
+        "en": "Phorate 10% CG (Thimet - BANNED)",
+        "hi": "फोरेट 10% / थिमेट (प्रतिबंधित)",
+        "bn": "ফোরেট ১০% / থিমেট (নিষিদ্ধ)",
+        "hinglish": "Phorate / Thimet (BANNED)",
+        "mr": "फोरेट / थिमेट (बंदी)",
+        "te": "ఫోరేట్ / థిమెట్ (నిషేధం)",
+        "ta": "போரேட் / திமெட் (தடை)"
+      },
+      "local_aliases": {
+        "bengali": [
+          "থিমেট",
+          "thimet",
+          "ফোরেট",
+          "মাটির বিষ দানা",
+          "kalo bish dana"
+        ],
+        "hindi_hinglish": [
+          "thimet",
+          "phorate",
+          "forate dana",
+          "mitti ka zeher dana"
+        ],
+        "marathi": [
+          "थिमेट",
+          "फोरेट"
+        ],
+        "tamil": [
+          "திமெட்"
+        ],
+        "telugu": [
+          "థిమెట్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Dark grey/black pungent granules",
+        "common_packaging": "1kg/5kg pouch or drum with RED POISON TRIANGLE",
+        "toxicity_triangle_color": "RED (Extremely Toxic - WHO Class Ia)",
+        "reference_image_path": "assets/bottles/banned_phorate.jpg"
+      },
+      "packet": {
+        "color": "red",
+        "band": "red",
+        "shape": "bag",
+        "hints": {
+          "en": "Grey/black granules, red triangle (BANNED)",
+          "bn": "কালো দানা, লাল ত্রিভুজ (নিষিদ্ধ)",
+          "hi": "काले दाने, लाल त्रिकोण (प्रतिबंधित)",
+          "hinglish": "Kaale daane, red triangle (BANNED)"
+        }
+      },
+      "what_it_is": "Extremely lethal organophosphate soil granule banned for domestic agricultural use in India.",
+      "approved_crops": [],
+      "banned_crops": [
+        "ALL DOMESTIC INDIAN CROPS (Banned for use in India",
+        "export-only manufacture)"
+      ],
+      "restriction_order": "HARD BLOCK: Banned for domestic agricultural use in India. Route to Kisan Call Centre (1800-180-1551).",
+      "tank_mix_warnings": [
+        "DO NOT USE."
+      ],
+      "safety_precautions": [
+        "STOP: Phorate (Thimet) is banned for farmers in India due to extreme fatality risk.",
+        "Do not touch granules with bare hands or broadcast in fields.",
+        "Connect to Kisan Call Centre for safe legal soil-pest alternatives."
+      ],
+      "poisoning_first_aid": "MEDICAL EMERGENCY (Call 108)! Wash skin immediately with soap; doctor antidote: Atropine + PAM."
+    },
+    {
+      "id": "oxyfluorfen_23_5_ec",
+      "status": "BANNED_ON_POTATO_AND_GROUNDNUT",
+      "brand": "Goal",
+      "popular_brands": [
+        "Goal",
+        "Galigan",
+        "Oxygold"
+      ],
+      "active_ingredient": "Oxyfluorfen 23.5% EC",
+      "chemical": "Oxyfluorfen 23.5% EC",
+      "category": "Restricted Herbicide (Banned on Potato!)",
+      "formulation_type": "EC",
+      "moa_group": "HRAC 14",
+      "rei_hours": 24,
+      "bee_toxic": false,
+      "source_citation": "CIBRC Label & Gazette Order S.O. 4294(E) Oct 2023",
+      "toxicity_triangle": "YELLOW (Highly Toxic)",
+      "toxicity_color": "yellow",
+      "localNames": {
+        "en": "Goal (Oxyfluorfen 23.5% EC)",
+        "hi": "गोल (ऑक्सीफ्लुओरफेन)",
+        "bn": "গোল (অক্সিফ্লুরফেন)",
+        "hinglish": "Goal (Oxyfluorfen)",
+        "mr": "गोल (ऑक्सीफ्लुओरफेन)",
+        "te": "గోల్ (ఆక్సిఫ్లోరోఫెన్)",
+        "ta": "கோல் (ஆக்சிஃப்ளோர்பென்)"
+      },
+      "local_aliases": {
+        "bengali": [
+          "গোল",
+          "goal",
+          "আলুর ঘাস মারা ওষুধ",
+          "galigan"
+        ],
+        "hindi_hinglish": [
+          "goal dawa",
+          "oxygold",
+          "aalu ki ghas ki dawa"
+        ],
+        "marathi": [
+          "गोल तणनाशक"
+        ],
+        "tamil": [
+          "கோல் களைக்கொல்லி"
+        ],
+        "telugu": [
+          "గోల్ కలుపు మందు"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Dark amber emulsifiable liquid",
+        "common_packaging": "100ml/250ml/500ml plastic bottle (Goal / Oxygold)",
+        "toxicity_triangle_color": "YELLOW (Highly Toxic)",
+        "reference_image_path": "assets/bottles/restricted_oxyfluorfen.jpg"
+      },
+      "packet": {
+        "color": "amber",
+        "band": "yellow",
+        "shape": "bottle",
+        "hints": {
+          "en": "Amber liquid bottle, yellow triangle",
+          "bn": "খয়েরি তরল বোতল, হলুদ ত্রিভুজ",
+          "hi": "भूरे रंग की बोतल, पीला त्रिकोण",
+          "hinglish": "Bottle, yellow triangle"
+        }
+      },
+      "what_it_is": "Pre-emergence herbicide whose use on Potato and Groundnut was officially BANNED in India in October 2023.",
+      "approved_crops": [
+        {
+          "crop": "Onion",
+          "local_crop_names": [
+            "peyaj",
+            "pyaz",
+            "পেঁয়াজ",
+            "प्याज"
+          ],
+          "target_pests": [
+            "Broadleaf and Grassy Weeds (Pre-emergence)"
+          ],
+          "dose_per_liter": 1,
+          "unit": "ml",
+          "dose_per_15L_tank": 15,
+          "bottle_caps_15L": "1.5 bottle-caps (Onion ONLY — NOT POTATO!)",
+          "waiting_period_days": 60,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Label & Gazette Order S.O. 4294(E) Oct 2023",
+          "spray_notes": "Permitted on Onion/Rice/Tea per label, strictly BANNED on Potato and Groundnut."
+        },
+        {
+          "crop": "Paddy",
+          "local_crop_names": [],
+          "target_pests": [
+            "Pre-emergence Weeds (Transplanted Rice)"
+          ],
+          "dose_per_liter": 1.5,
+          "unit": "ml",
+          "dose_per_15L_tank": 22.5,
+          "bottle_caps_15L": "2 and a quarter bottle-caps (Paddy/Onion ONLY)",
+          "waiting_period_days": 60,
+          "rei_hours": 24,
+          "bee_toxic": false,
+          "source_citation": "CIBRC Label & Gazette Order S.O. 4294(E) Oct 2023",
+          "spray_notes": ""
+        }
+      ],
+      "banned_crops": [
+        "Potato (Alu / Aalu)",
+        "Groundnut (Badam / Moongfali)"
+      ],
+      "restriction_order": "CROP-SPECIFIC HARD BLOCK: Banned on Potato and Groundnut under S.O. 4294(E) dated Oct 2023. Route potato farmers to Kisan Call Centre (1800-180-1551).",
+      "tank_mix_warnings": [
+        "Never spray on potato fields or near emerging potato sprouts."
+      ],
+      "safety_precautions": [
+        "STOP if spraying on Potato or Groundnut—banned by Government of India (2023).",
+        "Wear gloves, eye goggles, and mask; causes severe eye irritation."
+      ],
+      "poisoning_first_aid": "Flush eyes immediately for 15 minutes; rush to doctor with bottle."
+    },
+    {
+      "id": "malathion_50_ec",
+      "status": "BANNED_ON_MAJOR_VEGETABLES",
+      "brand": "Cythion",
+      "popular_brands": [
+        "Cythion",
+        "Malataf",
+        "Malathion 50"
+      ],
+      "active_ingredient": "Malathion 50% EC",
+      "chemical": "Malathion 50% EC",
+      "category": "Restricted Organophosphate (Banned on Common Vegetables)",
+      "formulation_type": "EC",
+      "moa_group": "IRAC 1B",
+      "rei_hours": -1,
+      "bee_toxic": true,
+      "source_citation": "Gazette Prohibition Order S.O. 4294(E) Oct 2023",
+      "toxicity_triangle": "BLUE (Moderately Toxic)",
+      "toxicity_color": "blue",
+      "localNames": {
+        "en": "Malathion 50% EC (Vegetable Ban)",
+        "hi": "मैलाथियान 50% (सब्जियों पर प्रतिबंधित)",
+        "bn": "ম্যালাথিয়ন ৫০% (সবজিতে নিষিদ্ধ)",
+        "hinglish": "Malathion 50 (Restricted)",
+        "mr": "मॅलॅथिऑन ५०% (भाज्यांवर बंदी)",
+        "te": "మాలాథియాన్ 50% (నిషేధం)",
+        "ta": "மாலத்தியான் 50% (தடை)"
+      },
+      "local_aliases": {
+        "bengali": [
+          "ম্যালাথিয়ন",
+          "malathion",
+          "সাইথিয়ন",
+          "গন্ধওয়ালা পোকার ওষুধ"
+        ],
+        "hindi_hinglish": [
+          "malathion",
+          "cythion",
+          "badbudar keede ki dawa"
+        ],
+        "marathi": [
+          "मॅलॅथिऑन"
+        ],
+        "tamil": [
+          "மாலத்தியான்"
+        ],
+        "telugu": [
+          "మాలాథియాన్"
+        ],
+        "extra": []
+      },
+      "visual_identification": {
+        "formulation_appearance": "Clear yellowish-brown liquid with strong garlic/sulphur odor",
+        "common_packaging": "250ml/500ml/1L bottle with Blue/Yellow label",
+        "toxicity_triangle_color": "BLUE (Moderately Toxic)",
+        "reference_image_path": "assets/bottles/restricted_malathion.jpg"
+      },
+      "packet": {
+        "color": "amber",
+        "band": "blue",
+        "shape": "bottle",
+        "hints": {
+          "en": "Pungent liquid bottle (Vegetable Ban)",
+          "bn": "গন্ধযুক্ত বোতল (সবজিতে নিষিদ্ধ)",
+          "hi": "तेज़ गंध वाली बोतल (सब्जियों पर प्रतिबंधित)",
+          "hinglish": "Badbudar bottle (Restricted)"
+        }
+      },
+      "what_it_is": "Older organophosphate insecticide whose approval was revoked on almost all common Indian vegetables under the October 2023 prohibition order.",
+      "approved_crops": [],
+      "banned_crops": [
+        "Okra (Bhindi / Dherosh)",
+        "Brinjal (Begun / Baingan)",
+        "Tomato",
+        "Cauliflower (Phulkopi / Phool Gobhi)",
+        "Radish (Mulo / Mooli)",
+        "Turnip",
+        "Pea",
+        "Apple",
+        "Mango",
+        "Grape",
+        "Sorghum",
+        "Soybean"
+      ],
+      "restriction_order": "CROP-SPECIFIC HARD BLOCK: Banned on Okra, Brinjal, Tomato, Cauliflower, Radish, Turnip, Pea, Mango, Apple, Grape under S.O. 4294(E) dated Oct 2023. Route to Kisan Call Centre (1800-180-1551).",
+      "tank_mix_warnings": [
+        "Do not use on any banned vegetable crop."
+      ],
+      "safety_precautions": [
+        "STOP: Malathion is banned on brinjal, okra, tomato, cauliflower, and radish.",
+        "Call Kisan Call Centre (1800-180-1551) for safe vegetable alternatives."
+      ],
+      "poisoning_first_aid": "Wash skin with soap and water; seek medical help. Doctor antidote: Atropine."
+    }
+  ]
+}

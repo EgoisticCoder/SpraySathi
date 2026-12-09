@@ -1,23 +1,52 @@
-/* Spray Sathi app shell + cached voice clips. */
-const VERSION = 'spray-sathi-v11';
+/* Spray Sathi app shell + cached voice clips + offline deterministic data. */
+const VERSION = 'spray-sathi-v20';
 const SHELL = [
   './',
   './index.html',
   './about.html',
+  './demo-labels.html',
   './styles.css',
   './manifest.webmanifest',
   './brand/spray-sathi-wordmark.png',
   './brand/spray-sathi-mark.png',
+  './brand/avatar/female-idle.webp',
+  './brand/avatar/female-listening.webp',
+  './brand/avatar/female-thinking.webp',
+  './brand/avatar/female-speaking.webp',
+  './brand/avatar/female-danger.webp',
+  './brand/avatar/male-idle.webp',
+  './brand/avatar/male-listening.webp',
+  './brand/avatar/male-thinking.webp',
+  './brand/avatar/male-speaking.webp',
+  './brand/avatar/male-danger.webp',
   './icons/spray-sathi-192.png',
   './icons/spray-sathi-512.png',
   './icons/spray-sathi-maskable-512.png',
   './js/app.js',
+  './js/avatar.js',
   './js/welcome.js',
   './js/about.js',
+  './js/demo-labels.js',
+  './js/diary.js',
+  './js/sos.js',
+  './js/share-card.js',
+  './js/shelf.js',
+  './js/xray.js',
   './js/i18n.js',
   './js/nlu.js',
+  './js/voice.js',
   './js/speech.js',
+  './js/scanner.js',
+  './js/storage.js',
   './js/notifications.js',
+  './js/vendor/jsQR.js',
+  './js/vendor/qr-encode.js',
+  './lib/matcher.js',
+  './lib/intent-router.js',
+  './lib/tank-mix.js',
+  './lib/resistance.js',
+  './lib/weather-advisory.js',
+  './data/verified-pesticides.json',
   './data/pesticides.json',
   './data/product-identification.json',
   './data/product-identification.csv'
@@ -64,14 +93,21 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
+    const cacheTarget = url.pathname === '/demo-labels' || url.pathname === '/demo-labels.html'
+      ? './demo-labels.html'
+      : url.pathname === '/about.html'
+        ? './about.html'
+        : './index.html';
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(VERSION).then((cache) => cache.put('./index.html', copy));
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(VERSION).then((cache) => cache.put(cacheTarget, copy));
+          }
           return response;
         })
-        .catch(async () => (await caches.match('./index.html')) || (await caches.match('./')))
+        .catch(async () => (await caches.match(cacheTarget)) || (await caches.match('./index.html')) || (await caches.match('./')))
     );
     return;
   }
