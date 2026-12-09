@@ -27,7 +27,8 @@ test('all 7 languages define complete FIELD_UI, bottom nav, onboarding, and crop
     'speakBtn', 'scanBtn', 'mixBtn', 'onlinePill', 'offlinePill',
     'weatherTitle', 'weatherRefreshBtn', 'weatherSimLabel',
     'safeShareWhatsapp', 'safeShowDoctor', 'bannedShowDoctorCard', 'bannedMuteSiren',
-    'sosTitle', 'sosCall108', 'sosSpeakBtn', 'settingsTitle', 'secureContextHint'
+    'sosTitle', 'sosCall108', 'sosSpeakBtn', 'settingsTitle', 'secureContextHint',
+    'scannedHeading', 'scannedSpeechPrefix'
   ];
 
   for (const { code } of LANGS) {

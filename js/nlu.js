@@ -311,28 +311,7 @@ export function mergeSlots(previous = {}, next = {}) {
   };
 }
 
-export function parseYesNo(raw) {
-  const text = normalize(raw);
-  if (!text) return null;
-  const yes = [
-    'yes', 'yeah', 'yep', 'haan', 'han', 'haa', 'ha', 'hyan', 'hoy', 'hobe', 'thik', 'theek',
-    'ok', 'okay', 'sahi', 'bilkul', 'aam', 'aama', 'avunu', 'avun', 'aavunu', 'hou', 'ho',
-    'हाँ', 'हां', 'हो', 'ठीक', 'হ্যাঁ', 'হ্যা', 'ঠিক', 'ஆம்', 'ஆமாம்', 'అవును', 'సరే'
-  ];
-  const no = [
-    'no', 'nope', 'na', 'naa', 'nah', 'nahi', 'nahin', 'nai', 'nei', 'illa', 'ila', 'ledu',
-    'kadu', 'kaadu', 'kadhu', 'wro', 'wrong', 'galat', 'bhul', 'ভুল', 'ना', 'नहीं', 'नाही',
-    'चूक', 'না', 'নাহ', 'இல்லை', 'வேண்டாம்', 'కాదు', 'వద్దు'
-  ];
-  const tokens = text.split(' ');
-  const hasYes = tokens.some((tok) => yes.includes(tok));
-  const hasNo = tokens.some((tok) => no.includes(tok));
-  // ASR may add a short politeness phrase. Never decide when the transcript
-  // contains both answers or unrelated content; confirmation buttons remain available.
-  if (hasYes && !hasNo && tokens.length <= 2 && yes.includes(tokens[0])) return 'yes';
-  if (hasNo && !hasYes && tokens.length <= 2 && no.includes(tokens[0])) return 'no';
-  return null;
-}
+export { parseYesNo } from '../lib/matcher.js';
 
 /** Return only exact crop and target matches from approved local label records. */
 export function recommendProducts(crop, pest, products = []) {

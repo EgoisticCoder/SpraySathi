@@ -40,7 +40,7 @@ import {
   inspectImageFile
 } from './scanner.js';
 import * as Store from './storage.js';
-import { renderAvatar, renderToxicityTriangle, preloadAvatarSet, normalizeAvatarState } from './avatar.js';
+import { renderAvatar, renderToxicityTriangle, getToxicityMeta, preloadAvatarSet, normalizeAvatarState } from './avatar.js';
 import { renderOnboardingModal } from './welcome.js';
 import { analyzeEntryResistance, renderResistanceAlert, renderDiaryView } from './diary.js';
 import { renderHospitalSosView } from './sos.js';
@@ -161,6 +161,7 @@ const state = {
   cameraBlockedByOrigin: false,
   scanState: 'idle',
   scanSource: '',
+  scanConfirm: false,
   scanInspection: null,
   visionBusy: false,
   thinkingText: '',
@@ -410,14 +411,15 @@ function doseSpeech(dose, product, tank, { weatherAdvisory = null, resistance = 
   return base;
 }
 
-function confirmSentence(product, { scanned = false } = {}) {
+function confirmSentence(product, { scanned = state.scanConfirm } = {}) {
   const t = pack();
   const crop = cropLabel(state.slots.crop);
   const tank = formatNumber(state.slots.tank);
-  const prefix = scanned ? `${t.scanDone}. ` : '';
   const pest = state.slots.pest ? `, ${state.slots.pest}` : '';
-  const tri = String(product.toxicity_triangle || product.toxicity_color || '').split('(')[0].trim();
-  return `${prefix}${t.heard} ${productLabel(product)}, ${product.active_ingredient || product.chemical}, ${tri} label, ${crop}${pest}, ${tank} ${t.literWord}. ${t.confirmTail}`;
+  const toxMeta = getToxicityMeta(product.toxicity_color || product.toxicity_triangle);
+  const toxText = toxMeta[state.lang] || toxMeta.en || String(product.toxicity_triangle || product.toxicity_color || '').split('(')[0].trim();
+  const lead = scanned ? (t.scannedSpeechPrefix || t.scanDone) : t.heard;
+  return `${lead} ${productLabel(product)}, ${product.active_ingredient || product.chemical}, ${toxText}, ${crop}${pest}, ${tank} ${t.literWord}. ${t.confirmTail}`;
 }
 
 function updateXray({ stage1, stage2 }) {
@@ -962,7 +964,7 @@ function confirmView() {
     <section class="confirm">
       ${renderAvatar(currentAvatarState(), t.confirmStep, activeGender())}
       <span class="pill amber">${esc(t.confirmStep)}</span>
-      <h2 class="section-title">${esc(t.heard)}…</h2>
+      <h2 class="section-title">${esc(state.scanConfirm ? (t.scannedHeading || t.scanDone) : `${t.heard}…`)}</h2>
 
       ${renderToxicityTriangle(product.toxicity_color || product.toxicity_triangle, state.lang, product.toxicity_triangle)}
 
@@ -1917,15 +1919,20 @@ async function askQuestion(question, { listen = true } = {}) {
   if (listen && state.micSupported) startListening({ question });
 }
 
-function handleYesNoText(text) {
+async function handleYesNoText(text) {
   const t = pack();
   const answer = parseYesNo(text);
   if (answer === 'yes') confirmYes();
   else if (answer === 'no') confirmNo();
   else {
+    const session = state.session;
     state.youSaid = String(text || '').trim();
     render();
     showToast(t.notUnderstood);
+    await speak(t.notUnderstood);
+    if (session === state.session && state.phase === 'confirm' && state.micSupported) {
+      startYesNoListening();
+    }
   }
 }
 
@@ -2011,28 +2018,38 @@ function startBrowserYesNo() {
   if (state.phase !== 'confirm' || !state.micSupported) return;
   clearTimer('yn');
   V.stopRecognition();
+  V.stopSpeech();
   const session = state.session;
+  showYnStatus(`🎤 ${pack().listening}`);
 
   V.startRecognition({
     lang: getLang(state.lang).speech,
     onInterim(text) {
       if (session !== state.session) return;
-      const el = document.getElementById('ynLive');
-      if (el) {
-        el.hidden = false;
-        el.textContent = `🎤 ${text}`;
-      }
+      showYnStatus(`🎤 ${text}`);
     },
     onFinal(text, alternatives) {
       if (session !== state.session || state.phase !== 'confirm') return;
+      clearTimer('yn');
+      showYnStatus('');
       const answer = alternatives.map((item) => item.text).find((candidate) => parseYesNo(candidate)) || text;
       handleYesNoText(answer);
     },
-    onError() {}
+    onError(code) {
+      if (session !== state.session) return;
+      clearTimer('yn');
+      showYnStatus('');
+      if (code && code !== 'aborted' && code !== 'no-speech') {
+        showToast(code === 'not-allowed' ? pack().micDenied : pack().notUnderstood);
+      }
+    }
   });
 
   timers.yn = setTimeout(() => {
-    if (session === state.session) V.stopRecognition();
+    if (session === state.session) {
+      V.stopRecognition();
+      showYnStatus('');
+    }
   }, 8500);
 }
 
@@ -2041,6 +2058,7 @@ async function showConfirm(product, { scanned = false, demo = false, demoAuto = 
   stopAudioInput();
   closeCamera();
   state.phase = 'confirm';
+  state.scanConfirm = Boolean(scanned);
   state.slots.product = product;
   state.ambiguous = [];
   state.question = null;
@@ -2279,7 +2297,7 @@ function dialKcc() {
 function replayCurrent() {
   const t = pack();
   if (state.phase === 'confirm' && state.slots.product) {
-    speak(confirmSentence(state.slots.product));
+    speak(confirmSentence(state.slots.product, { scanned: state.scanConfirm }));
     return;
   }
   if (state.phase === 'safe' && state.result?.dose) {
@@ -2683,6 +2701,7 @@ function resetFlow() {
   state.callStatus = '';
   state.visionBusy = false;
   state.scanSource = '';
+  state.scanConfirm = false;
   state.thinkingText = '';
   closeSheet();
   render();

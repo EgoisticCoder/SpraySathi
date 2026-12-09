@@ -259,42 +259,93 @@ async function speakCloud(text, lang, rate, gender, seq) {
   return playBlob(blob, seq, 6500 + text.length * 110);
 }
 
+let activeUtterance = null;
+
 function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
   return new Promise((resolve) => {
     if (!synth || seq !== speakSeq) return resolve(false);
+
+    const wasActive = Boolean(synth.speaking || synth.pending);
     try {
       synth.cancel();
     } catch {
       /* noop */
     }
-    const utter = new SpeechSynthesisUtterance(String(text));
-    const voice = pickVoice(speechLang, gender);
-    if (voice) utter.voice = voice;
-    utter.lang = speechLang;
-    utter.rate = rate;
-    utter.pitch = pitch ?? (gender === 'male' ? 0.9 : 1.02);
-    utter.volume = 1;
 
     let settled = false;
+    let started = false;
+    let startGuard = 0;
+    let watchdog = 0;
+    let delayTimer = 0;
+
     const finish = (ok = true) => {
       if (settled) return;
       settled = true;
+      clearTimeout(startGuard);
       clearTimeout(watchdog);
+      clearTimeout(delayTimer);
+      activeUtterance = null;
       if (seq === speakSeq) notifySpeaking(false);
       resolve(ok && seq === speakSeq);
     };
-    utter.onstart = () => {
-      if (seq === speakSeq) notifySpeaking(true);
-    };
-    utter.onend = () => finish(true);
-    utter.onerror = () => finish(false);
 
-    const watchdog = setTimeout(() => finish(true), Math.min(45000, 5000 + String(text).length * 125));
-    try {
-      notifySpeaking(true);
-      synth.speak(utter);
-    } catch {
-      finish(false);
+    const launch = (usePickedVoice = true) => {
+      if (settled || seq !== speakSeq) return finish(false);
+      try {
+        synth.resume?.();
+      } catch {
+        /* noop */
+      }
+
+      const utter = new SpeechSynthesisUtterance(String(text));
+      activeUtterance = utter;
+      if (usePickedVoice) {
+        const voice = pickVoice(speechLang, gender);
+        if (voice) utter.voice = voice;
+      }
+      utter.lang = speechLang;
+      utter.rate = rate;
+      utter.pitch = pitch ?? (gender === 'male' ? 0.9 : 1.02);
+      utter.volume = 1;
+
+      utter.onstart = () => {
+        started = true;
+        clearTimeout(startGuard);
+        if (seq === speakSeq) notifySpeaking(true);
+      };
+      utter.onend = () => finish(true);
+      utter.onerror = () => {
+        if (!started && usePickedVoice) {
+          try { synth.cancel(); } catch {}
+          setTimeout(() => launch(false), 60);
+          return;
+        }
+        finish(false);
+      };
+
+      clearTimeout(startGuard);
+      startGuard = setTimeout(() => {
+        // Retry without forcing a specific OS voice if Chrome/Safari stalled on it
+        if (!started && !settled && seq === speakSeq && usePickedVoice) {
+          try { synth.cancel(); } catch {}
+          setTimeout(() => launch(false), 60);
+        }
+      }, 1300);
+
+      try {
+        notifySpeaking(true);
+        synth.speak(utter);
+      } catch {
+        finish(false);
+      }
+    };
+
+    watchdog = setTimeout(() => finish(true), Math.min(45000, 5500 + String(text).length * 130));
+    // Yield briefly after synth.cancel() so Blink/WebKit does not cancel the newly queued utterance
+    if (wasActive) {
+      delayTimer = setTimeout(() => launch(true), 65);
+    } else {
+      launch(true);
     }
   });
 }

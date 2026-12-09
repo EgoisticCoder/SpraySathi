@@ -758,7 +758,9 @@ const FIELD_UI = {
     sample9: '🌾 বৃষ্টির আবহাওয়ায় আলুর ওষুধ?',
     sample10: '🌦️ আজ স্প্রে করার আবহাওয়া?',
     sample11: '⏳ স্প্রে করার পর কবে ফসল তুলব?',
-    call108: 'জরুরি অ্যাম্বুলেন্স (108)'
+    call108: 'জরুরি অ্যাম্বুলেন্স (108)',
+    scannedHeading: 'আমি এই ওষুধটি স্ক্যান করেছি',
+    scannedSpeechPrefix: 'স্ক্যান করে এই ওষুধটি পেয়েছি:'
   },
   hi: {
     speakBtn: 'बोलें',
@@ -888,7 +890,9 @@ const FIELD_UI = {
     sample9: '🌾 बारिश में आलू के लिए कौन सी दवा?',
     sample10: '🌦️ आज छिड़काव का मौसम कैसा है?',
     sample11: '⏳ छिड़काव के कितने दिन बाद कटाई करें?',
-    call108: 'आपातकालीन एम्बुलेंस (108)'
+    call108: 'आपातकालीन एम्बुलेंस (108)',
+    scannedHeading: 'मैंने यह दवा स्कैन की',
+    scannedSpeechPrefix: 'स्कैन करने पर यह दवा मिली है:'
   },
   hinglish: {
     speakBtn: 'BOLO (SPEAK)',
@@ -1018,7 +1022,9 @@ const FIELD_UI = {
     sample9: '🌾 Baarish mein aloo ki dawa?',
     sample10: '🌦️ Aaj spray ka mausam kaisa hai?',
     sample11: '⏳ Spray ke baad fasal kab katein?',
-    call108: 'Emergency Ambulance (108)'
+    call108: 'Emergency Ambulance (108)',
+    scannedHeading: 'Maine ye bottle scan ki',
+    scannedSpeechPrefix: 'Scan karne par ye dawa mili hai:'
   },
   mr: {
     speakBtn: 'बोला (SPEAK)',
@@ -1148,7 +1154,9 @@ const FIELD_UI = {
     sample9: '🌾 पावसाळ्यात बटाट्यासाठी औषध?',
     sample10: '🌦️ आज फवारणीचे हवामान कसे आहे?',
     sample11: '⏳ फवारणीनंतर काढणी कधी करावी?',
-    call108: 'आपत्कालीन रुग्णवाहिका (108)'
+    call108: 'आपत्कालीन रुग्णवाहिका (108)',
+    scannedHeading: 'मी हे औषध स्कॅन केले',
+    scannedSpeechPrefix: 'स्कॅन केल्यावर हे औषध मिळाले:'
   },
   te: {
     speakBtn: 'మాట్లాడండి',
@@ -1278,7 +1286,9 @@ const FIELD_UI = {
     sample9: '🌾 వర్షంలో ఆలూ పంటకు ఏ మందు?',
     sample10: '🌦️ ఈరోజు స్ప్రే వాతావరణం ఎలా ఉంది?',
     sample11: '⏳ స్ప్రే చేసిన తర్వాత కోత ఎప్పుడు?',
-    call108: 'అత్యవసర అంబులెన్స్ (108)'
+    call108: 'అత్యవసర అంబులెన్స్ (108)',
+    scannedHeading: 'నేను ఈ మందును స్కాన్ చేశాను',
+    scannedSpeechPrefix: 'స్కాన్ ద్వారా ఈ మందు దొరికింది:'
   },
   ta: {
     speakBtn: 'பேசுங்கள்',
@@ -1408,7 +1418,9 @@ const FIELD_UI = {
     sample9: '🌾 மழையில் உருளைக்கு எந்த மருந்து?',
     sample10: '🌦️ இன்று தெளிப்பு வானிலை எப்படி?',
     sample11: '⏳ தெளித்தபின் எப்போது அறுவடை?',
-    call108: 'அவசர ஆம்புலன்ஸ் (108)'
+    call108: 'அவசர ஆம்புலன்ஸ் (108)',
+    scannedHeading: 'இந்த மருந்தை ஸ்கேன் செய்தேன்',
+    scannedSpeechPrefix: 'ஸ்கேன் செய்ததில் இந்த மருந்து கிடைத்தது:'
   },
   en: {
     speakBtn: 'SPEAK',
@@ -1538,7 +1550,9 @@ const FIELD_UI = {
     sample9: '🌾 Medicine for Potato in Rain?',
     sample10: '🌦️ Today\'s Spray Weather?',
     sample11: '⏳ When Can I Harvest?',
-    call108: 'Emergency Ambulance (108)'
+    call108: 'Emergency Ambulance (108)',
+    scannedHeading: 'I scanned this product',
+    scannedSpeechPrefix: 'I got this scanned bottle:'
   }
 };
 
