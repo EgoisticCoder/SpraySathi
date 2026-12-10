@@ -13,6 +13,7 @@ import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import {
   ProviderError,
+  detectCameraScene,
   identifyPacket,
   providerStatus,
   synthesize,
@@ -409,9 +410,12 @@ async function handleApi(req, res, url) {
     try {
       const body = await readJson(req, 5 * 1024 * 1024);
       const isLeafTriage = url.pathname === '/api/vision/leaf-triage' || body?.mode === 'leaf_triage';
+      const isAuto = !isLeafTriage && body?.mode === 'auto';
       const result = isLeafTriage
         ? await triageCropLeaf({ image: body.image, cropHint: body.cropHint })
-        : await identifyPacket({ image: body.image, candidates: body.candidates, qrText: body.qrText });
+        : isAuto
+          ? await detectCameraScene({ image: body.image, candidates: body.candidates, qrText: body.qrText, cropHint: body.cropHint })
+          : await identifyPacket({ image: body.image, candidates: body.candidates, qrText: body.qrText });
       sendJson(res, 200, result);
     } catch (error) {
       if (error.status === 413) {

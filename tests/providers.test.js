@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cacheKey, parseVisionResult, providerStatus, speechConfig, triageCropLeaf } from '../lib/providers.js';
+import { cacheKey, parseAutoVisionResult, parseVisionResult, providerStatus, speechConfig, triageCropLeaf } from '../lib/providers.js';
 import { parseLeafTriageResult } from '../lib/safety-guard.js';
 import { daysUntil, dueReminders, upcomingReminders } from '../js/notifications.js';
 
@@ -87,4 +87,23 @@ test('triageCropLeaf and parseLeafTriageResult use configured Qwen3.8 27b vision
   assert.equal(sanitized.dose, undefined);
   assert.ok(!/\b(?:5|15)\s*ml\b/i.test(`${sanitized.visual_clue} ${sanitized.advisory_note}`));
   assert.ok(!/monocrotophos/i.test(sanitized.advisory_note));
+});
+
+test('parseAutoVisionResult classifies bottles vs leaves safely without leaking dosage math', () => {
+  const bottleOut = parseAutoVisionResult(
+    '{"scene_type":"bottle","productId":"dithane-m45","confidence":0.91,"visibleText":"DITHANE M-45"}',
+    candidates
+  );
+  assert.equal(bottleOut.scene_type, 'bottle');
+  assert.equal(bottleOut.productId, 'dithane-m45');
+  assert.equal(bottleOut.confidence, 0.91);
+
+  const leafOut = parseAutoVisionResult(
+    '{"scene_type":"leaf","crop_guess":"Tomato","visual_clue":"Dark ring spots, 10 ml per tank","suspected_pest_or_disease":"Early Blight","confidence_level":"medium","looks_viral_or_nutrient":false,"advisory_note":"Do not guess dose 25 g in 15L"}',
+    candidates
+  );
+  assert.equal(leafOut.scene_type, 'leaf');
+  assert.equal(leafOut.crop_guess, 'Tomato');
+  assert.equal(leafOut.confidence_level, 'medium');
+  assert.ok(!/\b(?:10\s*ml|25\s*g)\b/i.test(`${leafOut.visual_clue} ${leafOut.advisory_note}`));
 });

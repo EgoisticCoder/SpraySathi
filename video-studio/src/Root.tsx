@@ -24,7 +24,7 @@ export const RemotionRoot: React.FC = () => {
           crop: 'Potato',
           tankLiters: 15,
           language: 'hi',
-          avatarGender: 'female',
+          avatarGender: 'male',
           audioFile: '',
           hookText: 'आलू के झुलसा रोग के लिए 15 लीटर टंकी में डाइथेन M-45 कितना डालें?',
         } satisfies DosageGuideShortProps}

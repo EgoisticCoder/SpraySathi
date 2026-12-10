@@ -175,7 +175,8 @@ const state = {
   session: 0,
   cameraState: 'idle',
   cameraBlockedByOrigin: false,
-  scanMode: 'bottle',
+  scanMode: 'auto',
+  scanMenuOpen: false,
   scanState: 'idle',
   scanSource: '',
   scanConfirm: false,
@@ -1477,7 +1478,7 @@ function renderLeafTriagePanel() {
       <aside class="leaf-triage-card is-amber" role="status" aria-live="polite">
         <div class="leaf-card-top">
           <span class="pill amber">${esc(t.leafAmberBadge || '⚠️ Unconfirmed Photo • Dose Blocked')}</span>
-          <span class="leaf-zone-tag">ZONE_2_VISUAL_TRIAGE_CLUE</span>
+          <button class="icon-btn leaf-dismiss-btn" data-act="dismissLeafResult" aria-label="${esc(t.close || 'Close')}" type="button">✕</button>
         </div>
         ${hasClueMeta ? `
           <div class="leaf-obs-grid">
@@ -1498,8 +1499,9 @@ function renderLeafTriagePanel() {
     <aside class="leaf-triage-card is-clue" role="status" aria-live="polite">
       <div class="leaf-card-top">
         <span class="pill amber">🍃 ${esc(r.headline || t.leafClueHeader || 'Visual Clue Only — Not a Confirmed Diagnosis')}</span>
-        <span class="leaf-zone-tag">ZONE_2_VISUAL_TRIAGE_CLUE</span>
+        <button class="icon-btn leaf-dismiss-btn" data-act="dismissLeafResult" aria-label="${esc(t.close || 'Close')}" type="button">✕</button>
       </div>
+      <span class="leaf-zone-tag">ZONE_2_VISUAL_TRIAGE_CLUE</span>
 
       <div class="leaf-obs-grid">
         <div><small>${esc(t.leafCropGuessLbl || 'Crop guess')}</small><strong>${esc(cropLabel(r.matchedCrop))}</strong></div>
@@ -1529,88 +1531,132 @@ function renderLeafTriagePanel() {
     </aside>`;
 }
 
-function cameraSheetContent() {
+function scanTopLabel() {
+  const t = pack();
+  if (state.scanMode === 'leaf') return `🍃 ${t.leafTabBtn || 'Check Crop Leaf (Beta Clue)'}`;
+  if (state.scanMode === 'bottle') return `📷 ${t.cameraHint}`;
+  return `✨ ${t.scanAutoHint || 'Show a bottle, QR, or crop leaf — AI auto-detects'}`;
+}
+
+function cameraHudContent() {
   const t = pack();
   const isLeaf = state.scanMode === 'leaf';
   const note = state.demoVision ? t.visionDemo : t.aiVisionNote;
   const cameraError = state.cameraBlockedByOrigin ? t.secureContextHint : t.camDenied;
   const candidates = state.ambiguous.length ? state.ambiguous : state.products;
+  const showCenterPrompt = state.cameraState !== 'live' && !state.scanMenuOpen && !state.leafTriage && !state.leafBusy;
+  const showLeafPop = Boolean(state.leafBusy || state.leafTriage);
+  const shutterAct = isLeaf ? 'captureLeafTriage' : 'captureScan';
+  const shutterBusy = isLeaf ? state.leafBusy : state.visionBusy;
 
   return `
-    <div class="scan-mode-tabs" role="tablist" aria-label="Scanner mode">
-      <button class="scan-mode-tab ${!isLeaf ? 'active' : ''}" data-act="setScanMode" data-mode="bottle" type="button" role="tab" aria-selected="${!isLeaf}">
-        ${esc(t.bottleTabBtn || '🍾 Bottle / QR Scan')}
-      </button>
-      <button class="scan-mode-tab ${isLeaf ? 'active' : ''}" data-act="setScanMode" data-mode="leaf" type="button" role="tab" aria-selected="${isLeaf}">
-        ${esc(t.leafTabBtn || '🍃 Check Crop Leaf (Beta Clue)')}
-      </button>
-    </div>
+    ${showCenterPrompt ? `
+      <div class="cam-center-prompt">
+        ${state.cameraState === 'starting' ? `
+          <span class="spinner-inline" aria-hidden="true"></span>
+          <p>${esc(t.scanning || 'Starting camera…')}</p>
+        ` : `
+          <p class="cam-prompt-err">${esc(cameraError)}</p>
+          <div class="cam-prompt-actions">
+            <button class="btn primary" id="openCamBtn" data-act="openCam" type="button">📷 ${esc(t.openCamera)}</button>
+            <label class="btn ghost upload-chip">
+              ${esc(t.photoQrChip || '🖼️ Upload Photo')}
+              <input id="qrFileInput" type="file" accept="image/*" capture="environment" hidden>
+            </label>
+          </div>
+          <small class="cam-prompt-sub">${esc(t.scanTapMenuHint || 'Tap Options in bottom right for uploads, demos, or manual list')}</small>
+        `}
+      </div>
+    ` : ''}
 
-    ${isLeaf ? `
-      <h2>🍃 ${esc(t.leafTabBtn || 'Check Crop Leaf (Beta Clue)')}</h2>
-      <p class="leaf-beta-note">🛡️ ${esc(t.leafBetaNote || 'Beta Triage Clue Only — never diagnoses with certainty and never calculates a dose from a leaf photo.')}</p>
-      <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
+    ${showLeafPop ? `
+      <div class="cam-result-pop">
+        ${renderLeafTriagePanel()}
+      </div>
+    ` : state.scanInspection && !state.scanMenuOpen ? `
+      <div class="cam-result-pop is-compact">
+        ${inspectionCard(state.scanInspection)}
+      </div>
+    ` : ''}
+
+    <div class="cam-menu-drawer" id="camMenuDrawer" ${state.scanMenuOpen ? '' : 'hidden'}>
+      <div class="cam-drawer-head">
+        <strong>${esc(state.ambiguous.length && state.ambiguous.length < state.products.length ? t.ambiguousTitle : (t.scanMenuBtn || 'Scanner Options'))}</strong>
+        <button class="icon-btn cam-drawer-close" data-act="toggleScanMenu" aria-label="${esc(t.close)}" type="button">✕</button>
+      </div>
+
+      <div class="scan-mode-tabs is-3" role="tablist" aria-label="Scanner mode">
+        <button class="scan-mode-tab ${state.scanMode === 'auto' ? 'active' : ''}" data-act="setScanMode" data-mode="auto" type="button" role="tab" aria-selected="${state.scanMode === 'auto'}">
+          ${esc(t.scanAutoTabBtn || '✨ Auto Detect')}
+        </button>
+        <button class="scan-mode-tab ${state.scanMode === 'bottle' ? 'active' : ''}" data-act="setScanMode" data-mode="bottle" type="button" role="tab" aria-selected="${state.scanMode === 'bottle'}">
+          ${esc(t.bottleTabBtn || '🍾 Bottle / QR')}
+        </button>
+        <button class="scan-mode-tab ${state.scanMode === 'leaf' ? 'active' : ''}" data-act="setScanMode" data-mode="leaf" type="button" role="tab" aria-selected="${state.scanMode === 'leaf'}">
+          ${esc(t.leafTabBtn || '🍃 Leaf Clue')}
+        </button>
+      </div>
+
+      ${isLeaf ? `<p class="leaf-beta-note">🛡️ ${esc(t.leafBetaNote || 'Beta Triage Clue Only — never diagnoses with certainty and never calculates a dose from a leaf photo.')}</p>` : ''}
 
       <div class="qr-test-row">
         <label class="sample-chip upload-chip">
-          ${esc(t.leafUploadBtn || '🌿 Upload Leaf Photo')}
-          <input id="leafFileInput" type="file" accept="image/*" capture="environment" hidden>
+          ${esc(isLeaf ? (t.leafUploadBtn || '🌿 Upload Leaf Photo') : (t.photoQrChip || '🖼️ Photo QR/Label'))}
+          <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" capture="environment" hidden>
         </label>
-        <button class="sample-chip" data-act="simLeafTriage" data-case="potato-blight" type="button">${esc(t.leafDemoMatchBtn || '🥔 Potato Leaf Spots (Demo)')}</button>
-        <button class="sample-chip" data-act="simLeafTriage" data-case="viral-uncertain" type="button">${esc(t.leafDemoUncertainBtn || '🍃 Yellow Curl Leaf (Demo)')}</button>
-      </div>
-
-      ${renderLeafTriagePanel()}
-
-      <div class="row-actions">
-        <button class="btn ghost" data-act="closeCam" type="button">✕ ${esc(t.cancel)}</button>
-        <button class="btn primary" data-act="captureLeafTriage" type="button" ${state.cameraState !== 'live' || state.leafBusy ? 'hidden' : ''}>${esc(t.leafCaptureBtn || '🍃 Capture Leaf Photo (Beta)')}</button>
-        <button class="btn" id="openCamBtn" data-act="openCam" type="button" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
-      </div>
-    ` : `
-      <h2>${esc(state.ambiguous.length && state.ambiguous.length < state.products.length ? t.ambiguousTitle : t.scanBtn)}</h2>
-      <div class="scan-status" id="scanStatus">${esc(scanStatusText())}</div>
-      <div id="scanInspection">${inspectionCard(state.scanInspection)}</div>
-      <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
-
-      <div class="qr-test-row">
+        <button class="sample-chip" data-act="simLeafTriage" data-case="potato-blight" type="button">${esc(t.leafDemoMatchBtn || '🥔 Potato Leaf Spots')}</button>
+        <button class="sample-chip" data-act="simLeafTriage" data-case="viral-uncertain" type="button">${esc(t.leafDemoUncertainBtn || '🍃 Yellow Curl Leaf')}</button>
         ${DEMO_QRS.map((q) => `
           <button class="sample-chip" data-act="simQr" data-qr="${esc(q.payload)}" type="button">${esc(t[q.labelKey] || q.label)}</button>
         `).join('')}
-        <label class="sample-chip upload-chip">
-          ${esc(t.photoQrChip || '🖼️ Photo QR/Label')}
-          <input id="qrFileInput" type="file" accept="image/*" capture="environment" hidden>
-        </label>
       </div>
 
-      <div class="packets">${candidates.slice(0, 8).map(packetCard).join('')}</div>
+      ${!isLeaf ? `<div class="packets">${candidates.slice(0, 8).map(packetCard).join('')}</div>` : ''}
       <p class="vision-note">${esc(note)}</p>
-      <div class="row-actions">
-        <button class="btn ghost" data-act="closeCam" type="button">✕ ${esc(t.cancel)}</button>
-        <button class="btn primary" data-act="captureScan" type="button" ${state.cameraState !== 'live' ? 'hidden' : ''}>${esc(t.scanCaptureBtn || '📸 Read Bottle Label')}</button>
-        <button class="btn" id="openCamBtn" data-act="openCam" type="button" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
+    </div>
+
+    <div class="cam-dock">
+      <div class="cam-dock-status">
+        <span class="scan-status" id="scanStatus">${esc(scanStatusText())}</span>
       </div>
-    `}
+
+      <div class="cam-dock-center">
+        ${state.cameraState === 'live' ? `
+          <button class="cam-shutter-btn" data-act="${shutterAct}" type="button" ${shutterBusy ? 'disabled' : ''}>
+            <span class="shutter-ring" aria-hidden="true">${isLeaf ? '🍃' : '📸'}</span>
+            <span>${esc(shutterBusy ? (t.scanning || 'Scanning…') : (isLeaf ? (t.leafCaptureBtn || 'Check Leaf') : (t.scanShutterBtn || 'Scan Photo')))}</span>
+          </button>
+        ` : `
+          <button class="cam-shutter-btn is-open-cam" data-act="openCam" type="button">
+            <span class="shutter-ring" aria-hidden="true">📷</span>
+            <span>${esc(t.openCamera)}</span>
+          </button>
+        `}
+      </div>
+
+      <button class="cam-menu-fab ${state.scanMenuOpen ? 'is-open' : ''}" data-act="toggleScanMenu" type="button" aria-expanded="${state.scanMenuOpen}" aria-label="${esc(t.scanMenuBtn || 'Scanner options')}">
+        <span aria-hidden="true">${state.scanMenuOpen ? '✕' : '🎛️'}</span>
+        <small>${esc(state.scanMenuOpen ? (t.close || 'Close') : (t.scanMenuBtn || 'Options'))}</small>
+      </button>
+    </div>
   `;
 }
 
 function cameraView() {
-  const t = pack();
-  const isLeaf = state.scanMode === 'leaf';
   return `
     <div class="cam-screen" data-cam="${state.cameraState}" data-scan="${state.scanState}" data-mode="${state.scanMode}">
       <video id="cam" autoplay playsinline muted></video>
       <div class="cam-fallback" aria-hidden="true"></div>
 
       <div class="cam-topbar">
-        <span class="pill amber">${isLeaf ? `🍃 ${esc(t.leafTabBtn || 'Check Crop Leaf (Beta Clue)')}` : `📷 ${esc(t.cameraHint)}`}</span>
-        <button class="icon-btn cam-close" data-act="closeCam" aria-label="${esc(t.close)}" type="button">✕</button>
+        <span class="pill amber">${esc(scanTopLabel())}</span>
+        <button class="icon-btn cam-close" data-act="closeCam" aria-label="${esc(pack().close)}" type="button">✕</button>
       </div>
 
       <div class="scan-box" aria-hidden="true"><span class="scan-line"></span></div>
 
-      <div class="cam-sheet" id="camSheet">
-        ${cameraSheetContent()}
+      <div class="cam-hud" id="camHud">
+        ${cameraHudContent()}
       </div>
     </div>`;
 }
@@ -2806,13 +2852,14 @@ function scheduleScan(session, demo, ms) {
   }, ms);
 }
 
-async function startVision(candidates, { demo = false, speakPrompt = null, mode = 'bottle' } = {}) {
+async function startVision(candidates, { demo = false, speakPrompt = null, mode = 'auto' } = {}) {
   const list = candidates?.length ? candidates : state.products;
   if (!list.length) return;
   invalidate();
   stopAudioInput();
   state.phase = 'vision';
-  state.scanMode = mode === 'leaf' ? 'leaf' : 'bottle';
+  state.scanMode = ['leaf', 'bottle', 'auto'].includes(mode) ? mode : 'auto';
+  state.scanMenuOpen = false;
   state.ambiguous = list;
   state.cameraState = 'starting';
   state.cameraBlockedByOrigin = false;
@@ -2890,22 +2937,36 @@ function attachCamera() {
 function syncVision() {
   const screen = document.querySelector('.cam-screen');
   if (!screen) return;
-  const t = pack();
-  const isLeaf = state.scanMode === 'leaf';
   screen.dataset.cam = state.cameraState;
   screen.dataset.scan = state.scanState;
   screen.dataset.mode = state.scanMode;
   const topPill = screen.querySelector('.cam-topbar .pill');
   if (topPill) {
-    topPill.textContent = isLeaf
-      ? `🍃 ${t.leafTabBtn || 'Check Crop Leaf (Beta Clue)'}`
-      : `📷 ${t.cameraHint}`;
+    topPill.textContent = scanTopLabel();
   }
-  const sheet = document.getElementById('camSheet');
-  if (sheet) {
-    sheet.innerHTML = cameraSheetContent();
+  const hud = document.getElementById('camHud');
+  if (hud) {
+    hud.innerHTML = cameraHudContent();
   }
   attachCamera();
+}
+
+function finalizeLeafTriageResult(triageRaw, providerName) {
+  const evalRes = evaluateLeafTriageSafety(triageRaw, state.products, {
+    lang: state.lang,
+    cropHint: state.slots.crop || state.selectedCropShelf || ''
+  });
+  state.leafBusy = false;
+  state.visionBusy = false;
+  state.scanMenuOpen = false;
+  state.leafTriage = evalRes;
+  const resolvedProvider = triageRaw?.model
+    ? `Groq Vision (${triageRaw.model})`
+    : providerName;
+  logLeafTriageToXray(evalRes, evalRes.triage, resolvedProvider);
+  syncVision();
+  speak(evalRes.message);
+  return evalRes;
 }
 
 function logLeafTriageToXray(evalRes, triageInput, providerName) {
@@ -3014,22 +3075,10 @@ async function runLeafTriage({ image = null, demoCase = null } = {}) {
     };
   }
 
-  const evalRes = evaluateLeafTriageSafety(triageRaw, state.products, {
-    lang: state.lang,
-    cropHint: state.slots.crop || state.selectedCropShelf || ''
-  });
-
-  state.leafBusy = false;
-  state.leafTriage = evalRes;
-  const resolvedProvider = triageRaw?.model
-    ? `Groq Vision (${triageRaw.model})`
-    : providerName;
-  logLeafTriageToXray(evalRes, evalRes.triage, resolvedProvider);
-  syncVision();
-  speak(evalRes.message);
+  finalizeLeafTriageResult(triageRaw, providerName);
 }
 
-async function identifyWithAI(videoOrImage = null) {
+async function identifyWithAI(videoOrImage = null, mode = state.scanMode || 'auto') {
   let image = typeof videoOrImage === 'string' ? videoOrImage : null;
   let qrText = null;
   if (!image && state.cameraState === 'live') {
@@ -3038,13 +3087,15 @@ async function identifyWithAI(videoOrImage = null) {
     qrText = decoded?.rawValue || null;
     if (qrText) {
       const parsedQr = parseQrPayload(qrText, state.products);
-      if (parsedQr?.productId || parsedQr?.expiryDate || parsedQr?.expiryMonth) return parsedQr;
+      if (parsedQr?.productId || parsedQr?.expiryDate || parsedQr?.expiryMonth) {
+        return { scene_type: 'bottle', ...parsedQr };
+      }
     }
     image = V.captureFrame(video);
   }
 
   if (!state.online || !state.server.vision || !image) {
-    return qrText ? parseQrPayload(qrText, state.products) : null;
+    return qrText ? { scene_type: 'bottle', ...parseQrPayload(qrText, state.products) } : null;
   }
 
   const candidates = (state.ambiguous.length ? state.ambiguous : state.products).slice(0, 30).map((product) => ({
@@ -3054,44 +3105,66 @@ async function identifyWithAI(videoOrImage = null) {
     aliases: product.popular_brands || [],
     packet: product.packet?.hints?.en || product.toxicity_triangle || ''
   }));
+  const reqMode = mode === 'bottle' ? 'bottle' : 'auto';
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+    const timer = setTimeout(() => controller.abort(), 7500);
     let response;
     try {
       response = await fetch('./api/vision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image, candidates, qrText }),
+        body: JSON.stringify({
+          mode: reqMode,
+          image,
+          candidates,
+          qrText,
+          cropHint: state.slots.crop || state.selectedCropShelf || ''
+        }),
         signal: controller.signal
       });
     } finally {
       clearTimeout(timer);
     }
-    if (!response.ok) return qrText ? parseQrPayload(qrText, state.products) : null;
+    if (!response.ok) return qrText ? { scene_type: 'bottle', ...parseQrPayload(qrText, state.products) } : null;
     const rawResult = await response.json();
+    if (rawResult?.scene_type === 'leaf') {
+      return rawResult;
+    }
     const result = enrichInspectionFromVisibleText(
       rawResult && typeof rawResult === 'object' ? { ...rawResult, qrText: rawResult.qrText || qrText } : null,
       state.products
     );
     return result;
   } catch {
-    return qrText ? parseQrPayload(qrText, state.products) : null;
+    return qrText ? { scene_type: 'bottle', ...parseQrPayload(qrText, state.products) } : null;
   }
 }
 
 async function finishScan() {
   if (state.phase !== 'vision' || state.visionBusy) return;
+  if (state.scanMode === 'leaf') {
+    await runLeafTriage();
+    return;
+  }
   state.visionBusy = true;
   const t = pack();
   state.scanState = 'scanning';
+  state.leafTriage = null;
   syncVision();
 
   const list = state.ambiguous;
   const demoProduct = state.products.find((p) => p.id === 'mancozeb_75_wp') || list[0];
-  const ai = state.demoVision ? null : await identifyWithAI();
+  const ai = state.demoVision ? null : await identifyWithAI(null, state.scanMode);
   if (state.phase !== 'vision') {
     state.visionBusy = false;
+    return;
+  }
+
+  // If AI Auto-Detect saw a crop leaf instead of a pesticide bottle, switch cleanly to Leaf Triage
+  if (ai?.scene_type === 'leaf') {
+    state.scanState = 'done';
+    finalizeLeafTriageResult(ai, ai.model ? `Groq Auto Vision (${ai.model})` : 'Groq Auto Vision');
     return;
   }
 
@@ -3105,7 +3178,7 @@ async function finishScan() {
     state.scanSource = chosen ? 'ai' : '';
     updateXray({
       stage1: {
-        provider: ai.localQr ? 'Offline QR' : 'Groq Vision OCR',
+        provider: ai.localQr ? 'Offline QR' : (ai.model ? `Groq Vision (${ai.model})` : 'Groq Vision OCR'),
         rawInput: ai.visibleText || ai.qrText || '—',
         phoneticNormalized: chosen?.id || '—',
         confidence: ai.confidence ?? null
@@ -3131,7 +3204,7 @@ async function finishScan() {
     state.visionBusy = false;
     state.scanState = 'fallback';
     syncVision();
-    showToast(t.scanFallback, 5000);
+    showToast(t.scanFallback, 4500);
     return;
   }
 
@@ -3191,7 +3264,8 @@ function closeCamera() {
     }
   }
   state.cameraState = 'idle';
-  state.scanMode = 'bottle';
+  state.scanMode = 'auto';
+  state.scanMenuOpen = false;
   state.scanState = 'idle';
   state.leafTriage = null;
   state.leafBusy = false;
@@ -3220,7 +3294,8 @@ function resetFlow() {
   state.scanInspection = null;
   state.leafTriage = null;
   state.leafBusy = false;
-  state.scanMode = 'bottle';
+  state.scanMode = 'auto';
+  state.scanMenuOpen = false;
   state.selectedSosId = null;
   state.activeDemoId = null;
   state.entry = null;
@@ -3739,7 +3814,12 @@ function bindEvents() {
         return;
       }
       if (image) {
-        const ai = await identifyWithAI(image);
+        const ai = await identifyWithAI(image, state.scanMode);
+        if (ai?.scene_type === 'leaf') {
+          state.scanState = 'done';
+          finalizeLeafTriageResult(ai, ai.model ? `Groq Auto Vision (${ai.model})` : 'Groq Auto Photo');
+          return;
+        }
         if (ai?.qrText) {
           handleDecodedQr(ai.qrText, 'OCR QR');
           return;
@@ -4174,10 +4254,20 @@ function bindEvents() {
       case 'scanFromHome':
         startVision(state.products, { demo: false, speakPrompt: pack().cameraHint });
         break;
+      case 'toggleScanMenu':
+        state.scanMenuOpen = !state.scanMenuOpen;
+        syncVision();
+        break;
+      case 'dismissLeafResult':
+        state.leafTriage = null;
+        state.leafBusy = false;
+        syncVision();
+        break;
       case 'setScanMode': {
-        const nextMode = target.dataset.mode === 'leaf' ? 'leaf' : 'bottle';
+        const nextMode = ['leaf', 'bottle', 'auto'].includes(target.dataset.mode) ? target.dataset.mode : 'auto';
         state.scanMode = nextMode;
-        if (nextMode === 'bottle' && state.cameraState === 'live') {
+        if (nextMode !== 'leaf') state.leafTriage = null;
+        if (nextMode !== 'leaf' && state.cameraState === 'live') {
           startQrContinuousLoop(state.session);
         } else {
           clearTimer('qrLoop');
@@ -4189,6 +4279,7 @@ function bindEvents() {
         await runLeafTriage();
         break;
       case 'simLeafTriage':
+        state.scanMenuOpen = false;
         await runLeafTriage({ demoCase: target.dataset.case || 'potato-blight' });
         break;
       case 'leafToBottleGate': {
@@ -4199,6 +4290,8 @@ function bindEvents() {
         if (leafRes?.matchedPest) state.slots.pest = leafRes.matchedPest;
         state.ambiguous = matchedFull.length ? matchedFull : state.products;
         state.scanMode = 'bottle';
+        state.leafTriage = null;
+        state.scanMenuOpen = true;
         state.scanState = state.cameraState === 'live' ? 'scanning' : 'fallback';
         syncVision();
         if (state.cameraState === 'live') startQrContinuousLoop(state.session);
