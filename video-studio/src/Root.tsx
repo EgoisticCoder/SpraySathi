@@ -23,10 +23,10 @@ export const RemotionRoot: React.FC = () => {
           recordId: 'mancozeb_75_wp',
           crop: 'Potato',
           tankLiters: 15,
-          language: 'bn',
+          language: 'hi',
           avatarGender: 'female',
           audioFile: '',
-          hookText: 'দাদা, আলুর ঝুলসা রোগের জন্য ডাইথেন ১৫ লিটার ট্যাংকে কত দেব?',
+          hookText: 'आलू के झुलसा रोग के लिए 15 लीटर टंकी में डाइथेन M-45 कितना डालें?',
         } satisfies DosageGuideShortProps}
       />
 

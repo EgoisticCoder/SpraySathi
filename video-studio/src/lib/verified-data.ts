@@ -116,6 +116,7 @@ export const UI_COPY: Record<SupportedLang, {
   listeningLabel: string;
   speakingLabel: string;
   inTankLabel: (tank: number) => string;
+  tankBadge: (tank: number) => string;
   capSingular: string;
   capPlural: string;
   syringeBadge: string;
@@ -123,6 +124,8 @@ export const UI_COPY: Record<SupportedLang, {
   timingBest: string;
   timingBee: string;
   timingAvoid: string;
+  phiHeading: string;
+  daysUpper: string;
   waitHarvest: (days: number) => string;
   reiLabel: (hours: number) => string;
   gloves: string;
@@ -146,6 +149,7 @@ export const UI_COPY: Record<SupportedLang, {
     listeningLabel: 'Listening to farmer…',
     speakingLabel: 'Spray Sathi Speaking',
     inTankLabel: (t) => `in ${t}L Tank`,
+    tankBadge: (t) => `${t}L TANK`,
     capSingular: 'Bottle Cap',
     capPlural: 'Bottle Caps',
     syringeBadge: 'Use Syringe — less than 1/5 cap!',
@@ -153,6 +157,8 @@ export const UI_COPY: Record<SupportedLang, {
     timingBest: 'Morning before 8 AM or Evening after 4 PM',
     timingBee: 'Bee-Safe Rule: Spray ONLY Evening after 6 PM',
     timingAvoid: 'Avoid wind ≥ 15 km/h & rain ≥ 35%',
+    phiHeading: 'PRE-HARVEST WAIT (PHI)',
+    daysUpper: 'DAYS',
     waitHarvest: (d) => `Wait ${d} Days Before Harvest`,
     reiLabel: (h) => `Re-Entry Wait: ${h} hrs`,
     gloves: 'Gloves',
@@ -176,6 +182,7 @@ export const UI_COPY: Record<SupportedLang, {
     listeningLabel: 'কৃষকের কথা শুনছি…',
     speakingLabel: 'স্প্রে সাথী বলছেন',
     inTankLabel: (t) => `${t} লিটার ট্যাংকে`,
+    tankBadge: (t) => `${t} লিটার ট্যাংক`,
     capSingular: 'বোতলের ঢাকনা',
     capPlural: 'বোতলের ঢাকনা',
     syringeBadge: 'সিরিঞ্জ ব্যবহার করুন — ১/৫ ঢাকনার কম!',
@@ -183,6 +190,8 @@ export const UI_COPY: Record<SupportedLang, {
     timingBest: 'সকাল ৮টার আগে অথবা বিকেল ৪টার পরে',
     timingBee: 'মৌমাছি সুরক্ষা: সন্ধ্যা ৬টার পরে স্প্রে করুন',
     timingAvoid: 'বাতাস ≥ ১৫ km/h বা বৃষ্টি ≥ ৩৫% হলে স্প্রে নয়',
+    phiHeading: 'ফসল তোলার অপেক্ষার সময় (PHI)',
+    daysUpper: 'দিন',
     waitHarvest: (d) => `ফসল তোলার আগে ${d} দিন অপেক্ষা করুন`,
     reiLabel: (h) => `মাঠে প্রবেশ নিষেধ: ${h} ঘণ্টা`,
     gloves: 'দস্তানা',
@@ -206,6 +215,7 @@ export const UI_COPY: Record<SupportedLang, {
     listeningLabel: 'किसान की बात सुन रहे हैं…',
     speakingLabel: 'स्प्रे साथी बोल रहे हैं',
     inTankLabel: (t) => `${t} लीटर टंकी में`,
+    tankBadge: (t) => `${t} लीटर टंकी`,
     capSingular: 'बोतल का ढक्कन',
     capPlural: 'बोतल के ढक्कन',
     syringeBadge: 'सिरिंज से नापें — 1/5 ढक्कन से कम!',
@@ -213,6 +223,8 @@ export const UI_COPY: Record<SupportedLang, {
     timingBest: 'सुबह 8 बजे से पहले या शाम 4 बजे के बाद',
     timingBee: 'मधुमक्खी सुरक्षा: शाम 6 बजे के बाद ही छिड़कें',
     timingAvoid: 'तेज़ हवा ≥ 15 km/h या बारिश ≥ 35% में न छिड़कें',
+    phiHeading: 'कटाई प्रतीक्षा अवधि (PHI)',
+    daysUpper: 'दिन',
     waitHarvest: (d) => `कटाई से पहले ${d} दिन रुकें`,
     reiLabel: (h) => `खेत में प्रवेश रोक: ${h} घंटे`,
     gloves: 'दस्ताने',
@@ -236,6 +248,7 @@ export const UI_COPY: Record<SupportedLang, {
     listeningLabel: 'Kisan ki baat sun rahe hain…',
     speakingLabel: 'Spray Sathi Speaking',
     inTankLabel: (t) => `${t}L Tank mein`,
+    tankBadge: (t) => `${t}L TANK`,
     capSingular: 'Bottle Cap',
     capPlural: 'Bottle Caps',
     syringeBadge: 'Use syringe — less than 1/5 cap!',
@@ -243,6 +256,8 @@ export const UI_COPY: Record<SupportedLang, {
     timingBest: 'Subah 8 AM se pehle ya Shaam 4 PM ke baad',
     timingBee: 'Bee Alert: Sirf shaam 6 PM ke baad spray karein',
     timingAvoid: 'Tez hawa ≥ 15 km/h aur baarish ≥ 35% mein ruko',
+    phiHeading: 'PRE-HARVEST WAIT (PHI)',
+    daysUpper: 'DAYS',
     waitHarvest: (d) => `Harvest se pehle ${d} din ruko`,
     reiLabel: (h) => `Khet mein entry wait: ${h} hrs`,
     gloves: 'Gloves',
@@ -266,6 +281,7 @@ export const UI_COPY: Record<SupportedLang, {
     listeningLabel: 'शेतकऱ्याचे ऐकत आहे…',
     speakingLabel: 'स्प्रे साथी बोलत आहे',
     inTankLabel: (t) => `${t} लिटर टाकीत`,
+    tankBadge: (t) => `${t} लिटर टाकी`,
     capSingular: 'बाटलीचे झाकण',
     capPlural: 'बाटलीची झाकणे',
     syringeBadge: 'सिरिंज वापरा — 1/5 झाकणापेक्षा कमी!',
@@ -273,6 +289,8 @@ export const UI_COPY: Record<SupportedLang, {
     timingBest: 'सकाळी ८ पूर्वी किंवा संध्याकाळी ४ नंतर',
     timingBee: 'मधमाशी सुरक्षा: संध्याकाळी ६ नंतर फवारा',
     timingAvoid: 'वारा ≥ 15 km/h किंवा पाऊस ≥ 35% टाळा',
+    phiHeading: 'काढणी प्रतीक्षा काळ (PHI)',
+    daysUpper: 'दिवस',
     waitHarvest: (d) => `काढणीपूर्वी ${d} दिवस थांबा`,
     reiLabel: (h) => `शेतात प्रवेश थांबा: ${h} तास`,
     gloves: 'हातमोजे',
@@ -296,6 +314,7 @@ export const UI_COPY: Record<SupportedLang, {
     listeningLabel: 'రైతు మాట వింటున్నాం…',
     speakingLabel: 'స్ప్రే సాథీ చెబుతున్నారు',
     inTankLabel: (t) => `${t}L ట్యాంక్‌లో`,
+    tankBadge: (t) => `${t}L ట్యాంక్`,
     capSingular: 'బాటిల్ మూత',
     capPlural: 'బాటిల్ మూతలు',
     syringeBadge: 'సిరంజి వాడండి — 1/5 మూత కంటే తక్కువ!',
@@ -303,6 +322,8 @@ export const UI_COPY: Record<SupportedLang, {
     timingBest: 'ఉదయం 8 లోపు లేదా సాయంత్రం 4 తర్వాత',
     timingBee: 'తేనెటీగల రక్షణ: సాయంత్రం 6 తర్వాతే స్ప్రే చేయండి',
     timingAvoid: 'గాలి ≥ 15 km/h లేదా వర్షం ≥ 35% లో ఆపండి',
+    phiHeading: 'కోతకు ముందు విరామం (PHI)',
+    daysUpper: 'రోజులు',
     waitHarvest: (d) => `కోతకు ముందు ${d} రోజులు ఆగండి`,
     reiLabel: (h) => `పొలం ప్రవేశ వేచి: ${h} గం`,
     gloves: 'గ్లౌజులు',
@@ -326,6 +347,7 @@ export const UI_COPY: Record<SupportedLang, {
     listeningLabel: 'விவசாயி பேசுவதைக் கேட்கிறேன்…',
     speakingLabel: 'ஸ்ப்ரே சாதி பேசுகிறது',
     inTankLabel: (t) => `${t}L தொட்டியில்`,
+    tankBadge: (t) => `${t}L தொட்டி`,
     capSingular: 'பாட்டில் மூடி',
     capPlural: 'பாட்டில் மூடிகள்',
     syringeBadge: 'சிரிஞ்ச் பயன்படுத்துங்கள் — 1/5 மூடிக்குக் குறைவு!',
@@ -333,6 +355,8 @@ export const UI_COPY: Record<SupportedLang, {
     timingBest: 'காலை 8 மணிக்கு முன் அல்லது மாலை 4 மணிக்குப் பின்',
     timingBee: 'தேனீ பாதுகாப்பு: மாலை 6 மணிக்குப் பின் தெளிக்கவும்',
     timingAvoid: 'காற்று ≥ 15 km/h, மழை ≥ 35% தவிர்க்கவும்',
+    phiHeading: 'அறுவடைக் காத்திருப்பு (PHI)',
+    daysUpper: 'நாட்கள்',
     waitHarvest: (d) => `அறுவடைக்கு முன் ${d} நாட்கள் காத்திருக்கவும்`,
     reiLabel: (h) => `வயல் நுழைவு தடை: ${h} மணி`,
     gloves: 'கையுறை',
@@ -439,9 +463,9 @@ export function resolveDosageRecord(params: {
 
   const defaultHookText =
     lang === 'bn'
-      ? `দাদা, ${cropLabel}-র জন্য ${tank} লিটার ট্যাংকে ${product.brand} কতটা দেব?`
+      ? `দাদা, ${cropLabel}-র জন্য ${tank} লিটার ট্যাংকে ${productName} কতটা দেব?`
       : lang === 'hi'
-        ? `${cropLabel} के लिए ${tank} लीटर टंकी में ${product.brand} कितना डालें?`
+        ? `${cropLabel} के लिए ${tank} लीटर टंकी में ${productName} कितना डालें?`
         : lang === 'hinglish'
           ? `${cropLabel} mein ${tank} litre tank ke liye ${product.brand} kitna daalna hai?`
           : `How much ${product.brand} for ${cropLabel} in a ${tank}L tank?`;

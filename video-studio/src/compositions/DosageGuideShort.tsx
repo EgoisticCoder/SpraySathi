@@ -227,7 +227,7 @@ export const DosageGuideShort: React.FC<DosageGuideShortProps> = ({
                           fontVariantNumeric: 'tabular-nums',
                         }}
                       >
-                        {data.tankLiters}L TANK
+                        {copy.tankBadge(data.tankLiters)}
                       </span>
                     </div>
                     <h2 style={{ margin: 0, fontSize: 52, fontWeight: 900, lineHeight: 1.15 }}>
@@ -369,7 +369,7 @@ export const DosageGuideShort: React.FC<DosageGuideShortProps> = ({
                   >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <span style={{ fontSize: 26, fontWeight: 900, color: TOKENS.actionPrimary }}>
-                        ⏳ PRE-HARVEST WAIT (PHI)
+                        ⏳ {copy.phiHeading}
                       </span>
                       <strong
                         style={{
@@ -405,7 +405,7 @@ export const DosageGuideShort: React.FC<DosageGuideShortProps> = ({
                       }}
                     >
                       <div style={{ fontSize: 82, fontWeight: 900, lineHeight: 1 }}>{data.phiDays}</div>
-                      <div style={{ fontSize: 26, fontWeight: 800 }}>DAYS</div>
+                      <div style={{ fontSize: 26, fontWeight: 800 }}>{copy.daysUpper}</div>
                     </div>
                   </div>
 
