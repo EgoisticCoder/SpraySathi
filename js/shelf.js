@@ -9,17 +9,17 @@
 import { normalize, recommendVerifiedProducts } from '../lib/matcher.js';
 
 export const SHELF_CROPS = [
-  { id: 'Potato', icon: '🥔' },
-  { id: 'Tomato', icon: '🍅' },
-  { id: 'Chilli', icon: '🌶️' },
-  { id: 'Brinjal', icon: '🍆' },
-  { id: 'Okra', icon: '🫛' },
-  { id: 'Cabbage', icon: '🥬' },
-  { id: 'Onion', icon: '🧅' },
-  { id: 'Paddy', icon: '🌾' },
-  { id: 'Wheat', icon: '🌿' },
-  { id: 'Cotton', icon: '☁️' },
-  { id: 'Mustard', icon: '🌼' }
+  { id: 'Potato', icon: '🥔', bi: 'Potato / আলু / आलू' },
+  { id: 'Tomato', icon: '🍅', bi: 'Tomato / টমেটো / टमाटर' },
+  { id: 'Chilli', icon: '🌶️', bi: 'Chilli / লঙ্কা / मिर्च' },
+  { id: 'Brinjal', icon: '🍆', bi: 'Brinjal / বেগুন / बैंगन' },
+  { id: 'Okra', icon: '🫛', bi: 'Okra / ঢেঁড়স / भिंडी' },
+  { id: 'Cabbage', icon: '🥬', bi: 'Cabbage / বাঁধাকপি / गोभी' },
+  { id: 'Onion', icon: '🧅', bi: 'Onion / পেঁয়াজ / प्याज' },
+  { id: 'Paddy', icon: '🌾', bi: 'Paddy / ধান / धान' },
+  { id: 'Wheat', icon: '🌿', bi: 'Wheat / গম / गेहूँ', secondary: true },
+  { id: 'Cotton', icon: '☁️', bi: 'Cotton / তুলা / कपास', secondary: true },
+  { id: 'Mustard', icon: '🌼', bi: 'Mustard / সরিষা / सरसों', secondary: true }
 ];
 
 function esc(v) {
@@ -37,6 +37,8 @@ export function renderShelfView({
 }) {
   const t = strings;
   const approvedList = recommendVerifiedProducts(activeCrop, null, products);
+  const primaryCrops = SHELF_CROPS.filter((c) => !c.secondary);
+  const secondaryCrops = SHELF_CROPS.filter((c) => c.secondary);
 
   const countTitle = (t.verifiedLabelsCount || '{crop} — Verified Labels ({count})')
     .replace('{crop}', cropLabel(activeCrop))
@@ -45,18 +47,32 @@ export function renderShelfView({
   return `
     <section class="crops-page" aria-label="${esc(t.cropShelfTitle || 'Crop Medicine Shelf')}">
       <div class="page-head">
-        <h2>🌾 ${esc(t.cropShelfTitle || 'Visual Crop & Medicine Shelf')}</h2>
+        <h2>🌱 ${esc(t.cropShelfTitle || 'Visual Crop & Medicine Shelf')}</h2>
         <button class="icon-btn" data-act="new" aria-label="${esc(t.close || 'Close')}" type="button">✕</button>
       </div>
 
-      <div class="crop-shelf-grid" role="group" aria-label="${esc(t.navCrops || 'Select crop')}">
-        ${SHELF_CROPS.map((c) => `
+      <div class="crop-shelf-grid crop-grid-2col" role="group" aria-label="${esc(t.navCrops || 'Select crop')}">
+        ${primaryCrops.map((c) => `
           <button class="crop-tile ${activeCrop === c.id ? 'active' : ''}" data-act="pickShelfCrop" data-crop="${c.id}" type="button" aria-pressed="${activeCrop === c.id}">
-            <span aria-hidden="true">${c.icon}</span>
-            <strong>${esc(cropLabel(c.id))}</strong>
+            <span class="crop-ico-badge" aria-hidden="true">${c.icon}</span>
+            <span class="crop-tile-labels">
+              <strong>${esc(cropLabel(c.id))}</strong>
+              <small>${esc(c.bi)}</small>
+            </span>
           </button>
         `).join('')}
       </div>
+
+      ${secondaryCrops.length ? `
+        <div class="crop-more-row" aria-label="${esc(t.moreCropsLabel || 'More Crops')}">
+          ${secondaryCrops.map((c) => `
+            <button class="crop-chip-mini ${activeCrop === c.id ? 'active' : ''}" data-act="pickShelfCrop" data-crop="${c.id}" type="button" aria-pressed="${activeCrop === c.id}">
+              <span aria-hidden="true">${c.icon}</span>
+              <span>${esc(cropLabel(c.id))}</span>
+            </button>
+          `).join('')}
+        </div>
+      ` : ''}
 
       <h3 class="shelf-sub">${esc(countTitle)}</h3>
 
@@ -73,7 +89,7 @@ export function renderShelfView({
                 <small>${esc(p.active_ingredient)} · ${esc(p.moa_group)} · ${rule ? `${rule.dose_per_liter} ${esc(unitStr)}/${esc(t.literShort || 'L')} · PHI ${rule.waiting_period_days} ${esc(t.days || 'd')}` : ''}</small>
                 ${pests ? `<span class="shelf-pests">🎯 ${esc(pests)}</span>` : ''}
               </div>
-              <span aria-hidden="true">→</span>
+              <span class="shelf-arrow" aria-hidden="true">→</span>
             </button>
           `;
         }).join('')}

@@ -19,6 +19,8 @@ export function formatZoneBadge(zone = 'IDLE') {
       return { code: 'ZONE_1_DETERMINISTIC', short: 'ZONE 1 · DETERMINISTIC CHEMISTRY', cls: 'is-zone1' };
     case 'ZONE_2_BOUNDED_FIELD_QA':
       return { code: 'ZONE_2_BOUNDED_FIELD_QA', short: 'ZONE 2 · BOUNDED FIELD Q&A', cls: 'is-zone2' };
+    case 'ZONE_2_VISUAL_TRIAGE_CLUE':
+      return { code: 'ZONE_2_VISUAL_TRIAGE_CLUE', short: 'ZONE 2 · VISUAL TRIAGE CLUE (NO DOSE)', cls: 'is-zone2' };
     case 'ZONE_3_HARD_REFUSAL':
       return { code: 'ZONE_3_HARD_REFUSAL', short: 'ZONE 3 · HARD SAFETY REFUSAL', cls: 'is-zone3' };
     default:

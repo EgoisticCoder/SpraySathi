@@ -162,8 +162,9 @@ export function renderAvatar(state = 'idle', statusLabel = 'Kisan Sathi', gender
 
 const TRIANGLE_META = {
   red: {
-    fill: '#D32F2F',
-    stroke: '#7F1D1D',
+    fill: '#C62828',
+    bg: '#FDECEA',
+    stroke: '#8E1717',
     word: 'POISON',
     tier: 'Extremely Toxic (WHO Class Ia/Ib)',
     hi: 'अत्यंत विषैला (लाल)',
@@ -171,11 +172,13 @@ const TRIANGLE_META = {
     mr: 'अत्यंत विषारी (लाल)',
     te: 'అత్యంత విషపూరితం (ఎరుపు)',
     ta: 'மிக அதிக நச்சு (சிவப்பு)',
+    hinglish: 'Bahut Zehreela (RED)',
     en: 'Extremely Toxic (RED)'
   },
   yellow: {
-    fill: '#FACC15',
-    stroke: '#854D0E',
+    fill: '#E69A00',
+    bg: '#FFF6DC',
+    stroke: '#8F5B00',
     word: 'POISON',
     tier: 'Highly Toxic (WHO Class II)',
     hi: 'अधिक विषैला (पीला)',
@@ -183,11 +186,13 @@ const TRIANGLE_META = {
     mr: 'अती विषारी (पिवळा)',
     te: 'అధిక విషపూరితం (పసుపు)',
     ta: 'அதிக நச்சு (மஞ்சள்)',
+    hinglish: 'Tez Zehreela (YELLOW)',
     en: 'Highly Toxic (YELLOW)'
   },
   blue: {
-    fill: '#1D4ED8',
-    stroke: '#1E3A8A',
+    fill: '#1565C0',
+    bg: '#E7F1FC',
+    stroke: '#0D47A1',
     word: 'DANGER',
     tier: 'Moderately Toxic (WHO Class III)',
     hi: 'मध्यम विषैला (नीला)',
@@ -195,11 +200,13 @@ const TRIANGLE_META = {
     mr: 'मध्यम विषारी (निळा)',
     te: 'మధ్యస్థ విషపూరితం (నీలం)',
     ta: 'மிதமான நச்சு (நீலம்)',
+    hinglish: 'Madhyam Khatra (BLUE)',
     en: 'Moderately Toxic (BLUE)'
   },
   green: {
-    fill: '#15803D',
-    stroke: '#064E3B',
+    fill: '#2E7D32',
+    bg: '#E8F5E9',
+    stroke: '#1B5E20',
     word: 'CAUTION',
     tier: 'Slightly Toxic (Class IV)',
     hi: 'कम विषैला (हरा)',
@@ -207,6 +214,7 @@ const TRIANGLE_META = {
     mr: 'सौम्य विषारी (हिरवा)',
     te: 'తక్కువ విషపూరితం (ఆకుపచ్చ)',
     ta: 'குறைந்த நச்சு (பச்சை)',
+    hinglish: 'Kam Khatra (GREEN)',
     en: 'Slightly Toxic (GREEN)'
   }
 };
@@ -217,7 +225,42 @@ export function getToxicityMeta(color = 'yellow') {
 }
 
 /**
- * Official Indian Insecticides Rules color-coded Toxicity Triangle SVG + label card.
+ * Renders the true 45°-rotated statutory Indian Insecticides Rules Toxicity Diamond SVG.
+ */
+export function renderStatutoryDiamondSvg(color = 'yellow', size = 56) {
+  const meta = getToxicityMeta(color);
+  return `
+    <svg class="toxicity-diamond-svg" viewBox="0 0 80 80" width="${size}" height="${size}" aria-hidden="true">
+      <g transform="rotate(45 40 40)">
+        <rect x="14" y="14" width="52" height="52" rx="2" fill="#FFFFFF" stroke="#141A16" stroke-width="3.5"/>
+      </g>
+      <polygon points="8,40 72,40 40,73" fill="${meta.fill}" stroke="${meta.stroke}" stroke-width="1.2"/>
+      <line x1="8" y1="40" x2="72" y2="40" stroke="#141A16" stroke-width="2"/>
+      <polygon points="40,4 76,40 40,76 4,40" fill="none" stroke="#141A16" stroke-width="3.2"/>
+      <text x="40" y="33.5" text-anchor="middle" font-size="9.5" font-weight="900" letter-spacing="0.4" fill="#141A16" font-family="system-ui, sans-serif">${esc(meta.word)}</text>
+      ${meta.key === 'red'
+        ? '<circle cx="40" cy="52" r="5" fill="#FFFFFF"/><path d="M33.5 60.5 L46.5 53.5 M33.5 53.5 L46.5 60.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>'
+        : ''}
+    </svg>
+  `;
+}
+
+/**
+ * Compact Toxicity Diamond Badge (for the Zero-Scroll Mixing Dose Card header).
+ */
+export function renderToxicityBadge(color = 'yellow', lang = 'en') {
+  const meta = getToxicityMeta(color);
+  const localizedTier = meta[lang] || meta.en;
+  return `
+    <div class="toxicity-badge-pill" data-toxicity="${meta.key}" role="status" aria-label="${esc(localizedTier)}" title="${esc(localizedTier)}">
+      ${renderStatutoryDiamondSvg(meta.key, 38)}
+      <span class="tox-pill-word">${esc(meta.word)}</span>
+    </div>
+  `;
+}
+
+/**
+ * Official Indian Insecticides Rules color-coded Toxicity Diamond SVG + label card.
  */
 export function renderToxicityTriangle(color = 'yellow', lang = 'en', rawLabel = '') {
   const meta = getToxicityMeta(color);
@@ -225,12 +268,7 @@ export function renderToxicityTriangle(color = 'yellow', lang = 'en', rawLabel =
 
   return `
     <div class="toxicity-banner" data-toxicity="${meta.key}" role="status" aria-label="${esc(localizedTier)}">
-      <svg class="toxicity-diamond-svg" viewBox="0 0 80 80" width="60" height="60" aria-hidden="true">
-        <polygon points="40,4 76,40 40,76 4,40" fill="#FFFFFF" stroke="#0F172A" stroke-width="3.5"/>
-        <polygon points="8,40 72,40 40,73" fill="${meta.fill}" stroke="${meta.stroke}" stroke-width="1.5"/>
-        <text x="40" y="34" text-anchor="middle" font-size="10.5" font-weight="900" fill="#0F172A" font-family="sans-serif">${esc(meta.word)}</text>
-        ${meta.key === 'red' ? '<circle cx="40" cy="52" r="5" fill="#FFF"/><path d="M34 60 L46 53 M34 53 L46 60" stroke="#FFF" stroke-width="2"/>' : ''}
-      </svg>
+      ${renderStatutoryDiamondSvg(meta.key, 56)}
       <div class="toxicity-copy">
         <small>${esc(meta.word)} · ${esc(rawLabel || meta.tier)}</small>
         <strong>${esc(localizedTier)}</strong>

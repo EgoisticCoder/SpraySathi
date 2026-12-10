@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v23';
+const VERSION = 'spray-sathi-v25';
 const SHELL = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const SHELL = [
   './icons/spray-sathi-512.png',
   './icons/spray-sathi-maskable-512.png',
   './js/app.js',
+  './js/pwa-install.js',
   './js/audio-unlock.js',
   './js/avatar.js',
   './js/welcome.js',
@@ -33,6 +34,7 @@ const SHELL = [
   './js/sos.js',
   './js/share-card.js',
   './js/shelf.js',
+  './js/visuals.js',
   './js/xray.js',
   './js/i18n.js',
   './js/nlu.js',

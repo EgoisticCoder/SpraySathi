@@ -40,11 +40,13 @@ import {
   enrichInspectionFromVisibleText,
   validateExpiryAndBan,
   decodeQrFromVideo,
-  inspectImageFile
+  inspectImageFile,
+  evaluateLeafTriageSafety
 } from './scanner.js';
 import * as Store from './storage.js';
-import { renderAvatar, renderToxicityTriangle, getToxicityMeta, preloadAvatarSet, normalizeAvatarState } from './avatar.js';
-import { renderOnboardingModal } from './welcome.js';
+import { renderAvatar, renderToxicityTriangle, renderToxicityBadge, getToxicityMeta, preloadAvatarSet, normalizeAvatarState } from './avatar.js';
+import { renderOnboardingModal, renderFirstOpenLanguageGate } from './welcome.js';
+import { renderBottleCapCounter, renderPpeTiles } from './visuals.js';
 import { analyzeEntryResistance, renderResistanceAlert, renderDiaryView } from './diary.js';
 import { renderHospitalSosView } from './sos.js';
 import { shareMixCardToWhatsApp } from './share-card.js';
@@ -128,6 +130,7 @@ const state = {
   lang: initialOnboard.language || 'hi',
   onboarding: initialOnboard,
   onboardingOpen: !initialOnboard.completed,
+  onboardingFullModal: false,
   onboardingStep: 1,
   onboardingDraft: { ...initialOnboard },
   voicePrefs: initialVoicePrefs,
@@ -172,10 +175,13 @@ const state = {
   session: 0,
   cameraState: 'idle',
   cameraBlockedByOrigin: false,
+  scanMode: 'bottle',
   scanState: 'idle',
   scanSource: '',
   scanConfirm: false,
   scanInspection: null,
+  leafTriage: null,
+  leafBusy: false,
   visionBusy: false,
   thinkingText: '',
   stream: null,
@@ -439,6 +445,8 @@ function syncSplitLayout() {
   const split = shouldEnableSplitView(state.fullscreenFarmer);
   document.body.classList.toggle('is-split-view', split);
   document.body.classList.toggle('farmer-fullscreen', Boolean(state.fullscreenFarmer));
+  const desktopTopbar = document.getElementById('desktopTopbar');
+  if (desktopTopbar) desktopTopbar.hidden = !split;
   if (exitFullscreenBtn) {
     const canRestore = Boolean(state.fullscreenFarmer && typeof window !== 'undefined' && window.innerWidth >= 1024);
     exitFullscreenBtn.hidden = !canRestore;
@@ -530,7 +538,14 @@ function updateConnectivityUI() {
   const t = pack();
   if (pill && textEl) {
     pill.setAttribute('data-online', String(online));
-    textEl.textContent = online ? t.onlinePill : t.offlinePill;
+    textEl.textContent = online ? (t.onlineShort || 'Online') : (t.offlineShort || 'Offline Ready');
+    pill.title = online ? t.onlinePill : t.offlinePill;
+  }
+  const dPill = document.getElementById('desktopNetPill');
+  const dText = document.getElementById('desktopNetText');
+  if (dPill && dText) {
+    dPill.setAttribute('data-online', String(online));
+    dText.textContent = online ? 'Connected (Offline Ready)' : 'Offline Ready • 100% Local';
   }
 }
 
@@ -617,17 +632,52 @@ function registerServiceWorker() {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+function syncInstallButtons() {
+  const standalone = N.isStandalone();
+  const desktopInstallBtn = document.getElementById('desktopInstallBtn');
+  if (desktopInstallBtn) {
+    desktopInstallBtn.hidden = standalone;
+    desktopInstallBtn.classList.toggle('is-ready', Boolean(state.installPrompt));
+    desktopInstallBtn.textContent = `📲 ${pack().installBtn || 'Install App'}`;
+  }
+}
+
 function setupInstallPrompt() {
-  // Never call event.preventDefault() unless displaying an inline custom prompt banner immediately,
-  // avoiding DevTools warnings while letting Chromium's native install icon appear cleanly.
-  window.addEventListener('appinstalled', () => {
-    state.installPrompt = null;
-    if (state.sheet) renderSheet();
+  if (typeof window === 'undefined') return;
+  if (window.__spraySathiInstallPrompt) {
+    state.installPrompt = window.__spraySathiInstallPrompt;
+  }
+  const onReady = () => {
+    if (window.__spraySathiInstallPrompt) {
+      state.installPrompt = window.__spraySathiInstallPrompt;
+    }
+    syncInstallButtons();
+    if (state.sheet === 'settings') renderSheet();
+  };
+  window.addEventListener('spraysathi:installready', onReady);
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    window.__spraySathiInstallPrompt = event;
+    state.installPrompt = event;
+    syncInstallButtons();
+    if (state.sheet === 'settings') renderSheet();
   });
+  const onInstalled = () => {
+    window.__spraySathiInstallPrompt = null;
+    state.installPrompt = null;
+    syncInstallButtons();
+    if (state.sheet) renderSheet();
+    showToast(pack().installDoneToast || 'Spray Sathi installed on your device!', 4500);
+  };
+  window.addEventListener('spraysathi:installed', onInstalled);
+  window.addEventListener('appinstalled', onInstalled);
+  syncInstallButtons();
 }
 
 async function boot() {
   bindEvents();
+  setupInstallPrompt();
+  registerServiceWorker();
   window.addEventListener('resize', () => renderJudgePanel(), { passive: true });
   window.addEventListener('online', () => {
     updateConnectivityUI();
@@ -655,12 +705,11 @@ async function boot() {
 
   buildLangBar();
   updateConnectivityUI();
+  syncInstallButtons();
   syncSplitLayout();
   render();
   renderOnboarding();
   renderXray();
-  setupInstallPrompt();
-  registerServiceWorker();
   V.initVoices();
 
   const healthTask = loadHealth();
@@ -683,6 +732,11 @@ async function boot() {
 /* ------------------------------------------------------------------ */
 
 function buildLangBar() {
+  const topLangLabel = document.getElementById('topLangLabel');
+  if (topLangLabel) {
+    const cur = getLang(state.lang);
+    topLangLabel.textContent = cur?.name || state.lang;
+  }
   const bar = document.getElementById('langs');
   if (!bar) return;
   bar.innerHTML = LANGS.map((lang) => `
@@ -702,15 +756,22 @@ function buildLangBar() {
 function syncBottomNav() {
   const t = pack();
   const labels = {
-    navHomeLbl: t.navHome,
+    navHomeLbl: t.navSpeak || t.navHome,
     navCropsLbl: t.navCrops,
     navDiaryLbl: t.navDiary,
     navWeatherLbl: t.navWeather,
-    navSosLbl: t.navSos
+    navSosLbl: t.navSos,
+    topSosLbl: t.sosTopBtn || '108 SOS'
   };
   for (const [id, text] of Object.entries(labels)) {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
+  }
+  const slowBtn = document.getElementById('topSlowBtn');
+  if (slowBtn) {
+    slowBtn.setAttribute('aria-pressed', String(Boolean(state.voicePrefs.slow)));
+    slowBtn.classList.toggle('is-active', Boolean(state.voicePrefs.slow));
+    slowBtn.title = t.speakSlowly || '0.85x';
   }
   document.querySelectorAll('.bnav-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
@@ -731,6 +792,10 @@ function renderOnboarding() {
     return;
   }
   welcomeEl.hidden = false;
+  if (!state.onboardingFullModal) {
+    welcomeEl.innerHTML = renderFirstOpenLanguageGate(state.lang);
+    return;
+  }
   welcomeEl.innerHTML = renderOnboardingModal({
     step: state.onboardingStep,
     draft: state.onboardingDraft,
@@ -837,6 +902,18 @@ const MIC_SVG = `
     <path d="M5.2 11.3a6.8 6.8 0 0 0 13.6 0M12 18.1v3M8.9 21.1h6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
   </svg>`;
 
+const SCAN_SVG = `
+  <svg class="deck-svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/>
+    <rect x="7" y="7" width="10" height="10" rx="1.5"/>
+  </svg>`;
+
+const MIX_SVG = `
+  <svg class="deck-svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M9 3h6M10 3v5.5L5.2 17a2 2 0 0 0 1.8 2.9h10a2 2 0 0 0 1.8-2.9L14 8.5V3"/>
+    <path d="M7.2 14h9.6"/>
+  </svg>`;
+
 function recentCard() {
   const t = pack();
   const entry = state.diary.find((item) => item.status === 'safe');
@@ -852,6 +929,19 @@ function recentCard() {
         <span>${esc(totalLabel(entry))} · ${esc(t.safeHarvest)}: ${esc(dateLabel(entry.safeDateISO))}</span>
       </div>
     </article>`;
+}
+
+function renderTrafficLightStrip(adv) {
+  if (!adv) return '';
+  const colorCls = adv.light === 'RED' ? 'is-red' : adv.light === 'AMBER' ? 'is-amber' : 'is-green';
+  const shortDetail = adv.detail ? adv.detail.replace(/\.$/, '') : '';
+  return `
+    <button class="weather-strip ${colorCls}" data-act="weatherCheck" type="button" role="status">
+      <span class="ws-dot" aria-hidden="true"></span>
+      <strong class="ws-headline">${esc(adv.headline || adv.status)}</strong>
+      ${shortDetail ? `<span class="ws-detail">${esc(shortDetail)}</span>` : ''}
+    </button>
+  `;
 }
 
 function renderTrafficLightCard(adv) {
@@ -876,62 +966,44 @@ function renderTrafficLightCard(adv) {
 function idleView() {
   const t = pack();
   const avState = currentAvatarState();
-  const defaultTank = state.onboarding.defaultTankLiters || 15;
-  const primaryCrops = (state.onboarding.primaryCrops || []).map((c) => cropLabel(c)).join(', ');
 
   return `
-    <section class="hero hero-idle">
-      ${renderAvatar(avState, avatarStatusText(avState), activeGender())}
+    <section class="hero hero-idle voice-stage">
+      <div class="voice-stage-center">
+        ${renderAvatar(avState, avatarStatusText(avState), activeGender())}
 
-      <div class="primary-cta-stack">
-        <button class="speak-hero-btn" data-act="talk" type="button" aria-label="${esc(t.tap)}">
-          <span class="speak-pulse" aria-hidden="true"></span>
-          <span class="speak-ico">${MIC_SVG}</span>
-          <span class="speak-copy">
-            <strong>${esc(t.speakBtn)}</strong>
-            <small>${esc(t.tap)}</small>
-          </span>
+        <div class="voice-prompt-block">
+          <h2 class="voice-prompt-title">${esc(t.homePrompt || t.tap)}</h2>
+          <p class="voice-prompt-sub">${esc(t.homeSubtitle || t.example)}</p>
+        </div>
+
+        <div class="home-example-chips" role="group" aria-label="${esc(t.quickSamplesTitle || 'Example phrases')}">
+          <button class="home-chip" data-act="sampleUtterance" data-utterance="Aalu mein jhulsa ke liye Dithane 15 liter tank" type="button">${esc(t.homeChip1 || t.sample1)}</button>
+          <button class="home-chip" data-act="sampleUtterance" data-utterance="Chilli mein Confidor 15 liter tank" type="button">${esc(t.homeChip2 || t.sample2)}</button>
+        </div>
+
+        ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
+      </div>
+
+      <div class="thumb-deck" aria-label="${esc(t.fieldToolsAria || 'Field actions')}">
+        <button class="deck-side-btn" data-act="scanFromHome" type="button">
+          <span class="deck-ico">${SCAN_SVG}</span>
+          <span class="deck-lbl">${esc(t.scanBtn)}</span>
         </button>
 
-        <div class="secondary-duo">
-          <button class="duo-btn scan" data-act="scanFromHome" type="button">
-            <span class="duo-ico" aria-hidden="true">📷</span>
-            <strong>${esc(t.scanBtn)}</strong>
+        <div class="deck-mic-wrap">
+          <button class="mic-fab" data-act="talk" type="button" aria-label="${esc(t.speakBtn)}">
+            <span class="mic-fab-ring" aria-hidden="true"></span>
+            ${MIC_SVG}
           </button>
-          <button class="duo-btn mix" data-act="openMix" type="button">
-            <span class="duo-ico" aria-hidden="true">🧪</span>
-            <strong>${esc(t.mixBtn)}</strong>
-          </button>
+          <span class="mic-fab-lbl">${esc(t.speakBtn)}</span>
         </div>
+
+        <button class="deck-side-btn" data-act="openMix" type="button">
+          <span class="deck-ico">${MIX_SVG}</span>
+          <span class="deck-lbl">${esc(t.mixBtn)}</span>
+        </button>
       </div>
-
-      <div class="profile-strip">
-        <span>🌾 ${esc(primaryCrops || cropLabel('Potato'))}</span>
-        <span>🛢️ ${defaultTank} ${esc(t.literShort || 'L')}</span>
-        <span>${activeGender() === 'male' ? '👨' : '👩'}</span>
-        ${state.voicePrefs.slow ? '<span>🐢 0.85x</span>' : ''}
-      </div>
-
-      ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
-      <p class="example">💡 ${esc(t.example)}</p>
-
-      <div class="quick-action-row" aria-label="Quick voice shortcuts">
-        <button class="quick-pill" data-act="scanFromHome" type="button">${esc(t.sample8 || '📷 Open Camera')}</button>
-        <button class="quick-pill" data-act="sampleUtterance" data-utterance="${esc(`What type of medicine should I use for ${state.onboarding.primaryCrops?.[0] || 'Potato'} in rainy weather?`)}" type="button">${esc(t.sample9 || '🌾 Crop + Weather Medicine?')}</button>
-        <button class="quick-pill" data-act="openMix" type="button">🧪 ${esc(t.mixBtn)}</button>
-        <button class="quick-pill" data-act="weatherCheck" type="button">🌦️ ${esc(t.navWeather)}</button>
-      </div>
-
-      <details class="samples-drawer">
-        <summary>🗣️ ${esc(t.quickSamplesTitle)}</summary>
-        <div class="sample-chips">
-          ${QUICK_SAMPLES.map((s) => `
-            <button class="sample-chip" data-act="sampleUtterance" data-utterance="${esc(s.utterance)}" type="button">${esc(t[s.labelKey] || s.label)}</button>
-          `).join('')}
-        </div>
-      </details>
-
-      ${recentCard()}
     </section>`;
 }
 
@@ -939,18 +1011,36 @@ function listeningView() {
   const t = pack();
   const isDemo = state.isDemo;
   return `
-    <section class="hero hero-listen">
-      ${renderAvatar('listening', t.avatarListen, activeGender())}
-      <span class="pill ${isDemo ? 'amber' : 'blue'}">
-        <span class="live-dot" aria-hidden="true"></span>
-        ${isDemo ? esc(t.demoVoiceBadge || 'DEMO VOICE') : esc(t.listening)}
-      </span>
-      ${state.question ? `<p class="ask-text">${esc(state.question)}</p>` : `<p class="ask-text small">${esc(t.speakNow)}</p>`}
-      <div class="live-transcript ${state.interim ? 'has-text' : ''}" id="liveTranscript" role="status">
-        ${esc(state.interim || t.speakNow)}
+    <section class="hero hero-listen voice-stage is-recording">
+      <div class="voice-stage-center">
+        ${renderAvatar('listening', t.avatarListen, activeGender())}
+        <span class="pill ${isDemo ? 'amber' : 'blue'}">
+          <span class="live-dot" aria-hidden="true"></span>
+          ${isDemo ? esc(t.demoVoiceBadge || 'DEMO VOICE') : esc(t.listening)}
+        </span>
+        <div class="live-transcript ${state.interim ? 'has-text' : ''}" id="liveTranscript" role="status">
+          ${esc(state.interim || state.question || t.speakNow)}
+        </div>
       </div>
-      <p class="example">💡 ${esc(t.example)}</p>
-      <button class="btn danger" data-act="stopListen" type="button">✕ ${esc(t.cancel)}</button>
+
+      <div class="thumb-deck">
+        <button class="deck-side-btn" data-act="scanFromHome" type="button">
+          <span class="deck-ico">${SCAN_SVG}</span>
+          <span class="deck-lbl">${esc(t.scanBtn)}</span>
+        </button>
+
+        <div class="deck-mic-wrap">
+          <button class="mic-fab is-stop" data-act="stopListen" type="button" aria-label="${esc(t.cancel)}">
+            <span aria-hidden="true">✕</span>
+          </button>
+          <span class="mic-fab-lbl">${esc(t.cancel)}</span>
+        </div>
+
+        <button class="deck-side-btn" data-act="openMix" type="button">
+          <span class="deck-ico">${MIX_SVG}</span>
+          <span class="deck-lbl">${esc(t.mixBtn)}</span>
+        </button>
+      </div>
     </section>`;
 }
 
@@ -1008,23 +1098,22 @@ function askView() {
       `}
 
       <div class="row-actions">
-        <button class="btn ghost" data-act="navCrops" type="button">🌾 ${esc(t.navCrops)}</button>
+        <button class="btn ghost" data-act="scanFromHome" type="button">📷 ${esc(t.scanBtn)}</button>
+        <button class="btn ghost" data-act="navCrops" type="button">🌱 ${esc(t.navCrops)}</button>
         <button class="btn ghost" data-act="new" type="button">↺ ${esc(t.newSpray)}</button>
       </div>
     </section>`;
 }
 
-function tankPickerChips(currentTank) {
+function tankPickerChips(currentTank, { compact = false } = {}) {
   const t = pack();
   const tank = Number(currentTank) || 15;
   const unit = t.literShort || 'L';
   return `
-    <div class="tank-switcher" role="group" aria-label="${esc(t.tankSizeLabel || 'Tank size')}">
+    <div class="tank-switcher ${compact ? 'is-inline' : ''}" role="group" aria-label="${esc(t.tankSizeLabel || 'Tank size')}">
       ${[10, 15, 16, 20].map((l) => `
-        <button class="tank-chip ${tank === l ? 'active' : ''}" data-act="setTank" data-tank="${l}" type="button">${l} ${esc(unit)}</button>
+        <button class="tank-chip ${tank === l ? 'active' : ''}" data-act="setTank" data-tank="${l}" type="button">${l}${esc(unit)}</button>
       `).join('')}
-      <button class="tank-chip step" data-act="stepTank" data-delta="-1" type="button" aria-label="-1 ${esc(unit)}">-1${esc(unit)}</button>
-      <button class="tank-chip step" data-act="stepTank" data-delta="1" type="button" aria-label="+1 ${esc(unit)}">+1${esc(unit)}</button>
     </div>
   `;
 }
@@ -1040,49 +1129,41 @@ function confirmView() {
 
   return `
     <section class="confirm">
-      ${renderAvatar(currentAvatarState(), t.confirmStep, activeGender())}
-      <span class="pill amber">${esc(t.confirmStep)}</span>
-      <h2 class="section-title">${esc(state.scanConfirm ? (t.scannedHeading || t.scanDone) : `${t.heard}…`)}</h2>
-
-      ${renderToxicityTriangle(product.toxicity_color || product.toxicity_triangle, state.lang, product.toxicity_triangle)}
-
-      <article class="match-card">
-        <span class="match-icon" aria-hidden="true">🧪</span>
-        <div>
-          <small>${esc(t.chemical)} · ${esc(product.formulation_type || '')} · ${esc(product.moa_group || '')}</small>
-          <strong>${esc(productLabel(product))}</strong>
-          <span>${esc(product.active_ingredient || product.chemical)}${pest ? ` · ${esc(pest)}` : ''}</span>
+      <article class="confirm-gate-card">
+        <div class="confirm-gate-top">
+          <span class="pill amber">${esc(t.confirmStep)}</span>
+          <span class="confirm-source-tag">${esc(state.scanConfirm ? (t.scannedHeading || t.scanDone) : `${t.heard}…`)}</span>
         </div>
+
+        ${renderToxicityTriangle(product.toxicity_color || product.toxicity_triangle, state.lang, product.toxicity_triangle)}
+
+        <div class="confirm-product-block">
+          <small>${esc(product.formulation_type || t.chemical)}${product.moa_group ? ` · ${esc(product.moa_group)}` : ''}</small>
+          <h2>${esc(productLabel(product))}</h2>
+          <p class="confirm-active-ing">${esc(product.active_ingredient || product.chemical)}${pest ? ` · ${esc(pest)}` : ''}</p>
+        </div>
+
+        <div class="confirm-crop-row">
+          <span class="crop-badge-pill">🌱 ${esc(t.crop)}: <strong>${esc(cropLabel(activeCrop))}</strong></span>
+          <span class="crop-badge-pill">🛢️ <strong>${formatNumber(activeTank)} ${esc(t.literShort || 'L')}</strong></span>
+        </div>
+
+        ${inspectionCard(state.scanInspection)}
+        ${tankPickerChips(activeTank, { compact: true })}
       </article>
 
-      ${inspectionCard(state.scanInspection)}
-
-      <div class="slots">
-        <div class="slot">
-          <span class="slot-ico" aria-hidden="true">🌾</span>
-          <div><small>${esc(t.crop)}</small><strong>${esc(cropLabel(activeCrop))}</strong></div>
-        </div>
-        <div class="slot">
-          <span class="slot-ico" aria-hidden="true">🛢️</span>
-          <div><small>${esc(t.tank)}</small><strong>${formatNumber(activeTank)} ${esc(t.literShort || 'L')}</strong></div>
-        </div>
-      </div>
-
-      ${tankPickerChips(activeTank)}
-
-      <p class="confirm-tail">${esc(t.confirmTail)}</p>
-
-      <div class="yesno">
-        <button class="yn yes" data-act="yes" type="button"><span aria-hidden="true">👍</span><span>${esc(t.yes)}</span></button>
-        <button class="yn no" data-act="no" type="button"><span aria-hidden="true">👎</span><span>${esc(t.no)}</span></button>
+      <div class="confirm-cta-stack">
+        <button class="yn yes full-cta" data-act="yes" type="button">${esc(t.confirmYesBtn || `✓ ${t.yes}`)}</button>
+        <button class="yn no-outline full-cta" data-act="no" type="button">${esc(t.confirmNoScanBtn || `✕ ${t.no}`)}</button>
       </div>
 
       <div class="yn-live" id="ynLive" role="status" hidden></div>
       ${state.demoAutoPending ? `<p class="demo-auto">${esc(t.demoAuto)}</p>` : ''}
 
-      <div class="row-actions">
-        <button class="btn ghost" data-act="listenYesNo" type="button">🎤 ${esc(t.sayYesNo)}</button>
-        <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
+      <div class="confirm-aux-row">
+        <button class="aux-link-btn" data-act="listenYesNo" type="button">🎤 ${esc(t.sayYesNo)}</button>
+        <button class="aux-link-btn" data-act="scanFromHome" type="button">📷 ${esc(t.scanBtn)}</button>
+        <button class="aux-link-btn" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
       </div>
       ${state.youSaid ? `<p class="you-said"><span>${esc(t.youSaid)}</span> “${esc(state.youSaid)}”</p>` : ''}
     </section>`;
@@ -1096,65 +1177,63 @@ function safeView() {
   const total = formatNumber(dose.total);
   const unit = unitLabel(dose.unit);
   const date = dateLabel(entry?.safeDateISO);
+  const inTankText = fmt(t.inTankPattern || 'in {tank}L Tank', { tank: formatNumber(dose.tank) });
+  const waitText = fmt(t.waitHarvestPattern || 'Wait {days} Days → Safe Harvest {date}', {
+    days: dose.phiDays,
+    date: date || `${dose.phiDays} ${t.days}`
+  });
 
   return `
-    <section class="result safe">
-      ${renderAvatar(currentAvatarState(), t.labelVerified, activeGender())}
+    <section class="result safe dose-card-view">
+      ${weatherAdvisory ? renderTrafficLightStrip(weatherAdvisory) : ''}
 
-      <div class="result-head">
-        <div class="result-title">
-          <span class="pill green">✓ ${esc(t.labelVerified)}</span>
+      <header class="dose-header">
+        <div class="dose-header-copy">
           <h2>${esc(productLabel(product))}</h2>
-          <p class="sub">${esc(product.active_ingredient)} · ${esc(cropLabel(crop))} · ${formatNumber(dose.tank)} ${esc(t.literShort || 'L')} · ${esc(product.moa_group || '')}</p>
+          <p class="dose-header-sub">
+            <span class="crop-inline-tag">🌱 ${esc(cropLabel(crop))}</span>
+            <span>${esc(product.active_ingredient)}</span>
+            ${product.moa_group ? `<span>· ${esc(product.moa_group)}</span>` : ''}
+          </p>
         </div>
-      </div>
+        ${renderToxicityBadge(product.toxicity_color || product.toxicity_triangle, state.lang)}
+      </header>
 
-      ${renderToxicityTriangle(product.toxicity_color || product.toxicity_triangle, state.lang, product.toxicity_triangle)}
       ${renderResistanceAlert(state.resistance, state.lang, cropLabel, t)}
-      ${weatherAdvisory ? renderTrafficLightCard(weatherAdvisory) : ''}
 
-      <p class="rule-line">🧾 ${esc(dose.sourceCitation || t.labelRule)} · ${esc(doseLine(dose))}</p>
-      ${tankPickerChips(dose.tank)}
+      <article class="dose-hero-box ${dose.useSyringeWarning ? 'is-syringe-alert' : ''}">
+        <div class="dose-hero-main">
+          <div class="dose-number-col">
+            <div class="dose-giant-val">
+              <strong class="tabular-num">${total}</strong><em>${esc(unit)}</em>
+            </div>
+            <span class="dose-tank-sub">${esc(inTankText)}</span>
+            <span class="dose-formula-mini">${esc(formatNumber(dose.perLiter))} ${esc(unit)}/${esc(t.literShort || 'L')}</span>
+          </div>
+          <div class="dose-cap-col">
+            ${renderBottleCapCounter(dose, t)}
+          </div>
+        </div>
 
-      ${dose.useSyringeWarning ? `<p class="syringe-alert">💉 <strong>${esc(t.syringeWarn)}</strong></p>` : ''}
-      ${dose.beeToxic && !weatherAdvisory ? `<p class="warn-box">🐝 <strong>${esc(t.beeWarning)}</strong></p>` : ''}
+        <div class="dose-hero-tanks">
+          ${tankPickerChips(dose.tank, { compact: true })}
+        </div>
+      </article>
 
-      <div class="cards">
-        <article class="card dose">
-          <span class="ico" aria-hidden="true">🧪</span>
-          <small>${esc(t.doseTitle)}</small>
-          <strong class="big">${total}<em>${esc(unit)}</em></strong>
-          <span class="caps">${esc(capsPhrase(dose))}</span>
-          <span class="math">${esc(doseLine(dose))}</span>
-        </article>
-
-        <article class="card phi">
-          <span class="ico" aria-hidden="true">📅</span>
-          <small>${esc(t.phiTitle)}</small>
-          <strong class="big">${dose.phiDays}<em>${esc(t.days)}</em></strong>
-          <span class="caps">${esc(t.safeHarvest)}: <b>${esc(date)}</b></span>
-          <span class="math">⏱️ ${esc(t.reiLabel)}: <b>${dose.reiHours} h</b></span>
-        </article>
-
-        <article class="card safety">
-          <span class="ico" aria-hidden="true">🧤</span>
-          <small>${esc(t.safetyTitle)}</small>
-          <ul>
-            ${(state.lang === 'en' && product.safety_precautions?.length
-              ? product.safety_precautions.slice(0, 3)
-              : [t.safety1, t.safety2, t.safety3]).map((s) => `<li>${esc(s)}</li>`).join('')}
-          </ul>
-        </article>
+      <div class="harvest-wait-pill">
+        <span class="hw-main">⏳ ${esc(waitText)}</span>
+        <span class="hw-rei">REI ${dose.reiHours}h</span>
       </div>
 
-      <div class="row-actions">
-        <button class="btn primary whatsapp-btn" data-act="shareWhatsapp" type="button">${esc(t.safeShareWhatsapp || '📲 Share Mixing Card (WhatsApp)')}</button>
-        <button class="btn danger" data-act="openSosEntry" data-id="${esc(entry?.id || '')}" type="button">${esc(t.safeShowDoctor || '🏥 Show Doctor (SOS 108)')}</button>
-      </div>
+      ${renderPpeTiles(t)}
 
-      <div class="row-actions">
-        <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
-        <button class="btn ghost" data-act="new" type="button">＋ ${esc(t.newSpray)}</button>
+      <div class="dose-actions-stack">
+        <button class="btn primary whatsapp-btn full-cta" data-act="shareWhatsapp" type="button">${esc(t.safeShareWhatsapp || '📲 Share WhatsApp Card')}</button>
+        <div class="dose-secondary-row">
+          <button class="btn ghost slow-hear-btn" data-act="replaySlow" type="button">${esc(t.hearSlowBtn || '🔊 Hear Slow (0.85x)')}</button>
+          <button class="btn ghost icon-action-btn" data-act="openSosEntry" data-id="${esc(entry?.id || '')}" aria-label="${esc(t.safeShowDoctor || 'SOS 108')}" title="${esc(t.safeShowDoctor || 'SOS 108')}" type="button">🏥</button>
+          <button class="btn ghost icon-action-btn" data-act="new" aria-label="${esc(t.newSpray)}" title="${esc(t.newSpray)}" type="button">＋</button>
+        </div>
       </div>
     </section>`;
 }
@@ -1163,43 +1242,37 @@ function bannedView() {
   const t = pack();
   const d = state.danger || {};
   const product = d.product || state.result?.product;
-  const title = d.reason === 'expired'
-    ? (t.expiredStopTitle || 'STOP! EXPIRED BOTTLE')
+  const citation = d.order || product?.restriction_order || '';
+  const headline = d.reason === 'expired'
+    ? (t.expiredStopTitle || 'STOP — EXPIRED BOTTLE')
     : d.reason === 'crop_banned'
       ? fmt(t.cropBanStopPrefix || 'STOP! BANNED ON {crop}', { crop: cropLabel(d.crop) })
-      : d.reason === 'unregistered_crop'
-        ? (t.unregisteredStopTitle || 'UNVERIFIED CROP COMBINATION')
-        : t.bannedTitle;
+      : (t.stopDoNotSpray || 'STOP — DO NOT SPRAY');
 
   return `
-    <section class="result banned danger-fullscreen">
+    <section class="result banned danger-fullscreen" role="alert">
       ${renderAvatar('danger', t.avatarDanger, activeGender())}
 
       <div class="danger-alarm-banner">
-        <span class="pill red">🚨 ${esc(d.reason === 'expired' ? (t.expiredBadge || 'EXPIRED PESTICIDE') : t.bannedTag)}</span>
-        <h2>${esc(title)}</h2>
-        ${product ? `<p class="sub"><strong>${esc(productLabel(product))}</strong> · ${esc(product.active_ingredient || product.chemical || '')}</p>` : ''}
+        <span class="stop-headline-pill">🚨 ${esc(t.stopDoNotSpray || 'STOP — DO NOT SPRAY')}</span>
+        ${headline !== (t.stopDoNotSpray || 'STOP — DO NOT SPRAY') ? `<h2>${esc(headline)}</h2>` : ''}
+        ${product ? `<p class="danger-product-name"><strong>${esc(productLabel(product))}</strong> · ${esc(product.active_ingredient || product.chemical || '')}</p>` : ''}
       </div>
 
       ${product ? renderToxicityTriangle(product.toxicity_color || 'red', state.lang, product.toxicity_triangle) : ''}
 
-      <p class="danger-text">${esc(d.message || t.bannedReason)}</p>
-      ${d.order ? `<p class="rule-line">⚖️ ${esc(d.order)}</p>` : ''}
+      <p class="danger-citation">⚖️ ${esc(citation || d.message || t.bannedReason)}</p>
 
-      <div class="call-card">
-        <small>${esc(t.callKcc)}</small>
-        <strong>${KCC_DISPLAY}</strong>
-        <span>${esc(t.tollFree)}</span>
-        <a class="btn danger call-btn-link" href="tel:${KCC_DIAL}" data-act="call">📞 ${esc(t.callKcc)}</a>
-        <a class="btn ghost call-btn-link" href="tel:${SOS_DIAL}">🚑 ${esc(t.call108)}</a>
-        <button class="btn ghost" data-act="openSos" type="button">${esc(t.bannedShowDoctorCard || '🏥 Show Doctor Emergency Card')}</button>
+      <div class="danger-cta-stack">
+        <a class="btn danger danger-giant-btn call-btn-link" href="tel:${KCC_DIAL}" data-act="call">${esc(t.callKccFull || `📞 Call Kisan Call Centre • ${KCC_DISPLAY}`)}</a>
+        <button class="btn sos-outline-btn danger-giant-btn" data-act="openSos" type="button">${esc(t.doctorAntidoteBtn || '🏥 108 Doctor Antidote Card')}</button>
         <span class="calling" id="callStatus">${esc(state.callStatus)}</span>
       </div>
 
-      <div class="row-actions">
-        <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
-        <button class="btn ghost" data-act="stopSiren" type="button">${esc(t.bannedMuteSiren || '🔇 Mute Siren')}</button>
-        <button class="btn primary" data-act="new" type="button">＋ ${esc(t.newSpray)}</button>
+      <div class="confirm-aux-row">
+        <button class="aux-link-btn" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
+        <button class="aux-link-btn" data-act="stopSiren" type="button">${esc(t.bannedMuteSiren || '🔇 Mute Siren')}</button>
+        <button class="aux-link-btn" data-act="new" type="button">＋ ${esc(t.newSpray)}</button>
       </div>
     </section>`;
 }
@@ -1383,46 +1456,161 @@ function inspectionCard(scan) {
   </aside>`;
 }
 
-function cameraView() {
+function renderLeafTriagePanel() {
   const t = pack();
+  if (state.leafBusy) {
+    return `
+      <aside class="leaf-triage-card is-loading" aria-live="polite">
+        <span class="spinner-inline" aria-hidden="true"></span>
+        <span>${esc(t.leafAnalyzing || 'Checking leaf visual clues…')}</span>
+      </aside>`;
+  }
+  const r = state.leafTriage;
+  if (!r) return '';
+
+  const tr = r.triage || {};
+  const confLabel = String(tr.confidence_level || 'low').toUpperCase();
+  const hasClueMeta = Boolean(tr.crop_guess || tr.visual_clue || tr.suspected_pest_or_disease);
+
+  if (r.status === 'amber_uncertain') {
+    return `
+      <aside class="leaf-triage-card is-amber" role="status" aria-live="polite">
+        <div class="leaf-card-top">
+          <span class="pill amber">${esc(t.leafAmberBadge || '⚠️ Unconfirmed Photo • Dose Blocked')}</span>
+          <span class="leaf-zone-tag">ZONE_2_VISUAL_TRIAGE_CLUE</span>
+        </div>
+        ${hasClueMeta ? `
+          <div class="leaf-obs-grid">
+            ${tr.crop_guess ? `<div><small>${esc(t.leafCropGuessLbl || 'Crop guess')}</small><strong>${esc(tr.crop_guess)}</strong></div>` : ''}
+            ${tr.suspected_pest_or_disease ? `<div><small>${esc(t.leafPestLbl || 'Suspected issue')}</small><strong>${esc(tr.suspected_pest_or_disease)}</strong></div>` : ''}
+            ${tr.visual_clue ? `<div class="is-wide"><small>${esc(t.leafClueLbl || 'Visual clue')}</small><span>${esc(tr.visual_clue)}</span></div>` : ''}
+          </div>
+        ` : ''}
+        <p class="leaf-amber-msg">${esc(r.message)}</p>
+        <div class="row-actions">
+          <a class="btn primary call-btn-link" href="tel:${KCC_DIAL}" data-act="call">📞 ${esc(t.callKccFull || `Call Kisan Call Centre • ${KCC_DISPLAY}`)}</a>
+          <button class="btn ghost" data-act="setScanMode" data-mode="bottle" type="button">${esc(t.leafBackBottleBtn || '📷 Back to Bottle / QR Scan')}</button>
+        </div>
+      </aside>`;
+  }
+
+  return `
+    <aside class="leaf-triage-card is-clue" role="status" aria-live="polite">
+      <div class="leaf-card-top">
+        <span class="pill amber">🍃 ${esc(r.headline || t.leafClueHeader || 'Visual Clue Only — Not a Confirmed Diagnosis')}</span>
+        <span class="leaf-zone-tag">ZONE_2_VISUAL_TRIAGE_CLUE</span>
+      </div>
+
+      <div class="leaf-obs-grid">
+        <div><small>${esc(t.leafCropGuessLbl || 'Crop guess')}</small><strong>${esc(cropLabel(r.matchedCrop))}</strong></div>
+        <div><small>${esc(t.leafPestLbl || 'Suspected issue')}</small><strong>${esc(r.matchedPest || tr.suspected_pest_or_disease)}</strong></div>
+        <div><small>${esc(t.leafConfLbl || 'Confidence')}</small><strong>${esc(confLabel)}</strong></div>
+        ${tr.visual_clue ? `<div class="is-wide"><small>${esc(t.leafClueLbl || 'Visual clue')}</small><span>${esc(tr.visual_clue)}</span></div>` : ''}
+      </div>
+
+      <p class="leaf-advisory-note">${esc(r.message)}</p>
+      <small class="leaf-list-title">${esc(t.leafDiscussTitle || 'Verified CIBRC products to discuss with your agri-officer / dealer (zero dose shown):')}</small>
+      <div class="leaf-products-list">
+        ${(r.verifiedProducts || []).slice(0, 5).map((p) => `
+          <button class="leaf-product-chip" data-act="leafPickProductForConfirm" data-id="${esc(p.id)}" data-crop="${esc(r.matchedCrop || '')}" data-pest="${esc(r.matchedPest || '')}" type="button">
+            <span class="tri-dot ${esc(p.toxicity_color || 'yellow')}" aria-hidden="true"></span>
+            <span class="leaf-product-copy">
+              <strong>${esc(p.displayName)}</strong>
+              <small>${esc(p.active_ingredient)} · ${esc(p.moa_group)}</small>
+            </span>
+            <span class="leaf-gate-pill">Bottle Gate →</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <button class="btn primary full-cta leaf-hard-gate-btn" data-act="leafToBottleGate" type="button">
+        ${esc(t.leafHardGateBtn || '📷 I already have this bottle → Scan / Confirm to get dose')}
+      </button>
+    </aside>`;
+}
+
+function cameraSheetContent() {
+  const t = pack();
+  const isLeaf = state.scanMode === 'leaf';
   const note = state.demoVision ? t.visionDemo : t.aiVisionNote;
   const cameraError = state.cameraBlockedByOrigin ? t.secureContextHint : t.camDenied;
   const candidates = state.ambiguous.length ? state.ambiguous : state.products;
+
   return `
-    <div class="cam-screen" data-cam="${state.cameraState}" data-scan="${state.scanState}">
+    <div class="scan-mode-tabs" role="tablist" aria-label="Scanner mode">
+      <button class="scan-mode-tab ${!isLeaf ? 'active' : ''}" data-act="setScanMode" data-mode="bottle" type="button" role="tab" aria-selected="${!isLeaf}">
+        ${esc(t.bottleTabBtn || '🍾 Bottle / QR Scan')}
+      </button>
+      <button class="scan-mode-tab ${isLeaf ? 'active' : ''}" data-act="setScanMode" data-mode="leaf" type="button" role="tab" aria-selected="${isLeaf}">
+        ${esc(t.leafTabBtn || '🍃 Check Crop Leaf (Beta Clue)')}
+      </button>
+    </div>
+
+    ${isLeaf ? `
+      <h2>🍃 ${esc(t.leafTabBtn || 'Check Crop Leaf (Beta Clue)')}</h2>
+      <p class="leaf-beta-note">🛡️ ${esc(t.leafBetaNote || 'Beta Triage Clue Only — never diagnoses with certainty and never calculates a dose from a leaf photo.')}</p>
+      <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
+
+      <div class="qr-test-row">
+        <label class="sample-chip upload-chip">
+          ${esc(t.leafUploadBtn || '🌿 Upload Leaf Photo')}
+          <input id="leafFileInput" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+        <button class="sample-chip" data-act="simLeafTriage" data-case="potato-blight" type="button">${esc(t.leafDemoMatchBtn || '🥔 Potato Leaf Spots (Demo)')}</button>
+        <button class="sample-chip" data-act="simLeafTriage" data-case="viral-uncertain" type="button">${esc(t.leafDemoUncertainBtn || '🍃 Yellow Curl Leaf (Demo)')}</button>
+      </div>
+
+      ${renderLeafTriagePanel()}
+
+      <div class="row-actions">
+        <button class="btn ghost" data-act="closeCam" type="button">✕ ${esc(t.cancel)}</button>
+        <button class="btn primary" data-act="captureLeafTriage" type="button" ${state.cameraState !== 'live' || state.leafBusy ? 'hidden' : ''}>${esc(t.leafCaptureBtn || '🍃 Capture Leaf Photo (Beta)')}</button>
+        <button class="btn" id="openCamBtn" data-act="openCam" type="button" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
+      </div>
+    ` : `
+      <h2>${esc(state.ambiguous.length && state.ambiguous.length < state.products.length ? t.ambiguousTitle : t.scanBtn)}</h2>
+      <div class="scan-status" id="scanStatus">${esc(scanStatusText())}</div>
+      <div id="scanInspection">${inspectionCard(state.scanInspection)}</div>
+      <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
+
+      <div class="qr-test-row">
+        ${DEMO_QRS.map((q) => `
+          <button class="sample-chip" data-act="simQr" data-qr="${esc(q.payload)}" type="button">${esc(t[q.labelKey] || q.label)}</button>
+        `).join('')}
+        <label class="sample-chip upload-chip">
+          ${esc(t.photoQrChip || '🖼️ Photo QR/Label')}
+          <input id="qrFileInput" type="file" accept="image/*" capture="environment" hidden>
+        </label>
+      </div>
+
+      <div class="packets">${candidates.slice(0, 8).map(packetCard).join('')}</div>
+      <p class="vision-note">${esc(note)}</p>
+      <div class="row-actions">
+        <button class="btn ghost" data-act="closeCam" type="button">✕ ${esc(t.cancel)}</button>
+        <button class="btn primary" data-act="captureScan" type="button" ${state.cameraState !== 'live' ? 'hidden' : ''}>${esc(t.scanCaptureBtn || '📸 Read Bottle Label')}</button>
+        <button class="btn" id="openCamBtn" data-act="openCam" type="button" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
+      </div>
+    `}
+  `;
+}
+
+function cameraView() {
+  const t = pack();
+  const isLeaf = state.scanMode === 'leaf';
+  return `
+    <div class="cam-screen" data-cam="${state.cameraState}" data-scan="${state.scanState}" data-mode="${state.scanMode}">
       <video id="cam" autoplay playsinline muted></video>
       <div class="cam-fallback" aria-hidden="true"></div>
 
       <div class="cam-topbar">
-        <span class="pill amber">📷 ${esc(t.cameraHint)}</span>
+        <span class="pill amber">${isLeaf ? `🍃 ${esc(t.leafTabBtn || 'Check Crop Leaf (Beta Clue)')}` : `📷 ${esc(t.cameraHint)}`}</span>
         <button class="icon-btn cam-close" data-act="closeCam" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
 
       <div class="scan-box" aria-hidden="true"><span class="scan-line"></span></div>
 
-      <div class="cam-sheet">
-        <h2>${esc(state.ambiguous.length && state.ambiguous.length < state.products.length ? t.ambiguousTitle : t.scanBtn)}</h2>
-        <div class="scan-status" id="scanStatus">${esc(scanStatusText())}</div>
-        <div id="scanInspection">${inspectionCard(state.scanInspection)}</div>
-        <p class="cam-note" id="camNote" ${state.cameraState === 'denied' ? '' : 'hidden'}>${esc(cameraError)}</p>
-
-        <div class="qr-test-row">
-          ${DEMO_QRS.map((q) => `
-            <button class="sample-chip" data-act="simQr" data-qr="${esc(q.payload)}" type="button">${esc(t[q.labelKey] || q.label)}</button>
-          `).join('')}
-          <label class="sample-chip upload-chip">
-            ${esc(t.photoQrChip || '🖼️ Photo QR/Label')}
-            <input id="qrFileInput" type="file" accept="image/*" capture="environment" hidden>
-          </label>
-        </div>
-
-        <div class="packets">${candidates.slice(0, 8).map(packetCard).join('')}</div>
-        <p class="vision-note">${esc(note)}</p>
-        <div class="row-actions">
-          <button class="btn ghost" data-act="closeCam" type="button">✕ ${esc(t.cancel)}</button>
-          <button class="btn primary" data-act="captureScan" type="button" ${state.cameraState !== 'live' ? 'hidden' : ''}>${esc(t.scanCaptureBtn || '📸 Read Bottle Label')}</button>
-          <button class="btn" id="openCamBtn" data-act="openCam" type="button" ${state.cameraState === 'live' || state.cameraState === 'starting' ? 'hidden' : ''}>📷 ${esc(t.openCamera)}</button>
-        </div>
+      <div class="cam-sheet" id="camSheet">
+        ${cameraSheetContent()}
       </div>
     </div>`;
 }
@@ -1631,6 +1819,7 @@ function setLanguage(code) {
     if (pA && pB) state.mixResult = checkTankMix(pA, pB, { crop: state.mixCrop || null, lang: code });
   }
   buildLangBar();
+  syncInstallButtons();
   renderOnboarding();
   render();
 }
@@ -2473,7 +2662,7 @@ function showDangerStop({ product = null, crop = null, tank = null, reason = 'ba
     /* noop */
   }
 
-  pulseHaptic([110, 50, 110, 50, 160]);
+  pulseHaptic([120, 80, 120, 80, 200]);
   state.sirenStop = V.startSiren(8000);
   const speechMsg = reason === 'expired'
     ? message
@@ -2490,17 +2679,18 @@ function dialKcc() {
   showToast(state.callStatus, 2600);
 }
 
-function replayCurrent() {
+function replayCurrent(forceSlow = false) {
   const t = pack();
+  const opts = forceSlow ? { slow: true } : {};
   if (state.phase === 'confirm' && state.slots.product) {
-    speak(confirmSentence(state.slots.product, { scanned: state.scanConfirm }));
+    speak(confirmSentence(state.slots.product, { scanned: state.scanConfirm }), opts);
     return;
   }
   if (state.phase === 'safe' && state.result?.dose) {
     speak(doseSpeech(state.result.dose, state.result.product, state.result.tank, {
       weatherAdvisory: state.result.weatherAdvisory,
       resistance: state.resistance
-    }));
+    }), opts);
     return;
   }
   if (state.phase === 'banned') {
@@ -2616,18 +2806,21 @@ function scheduleScan(session, demo, ms) {
   }, ms);
 }
 
-async function startVision(candidates, { demo = false, speakPrompt = null } = {}) {
+async function startVision(candidates, { demo = false, speakPrompt = null, mode = 'bottle' } = {}) {
   const list = candidates?.length ? candidates : state.products;
   if (!list.length) return;
   invalidate();
   stopAudioInput();
   state.phase = 'vision';
+  state.scanMode = mode === 'leaf' ? 'leaf' : 'bottle';
   state.ambiguous = list;
   state.cameraState = 'starting';
   state.cameraBlockedByOrigin = false;
   state.scanState = 'scanning';
   state.scanSource = '';
   state.scanInspection = null;
+  state.leafTriage = null;
+  state.leafBusy = false;
   state.visionBusy = false;
   state.isDemo = demo || state.isDemo;
   state.demoVision = demo;
@@ -2697,19 +2890,140 @@ function attachCamera() {
 function syncVision() {
   const screen = document.querySelector('.cam-screen');
   if (!screen) return;
+  const t = pack();
+  const isLeaf = state.scanMode === 'leaf';
   screen.dataset.cam = state.cameraState;
   screen.dataset.scan = state.scanState;
-  const status = document.getElementById('scanStatus');
-  if (status) status.textContent = scanStatusText();
-  const inspection = document.getElementById('scanInspection');
-  if (inspection) inspection.innerHTML = inspectionCard(state.scanInspection);
-  const note = document.getElementById('camNote');
-  if (note) note.hidden = state.cameraState !== 'denied';
-  const openBtn = document.getElementById('openCamBtn');
-  if (openBtn) openBtn.hidden = state.cameraState === 'live' || state.cameraState === 'starting';
-  const capBtn = screen.querySelector('[data-act="captureScan"]');
-  if (capBtn) capBtn.hidden = state.cameraState !== 'live';
+  screen.dataset.mode = state.scanMode;
+  const topPill = screen.querySelector('.cam-topbar .pill');
+  if (topPill) {
+    topPill.textContent = isLeaf
+      ? `🍃 ${t.leafTabBtn || 'Check Crop Leaf (Beta Clue)'}`
+      : `📷 ${t.cameraHint}`;
+  }
+  const sheet = document.getElementById('camSheet');
+  if (sheet) {
+    sheet.innerHTML = cameraSheetContent();
+  }
   attachCamera();
+}
+
+function logLeafTriageToXray(evalRes, triageInput, providerName) {
+  updateXray({
+    zone: ZONES.ZONE_2_VISUAL_TRIAGE_CLUE,
+    stage1: {
+      provider: providerName,
+      rawInput: `${triageInput.crop_guess || '?'} · ${triageInput.visual_clue || 'leaf photo'} (${triageInput.confidence_level || 'low'})`,
+      phoneticNormalized: `${triageInput.suspected_pest_or_disease || 'unconfirmed'} | viral_or_nutrient=${Boolean(triageInput.looks_viral_or_nutrient)}`,
+      confidence: triageInput.confidence_level === 'high' ? 0.85 : triageInput.confidence_level === 'medium' ? 0.6 : 0.25
+    },
+    stage2: {
+      recordId: evalRes.canListProducts
+        ? evalRes.verifiedProducts.map((p) => p.id).join(', ')
+        : 'TRIAGE_UNCERTAIN_STOP',
+      moaGroup: evalRes.canListProducts
+        ? `${evalRes.matchedCrop} / ${evalRes.matchedPest}`
+        : 'Nutrition / Virus / Low Conf',
+      citation: 'CIBRC Verified Crop+Pest Lookup (Zero Dose)',
+      formula: 'VLM dose math BLOCKED — Bottle Confirmation Gate required',
+      guardrail: 'ZONE_2_VISUAL_TRIAGE_CLUE'
+    }
+  });
+}
+
+async function runLeafTriage({ image = null, demoCase = null } = {}) {
+  if (state.phase !== 'vision' || state.leafBusy) return;
+  state.scanMode = 'leaf';
+  state.leafBusy = true;
+  state.leafTriage = null;
+  syncVision();
+
+  const session = state.session;
+  let triageRaw = null;
+  let providerName = 'Groq Vision Triage (Zero Dose Schema)';
+
+  try {
+    if (demoCase === 'potato-blight') {
+      providerName = 'Leaf Triage Demo (Potato Clue)';
+      triageRaw = {
+        crop_guess: 'Potato',
+        visual_clue: 'Dark brown water-soaked blotches along leaf edges and pale undersides.',
+        suspected_pest_or_disease: 'Late Blight',
+        confidence_level: 'medium',
+        looks_viral_or_nutrient: false,
+        advisory_note: 'Inspect lower leaves in morning light and confirm with an agri-officer or dealer before spraying.'
+      };
+    } else if (demoCase === 'viral-uncertain') {
+      providerName = 'Leaf Triage Demo (Uncertain Viral/Nutrient)';
+      triageRaw = {
+        crop_guess: 'Tomato',
+        visual_clue: 'Upward leaf curling and interveinal yellowing with pale veins.',
+        suspected_pest_or_disease: 'Yellow Leaf Curl / Nutrient Deficiency',
+        confidence_level: 'low',
+        looks_viral_or_nutrient: true,
+        advisory_note: 'Could be whitefly-borne curl virus or magnesium/water stress.'
+      };
+    } else {
+      let leafImage = image;
+      if (!leafImage && state.cameraState === 'live') {
+        leafImage = V.captureFrame(document.getElementById('cam'));
+      }
+      if (state.online && state.server.vision && leafImage) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch('./api/vision', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'leaf_triage',
+              image: leafImage,
+              cropHint: state.slots.crop || state.selectedCropShelf || ''
+            }),
+            signal: controller.signal
+          });
+          if (response.ok) {
+            triageRaw = await response.json();
+          } else {
+            providerName = 'Leaf Triage Offline Fallback';
+          }
+        } catch {
+          providerName = 'Leaf Triage Offline Fallback';
+        } finally {
+          clearTimeout(timer);
+        }
+      } else {
+        providerName = 'Leaf Triage Offline Fallback';
+      }
+    }
+  } finally {
+    if (session !== state.session || state.phase !== 'vision') {
+      state.leafBusy = false;
+      return;
+    }
+  }
+
+  if (!triageRaw) {
+    triageRaw = {
+      crop_guess: state.slots.crop || 'Unknown',
+      visual_clue: 'Could not inspect photo over vision API in offline mode.',
+      suspected_pest_or_disease: 'Unconfirmed',
+      confidence_level: 'low',
+      looks_viral_or_nutrient: false,
+      advisory_note: ''
+    };
+  }
+
+  const evalRes = evaluateLeafTriageSafety(triageRaw, state.products, {
+    lang: state.lang,
+    cropHint: state.slots.crop || state.selectedCropShelf || ''
+  });
+
+  state.leafBusy = false;
+  state.leafTriage = evalRes;
+  logLeafTriageToXray(evalRes, evalRes.triage, providerName);
+  syncVision();
+  speak(evalRes.message);
 }
 
 async function identifyWithAI(videoOrImage = null) {
@@ -2874,7 +3188,10 @@ function closeCamera() {
     }
   }
   state.cameraState = 'idle';
+  state.scanMode = 'bottle';
   state.scanState = 'idle';
+  state.leafTriage = null;
+  state.leafBusy = false;
   state.visionBusy = false;
 }
 
@@ -2898,6 +3215,9 @@ function resetFlow() {
   state.recommendedProducts = [];
   state.recommendedTitle = '';
   state.scanInspection = null;
+  state.leafTriage = null;
+  state.leafBusy = false;
+  state.scanMode = 'bottle';
   state.selectedSosId = null;
   state.activeDemoId = null;
   state.entry = null;
@@ -3053,13 +3373,13 @@ function runJudgeDemo(demoId) {
     const confidor = state.products.find((p) => p.id === 'imidacloprid_17_8_sl');
     const actara = state.products.find((p) => p.id === 'thiamethoxam_25_wg');
     if (confidor && actara) {
-      // Seed Confidor sprayed 9 days ago on Chilli so Actara triggers IRAC 4A trap cleanly
+      // Seed Confidor sprayed 9 days ago on Tomato so Actara (also IRAC 4A) triggers resistance trap cleanly
       const filtered = state.diary.filter((e) => e.id !== 'judge-irac4a-seed');
       state.diary = Store.saveDiary([
         {
           id: 'judge-irac4a-seed',
           createdAt: new Date(Date.now() - 9 * 86400000).toISOString(),
-          crop: 'Chilli',
+          crop: 'Tomato',
           productId: confidor.id,
           product: confidor.brand,
           chemical: confidor.active_ingredient,
@@ -3073,13 +3393,13 @@ function runJudgeDemo(demoId) {
         },
         ...filtered
       ]);
-      state.slots = { crop: 'Chilli', tank: 15, product: actara, pest: 'Thrips' };
+      state.slots = { crop: 'Tomato', tank: 15, product: actara, pest: 'Whitefly' };
       updateXray({
         zone: ZONES.ZONE_1_DETERMINISTIC,
         stage1: {
           provider: 'Judge Demo (21-Day IRAC 4A Trap)',
-          rawInput: 'Chilli + Actara (Confidor sprayed 9 days ago)',
-          phoneticNormalized: 'thiamethoxam_25_wg on chilli',
+          rawInput: 'Tomato + Actara (Confidor sprayed 9 days ago)',
+          phoneticNormalized: 'thiamethoxam_25_wg on tomato',
           confidence: 1
         }
       });
@@ -3144,20 +3464,40 @@ function settingsSheet() {
   const isSlow = state.voicePrefs.slow;
   const gender = state.voicePrefs.gender;
   const farmerGender = activeGender();
+  const dueCount = N.dueReminders(state.diary).length;
 
   let note = t.notifyHint;
   if (permission === 'insecure') note = t.secureContextHint;
   else if (permission === 'denied') note = t.notifyBlocked;
   else if (permission === 'unsupported') note = t.notifyUnsupported;
 
+  const langGrid = LANGS.map((l) => `
+    <button class="sheet-lang-btn ${l.code === state.lang ? 'active' : ''}" data-act="pickLangAndClose" data-lang="${l.code}" type="button">
+      <strong>${esc(l.name)}</strong>
+      <span>${esc(l.english)}</span>
+    </button>
+  `).join('');
+
   return `
     <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
     <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
       <div class="sheet-head">
-        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.settingsTitle)}</h2></div>
+        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.langSelectTitle || t.settingsTitle)}</h2></div>
         <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
       <div class="sheet-body">
+        <div class="sheet-lang-grid" role="group" aria-label="${esc(t.chooseLangAria || 'Choose language')}">
+          ${langGrid}
+        </div>
+
+        <div class="notify-card">
+          <div>
+            <strong>🐢 ${esc(t.speakSlowly)}</strong>
+            <p>${esc(t.speakSlowlyHint)}</p>
+          </div>
+          <button class="switch" data-act="toggleSlowVoice" role="switch" aria-checked="${isSlow}" aria-label="${esc(t.speakSlowly)}" type="button"><span></span></button>
+        </div>
+
         <div class="notify-card">
           <div>
             <strong>👤 ${esc(t.mascotTitle || 'Companion Mascot (Character & Voice)')}</strong>
@@ -3181,19 +3521,13 @@ function settingsSheet() {
         </div>
 
         <div class="notify-card">
-          <div>
-            <strong>🐢 ${esc(t.speakSlowly)}</strong>
-            <p>${esc(t.speakSlowlyHint)}</p>
-          </div>
-          <button class="switch" data-act="toggleSlowVoice" role="switch" aria-checked="${isSlow}" aria-label="${esc(t.speakSlowly)}" type="button"><span></span></button>
-        </div>
-
-        <div class="notify-card">
           <div><strong>🔔 ${esc(t.notifyTitle)}</strong><p>${esc(note)}</p></div>
           <button class="switch" data-act="toggleNotify" role="switch" aria-checked="${enabled}" aria-label="${esc(t.notifyTitle)}" type="button"><span></span></button>
         </div>
 
+        <button class="btn ghost" data-act="notifyPanel" type="button">🔔 ${esc(t.reminders)}${dueCount ? ` (${dueCount})` : ''}</button>
         <button class="btn ghost" data-act="openOnboarding" type="button">🌾 ${esc(t.editProfile)}</button>
+        <button class="btn ghost" data-act="demoToggleFromSheet" type="button">⚡ ${esc(t.demoTitle)}</button>
         <a class="btn ghost call-btn-link" href="./demo-labels">${esc(t.printQrLabelsBtn || '🖨️ Print Stage-Prop QR Labels')}</a>
         <a class="btn ghost call-btn-link" href="./about.html">${esc(t.judgeBriefBtn || 'ℹ️ Judge Brief & Architecture')}</a>
 
@@ -3204,7 +3538,7 @@ function settingsSheet() {
               <strong>${esc(t.installTitle)}</strong>
               <small>${esc(t.installHint)}</small>
             </div>
-            ${state.installPrompt ? `<button class="btn" data-act="install" type="button">${esc(t.installBtn)}</button>` : ''}
+            <button class="btn primary" data-act="install" type="button">${esc(t.installBtn)}</button>
           </div>` : ''}
       </div>
     </section>`;
@@ -3267,15 +3601,46 @@ async function toggleNotifications() {
 }
 
 async function installApp() {
-  if (!state.installPrompt) return;
-  try {
-    state.installPrompt.prompt();
-    await state.installPrompt.userChoice;
-  } catch {
-    /* noop */
+  const t = pack();
+  const deferred = state.installPrompt || window.__spraySathiInstallPrompt;
+  if (deferred && typeof deferred.prompt === 'function') {
+    const promptEvent = deferred;
+    state.installPrompt = null;
+    window.__spraySathiInstallPrompt = null;
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice?.outcome === 'accepted') {
+        showToast(t.installDoneToast || 'Spray Sathi installed on your device!', 4500);
+      } else {
+        showToast(t.installBrowserMenuHint || 'Click the Install icon (⊕) in your browser address bar, or browser menu → "Install Spray Sathi".', 5500);
+      }
+    } catch {
+      showToast(t.installBrowserMenuHint || 'Click the Install icon (⊕) in your browser address bar, or browser menu → "Install Spray Sathi".', 5500);
+    }
+    syncInstallButtons();
+    if (state.sheet) renderSheet();
+    return;
   }
-  state.installPrompt = null;
-  renderSheet();
+
+  if (N.isStandalone()) {
+    showToast(t.installAlreadyToast || 'Spray Sathi is already installed on this device.', 4000);
+    return;
+  }
+  if (!hasSecureBrowserContext()) {
+    showToast(t.secureContextHint || 'Open this app over HTTPS or localhost to install the app.', 6000);
+    return;
+  }
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const isIos = /iPad|iPhone|iPod/i.test(ua) && !window.MSStream;
+  if (isIos) {
+    showToast(t.installIosHint || 'On iPhone/iPad: tap Safari Share (↑) → "Add to Home Screen".', 6500);
+    return;
+  }
+  showToast(
+    t.installBrowserMenuHint || 'Click the Install icon (⊕) in your browser address bar, or browser menu → "Install Spray Sathi".',
+    6500
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -3330,8 +3695,8 @@ function bindEvents() {
     }
   });
 
-  // Triple-tap logo activates hidden Judge X-Ray Audit Drawer
-  document.getElementById('brandLogo')?.addEventListener('click', () => {
+  // Triple-tap logo or netPill activates hidden Judge X-Ray Audit Drawer
+  const onSecretXrayTap = () => {
     const now = Date.now();
     logoTapTimes.push(now);
     while (logoTapTimes.length && now - logoTapTimes[0] > 900) logoTapTimes.shift();
@@ -3342,11 +3707,26 @@ function bindEvents() {
       renderXray();
       showToast(state.xray.enabled ? '🔬 Judge X-Ray Audit Enabled' : 'Judge X-Ray Closed', 2200);
     }
-  });
+  };
+  document.getElementById('brandLogo')?.addEventListener('click', onSecretXrayTap);
+  document.getElementById('netPill')?.addEventListener('click', onSecretXrayTap);
 
   document.addEventListener('change', async (event) => {
+    if (event.target?.id === 'leafFileInput') {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (!file) return;
+      state.leafBusy = true;
+      syncVision();
+      const { image } = await inspectImageFile(file, { decodeQr: false });
+      state.leafBusy = false;
+      await runLeafTriage({ image });
+      return;
+    }
+
     if (event.target?.id === 'qrFileInput') {
       const file = event.target.files?.[0];
+      event.target.value = '';
       if (!file) return;
       state.scanState = 'scanning';
       syncVision();
@@ -3411,7 +3791,11 @@ function bindEvents() {
         startYesNoListening();
         break;
       case 'replay':
-        replayCurrent();
+        replayCurrent(false);
+        break;
+      case 'replaySlow':
+        unlockAudioNow();
+        replayCurrent(true);
         break;
       case 'new':
       case 'navHome':
@@ -3584,7 +3968,43 @@ function bindEvents() {
         openSheet('notifications');
         break;
       case 'settingsPanel':
+      case 'openLangSheet':
         openSheet('settings');
+        break;
+      case 'pickLangAndClose':
+        pulseHaptic(20);
+        setLanguage(target.dataset.lang);
+        closeSheet();
+        break;
+      case 'quickPickLang': {
+        const langCode = target.dataset.lang;
+        if (langCode && STRINGS[langCode]) {
+          pulseHaptic(20);
+          unlockAudioNow();
+          state.lang = langCode;
+          state.onboardingDraft.language = langCode;
+          state.onboarding = Store.saveOnboarding({
+            ...state.onboarding,
+            language: langCode,
+            defaultTankLiters: state.onboarding.defaultTankLiters || 15,
+            completed: true
+          });
+          state.onboardingOpen = false;
+          state.onboardingFullModal = false;
+          buildLangBar();
+          renderOnboarding();
+          render();
+          if (!state.greeted) {
+            state.greeted = true;
+            speak(pack().greeting);
+          }
+        }
+        break;
+      }
+      case 'demoToggleFromSheet':
+        closeSheet();
+        state.demoOpen = true;
+        syncDemoUI();
         break;
       case 'closeSheet':
         closeSheet();
@@ -3615,6 +4035,7 @@ function bindEvents() {
         break;
       case 'openOnboarding':
         closeSheet();
+        state.onboardingFullModal = true;
         state.onboardingStep = 1;
         state.onboardingDraft = { ...state.onboarding };
         state.onboardingOpen = true;
@@ -3674,6 +4095,7 @@ function bindEvents() {
         preloadAvatarSet(fg);
         state.selectedCropShelf = state.onboarding.primaryCrops?.[0] || 'Potato';
         state.onboardingOpen = false;
+        state.onboardingFullModal = false;
         buildLangBar();
         renderOnboarding();
         render();
@@ -3749,6 +4171,58 @@ function bindEvents() {
       case 'scanFromHome':
         startVision(state.products, { demo: false, speakPrompt: pack().cameraHint });
         break;
+      case 'setScanMode': {
+        const nextMode = target.dataset.mode === 'leaf' ? 'leaf' : 'bottle';
+        state.scanMode = nextMode;
+        if (nextMode === 'bottle' && state.cameraState === 'live') {
+          startQrContinuousLoop(state.session);
+        } else {
+          clearTimer('qrLoop');
+        }
+        syncVision();
+        break;
+      }
+      case 'captureLeafTriage':
+        await runLeafTriage();
+        break;
+      case 'simLeafTriage':
+        await runLeafTriage({ demoCase: target.dataset.case || 'potato-blight' });
+        break;
+      case 'leafToBottleGate': {
+        const leafRes = state.leafTriage;
+        const ids = new Set((leafRes?.verifiedProducts || []).map((p) => p.id));
+        const matchedFull = state.products.filter((p) => ids.has(p.id));
+        if (leafRes?.matchedCrop) state.slots.crop = leafRes.matchedCrop;
+        if (leafRes?.matchedPest) state.slots.pest = leafRes.matchedPest;
+        state.ambiguous = matchedFull.length ? matchedFull : state.products;
+        state.scanMode = 'bottle';
+        state.scanState = state.cameraState === 'live' ? 'scanning' : 'fallback';
+        syncVision();
+        if (state.cameraState === 'live') startQrContinuousLoop(state.session);
+        showToast(pack().leafBackBottleBtn || 'Scan or tap your bottle to open the Confirmation Gate', 3500);
+        break;
+      }
+      case 'leafPickProductForConfirm': {
+        const prod = state.products.find((p) => p.id === target.dataset.id);
+        if (prod) {
+          if (target.dataset.crop) state.slots.crop = target.dataset.crop;
+          if (target.dataset.pest) state.slots.pest = target.dataset.pest;
+          const gate = validateExpiryAndBan(state.scanInspection, prod, new Date(), state.slots.crop);
+          if (gate.blocked) {
+            showDangerStop({
+              product: prod,
+              crop: state.slots.crop,
+              tank: state.slots.tank,
+              reason: gate.reason,
+              order: gate.order,
+              message: gate.message
+            });
+            return;
+          }
+          showConfirm(prod, { scanned: false });
+        }
+        break;
+      }
       case 'simQr':
         if (target.dataset.qr) handleDecodedQr(target.dataset.qr, 'Stage QR Tap');
         break;

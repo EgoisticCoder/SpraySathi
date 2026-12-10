@@ -17,6 +17,7 @@ import {
   providerStatus,
   synthesize,
   transcribe,
+  triageCropLeaf,
   ttsCacheStats
 } from './lib/providers.js';
 
@@ -403,11 +404,14 @@ async function handleApi(req, res, url) {
     return true;
   }
 
-  if (url.pathname === '/api/vision' && req.method === 'POST') {
+  if ((url.pathname === '/api/vision' || url.pathname === '/api/vision/leaf-triage') && req.method === 'POST') {
     if (limited(req, res, 'vision', 15, 60_000)) return true;
     try {
       const body = await readJson(req, 5 * 1024 * 1024);
-      const result = await identifyPacket({ image: body.image, candidates: body.candidates, qrText: body.qrText });
+      const isLeafTriage = url.pathname === '/api/vision/leaf-triage' || body?.mode === 'leaf_triage';
+      const result = isLeafTriage
+        ? await triageCropLeaf({ image: body.image, cropHint: body.cropHint })
+        : await identifyPacket({ image: body.image, candidates: body.candidates, qrText: body.qrText });
       sendJson(res, 200, result);
     } catch (error) {
       if (error.status === 413) {

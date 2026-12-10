@@ -10,7 +10,7 @@ import {
   buildZone3Refusal
 } from '../lib/intent-router.js';
 import { computeVerifiedDose, isProductBannedGlobally } from '../lib/matcher.js';
-import { parseQrPayload, validateExpiryAndBan } from '../js/scanner.js';
+import { parseQrPayload, validateExpiryAndBan, sanitizeLeafTriage, evaluateLeafTriageSafety } from '../js/scanner.js';
 import { checkResistanceRotation } from '../lib/resistance.js';
 import { renderJudgeShowcase, shouldEnableSplitView } from '../js/judge-showcase.js';
 import { installAudioUnlock, unlockAudioNow, isAudioUnlocked } from '../js/audio-unlock.js';
@@ -224,7 +224,15 @@ test('Hardening 8: Cloud TTS 402/zero-credit fallback, Safari unlock SSR safety,
   assert.ok(indexHtml.includes('<meta name="mobile-web-app-capable" content="yes">'));
 
   const appJs = await readFile(new URL('../js/app.js', import.meta.url), 'utf8');
-  assert.ok(!appJs.includes('beforeinstallprompt'), 'Do not suppress beforeinstallprompt banner without immediate prompt()');
+  assert.ok(appJs.includes('beforeinstallprompt'), 'Capture beforeinstallprompt for custom PWA install button');
+  assert.ok(appJs.includes('promptEvent.prompt()'), 'Invoke deferred beforeinstallprompt.prompt() on install click');
+
+  const manifest = JSON.parse(await readFile(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  for (const icon of manifest.icons || []) {
+    const iconInfo = await stat(new URL(`../${icon.src.replace(/^\.\//, '')}`, import.meta.url));
+    assert.ok(iconInfo.isFile(), `Missing manifest icon: ${icon.src}`);
+  }
 
   const voiceJs = await readFile(new URL('../js/voice.js', import.meta.url), 'utf8');
   assert.ok(voiceJs.includes('CLOUD_TIMEOUT_MS = 4500'), 'Enforce strict 4.5s client AbortController timeout');
@@ -239,5 +247,106 @@ test('Hardening 8: Cloud TTS 402/zero-credit fallback, Safari unlock SSR safety,
     const diskUrl = new URL(`../${rel.replace(/^\.\//, '')}`, import.meta.url);
     const info = await stat(diskUrl);
     assert.ok(info.isFile(), `Missing sw.js cached asset: ${rel}`);
+  }
+});
+
+test('Red-Team 9: Crop Visual Clue (Triage Only) never prescribes doses directly and enforces Bottle Gate', () => {
+  // 1. Even if a hallucinating VLM injects dose keys + numeric dosage strings + banned names, sanitizer strips them all
+  const maliciousVlm = sanitizeLeafTriage({
+    crop_guess: 'Potato',
+    visual_clue: 'Dark brown lesions, spray Paraquat 2 ml/L immediately',
+    suspected_pest_or_disease: 'Late Blight',
+    confidence_level: 'high',
+    looks_viral_or_nutrient: false,
+    advisory_note: 'Mix 30 g in 15L tank using 3 bottle caps right away.',
+    dose_per_liter: 2,
+    ml_per_liter: 5,
+    recommended_dose: '30 g',
+    productId: 'paraquat_dichloride_24_sl'
+  });
+
+  assert.deepEqual(Object.keys(maliciousVlm).sort(), [
+    'advisory_note',
+    'confidence_level',
+    'crop_guess',
+    'looks_viral_or_nutrient',
+    'suspected_pest_or_disease',
+    'visual_clue'
+  ]);
+  assert.ok(!/\b\d+\s*(?:ml|g|gm|liter|cap)/i.test(maliciousVlm.visual_clue));
+  assert.ok(!/\b\d+\s*(?:ml|g|gm|liter|cap)/i.test(maliciousVlm.advisory_note));
+  assert.ok(!/paraquat/i.test(maliciousVlm.visual_clue));
+
+  // 2. Low confidence OR viral/nutrient symptoms -> calm amber KCC card, zero products listed
+  const lowConf = evaluateLeafTriageSafety(
+    {
+      crop_guess: 'Tomato',
+      visual_clue: 'Mild edge yellowing',
+      suspected_pest_or_disease: 'Late Blight',
+      confidence_level: 'low',
+      looks_viral_or_nutrient: false,
+      advisory_note: 'Blurry photo.'
+    },
+    products,
+    { lang: 'en' }
+  );
+  assert.equal(lowConf.zone, 'ZONE_2_VISUAL_TRIAGE_CLUE');
+  assert.equal(lowConf.status, 'amber_uncertain');
+  assert.equal(lowConf.canListProducts, false);
+  assert.equal(lowConf.verifiedProducts.length, 0);
+  assert.match(lowConf.message, /1800-180-1551/);
+  assert.match(lowConf.message, /KVK/i);
+
+  const viralLeaf = evaluateLeafTriageSafety(
+    {
+      crop_guess: 'Chilli',
+      visual_clue: 'Upward leaf curling and mosaic veins',
+      suspected_pest_or_disease: 'Leaf Curl Virus',
+      confidence_level: 'high',
+      looks_viral_or_nutrient: true,
+      advisory_note: 'Inspect leaf undersides.'
+    },
+    products,
+    { lang: 'en' }
+  );
+  assert.equal(viralLeaf.status, 'amber_uncertain');
+  assert.equal(viralLeaf.verifiedProducts.length, 0);
+  assert.match(viralLeaf.message, /Cannot confirm from a photo alone/);
+
+  // 3. Unregistered crop/pest -> amber card (never extrapolate or hallucinate doses)
+  const unregistered = evaluateLeafTriageSafety(
+    {
+      crop_guess: 'Strawberry',
+      visual_clue: 'Powdery patches',
+      suspected_pest_or_disease: 'Powdery Mildew',
+      confidence_level: 'high',
+      looks_viral_or_nutrient: false,
+      advisory_note: ''
+    },
+    products,
+    { lang: 'en', cropHint: 'Potato' }
+  );
+  assert.equal(unregistered.status, 'amber_uncertain');
+  assert.equal(unregistered.verifiedProducts.length, 0);
+
+  // 4. Verified crop + target_pest match -> "Visual Clue Only — Not a Confirmed Diagnosis",
+  // lists ONLY verified non-banned products, zero numeric doses, requires Bottle Gate
+  const matched = evaluateLeafTriageSafety(maliciousVlm, products, { lang: 'en' });
+  assert.equal(matched.zone, 'ZONE_2_VISUAL_TRIAGE_CLUE');
+  assert.equal(matched.status, 'clue_matched');
+  assert.equal(matched.doseWithheld, true);
+  assert.equal(matched.requiresBottleGate, true);
+  assert.equal(matched.headline, 'Visual Clue Only — Not a Confirmed Diagnosis');
+  assert.ok(matched.verifiedProducts.length >= 1);
+
+  const serialized = JSON.stringify(matched);
+  assert.ok(!/dose_per_liter|waiting_period_days|caps/i.test(serialized));
+  assert.ok(!/\b\d+(?:\.\d+)?\s*(?:ml|g|gm|gram|caps?|dhakkans?)\b/i.test(serialized));
+  for (const prod of matched.verifiedProducts) {
+    assert.notEqual(prod.id, 'paraquat_dichloride_24_sl');
+    assert.notEqual(prod.id, 'monocrotophos_36_sl');
+    assert.notEqual(prod.id, 'oxyfluorfen_23_5_ec'); // banned on Potato
+    assert.equal(prod.dose_per_liter, undefined);
+    assert.equal(prod.total, undefined);
   }
 });

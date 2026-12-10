@@ -10,6 +10,22 @@
  */
 
 import { checkCropRestriction, findProducts, isProductBannedGlobally, normalize } from '../lib/matcher.js';
+import {
+  LEAF_TRIAGE_SCHEMA_KEYS,
+  ZONES,
+  evaluateLeafTriage,
+  parseLeafTriageResult
+} from '../lib/safety-guard.js';
+
+export { LEAF_TRIAGE_SCHEMA_KEYS, ZONES };
+
+export function sanitizeLeafTriage(raw) {
+  return parseLeafTriageResult(raw);
+}
+
+export function evaluateLeafTriageSafety(rawTriage, products = [], { lang = 'en', cropHint = '' } = {}) {
+  return evaluateLeafTriage({ triage: rawTriage, products, lang, cropHint });
+}
 
 const LEGACY_ID_MAP = {
   'dithane-m45': 'mancozeb_75_wp',
@@ -494,7 +510,7 @@ export async function decodeQrFromVideo(video) {
 /**
  * Decodes QR/barcode and crisp high-res JPEG from an uploaded/captured image File.
  */
-export async function inspectImageFile(file) {
+export async function inspectImageFile(file, { decodeQr = true } = {}) {
   if (!file || typeof document === 'undefined') return { image: null, qrText: null };
   const url = URL.createObjectURL(file);
   try {
@@ -505,23 +521,25 @@ export async function inspectImageFile(file) {
       el.src = url;
     });
 
-    const detector = await getBarcodeDetector();
-    if (detector) {
-      try {
-        const codes = await detector.detect(img);
-        const found = codes?.find((c) => c?.rawValue)?.rawValue?.slice(0, 600);
-        if (found) {
-          const maxW = 1024;
-          const scale = Math.min(1, maxW / (img.naturalWidth || 1024));
-          const w = Math.round((img.naturalWidth || 1024) * scale);
-          const h = Math.round((img.naturalHeight || 1024) * scale);
-          const canvas = getScanCanvas(w, h);
-          const ctx = canvas?.getContext('2d');
-          ctx?.drawImage(img, 0, 0, w, h);
-          return { image: canvas ? canvas.toDataURL('image/jpeg', 0.86) : null, qrText: found };
+    if (decodeQr) {
+      const detector = await getBarcodeDetector();
+      if (detector) {
+        try {
+          const codes = await detector.detect(img);
+          const found = codes?.find((c) => c?.rawValue)?.rawValue?.slice(0, 600);
+          if (found) {
+            const maxW = 1024;
+            const scale = Math.min(1, maxW / (img.naturalWidth || 1024));
+            const w = Math.round((img.naturalWidth || 1024) * scale);
+            const h = Math.round((img.naturalHeight || 1024) * scale);
+            const canvas = getScanCanvas(w, h);
+            const ctx = canvas?.getContext('2d');
+            ctx?.drawImage(img, 0, 0, w, h);
+            return { image: canvas ? canvas.toDataURL('image/jpeg', 0.86) : null, qrText: found };
+          }
+        } catch {
+          /* fallback to jsQR */
         }
-      } catch {
-        /* fallback to jsQR */
       }
     }
 
@@ -535,9 +553,11 @@ export async function inspectImageFile(file) {
     ctx.drawImage(img, 0, 0, w, h);
 
     let qrText = null;
-    const jsQR = globalThis.jsQR;
-    if (typeof jsQR === 'function') {
-      qrText = tryJsQrDecode(jsQR, ctx.getImageData(0, 0, w, h), w, h);
+    if (decodeQr) {
+      const jsQR = globalThis.jsQR;
+      if (typeof jsQR === 'function') {
+        qrText = tryJsQrDecode(jsQR, ctx.getImageData(0, 0, w, h), w, h);
+      }
     }
     const image = canvas.toDataURL('image/jpeg', 0.86);
     return { image, qrText };

@@ -30,12 +30,51 @@ export const CROP_CARDS = [
   { id: 'Mustard', icon: '🌼' }
 ];
 
+export const QUICK_GATE_LANGS = [
+  { code: 'hi', native: 'हिंदी', sub: 'Hindi' },
+  { code: 'bn', native: 'বাংলা', sub: 'Bengali' },
+  { code: 'mr', native: 'मराठी', sub: 'Marathi' },
+  { code: 'te', native: 'తెలుగు', sub: 'Telugu' },
+  { code: 'hinglish', native: 'Hinglish', sub: 'Hindi + English' },
+  { code: 'en', native: 'English', sub: 'English' },
+  { code: 'ta', native: 'தமிழ்', sub: 'Tamil' }
+];
+
 export const TANK_PRESETS = [15, 16, 20];
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[ch]));
+}
+
+/**
+ * Zero-Friction First-Open Gate:
+ * Single clean screen of large native-script language buttons.
+ * One tap sets the language, sets default 15L tank, and lands immediately on Home Voice Stage.
+ */
+export function renderFirstOpenLanguageGate(selectedLang = '') {
+  const buttons = QUICK_GATE_LANGS.map((l, idx) => `
+    <button class="lang-gate-btn ${selectedLang === l.code ? 'selected' : ''} ${idx === QUICK_GATE_LANGS.length - 1 && QUICK_GATE_LANGS.length % 2 === 1 ? 'is-wide' : ''}"
+      data-act="quickPickLang" data-lang="${l.code}" type="button">
+      <strong>${esc(l.native)}</strong>
+      <span>${esc(l.sub)}</span>
+    </button>
+  `).join('');
+
+  return `
+    <div class="welcome-card welcome-gate" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+      <div class="gate-brand">
+        <img class="gate-avatar" src="./brand/avatar/female-idle.webp" alt="" width="64" height="64">
+        <div>
+          <span class="gate-eyebrow">SPRAY SATHI · स्प्रे साथी</span>
+          <h2 id="welcomeTitle">अपनी भाषा चुनें · Choose Language</h2>
+        </div>
+      </div>
+      <div class="lang-gate-grid">${buttons}</div>
+      <p class="gate-foot">100% Offline • Zero Login • 15L Default Tank</p>
+    </div>
+  `;
 }
 
 export function renderOnboardingModal({ step, draft, strings, cropLabelFn, micSupported }) {
