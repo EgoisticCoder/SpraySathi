@@ -1,3 +1,26 @@
+fetch('./data/safety-stats.json', { cache: 'no-store' })
+  .then((res) => (res.ok ? res.json() : null))
+  .then((stats) => {
+    if (!stats || typeof stats !== 'object') return;
+    const map = {
+      verified_records: stats.verified_records,
+      total_crop_combinations: stats.total_crop_combinations,
+      banned_guards: stats.banned_guards,
+      crop_conditional_products: stats.crop_conditional_products,
+      tank_mix_rules: stats.tank_mix_rules,
+      tests_badge: stats.safety_tests_passing && stats.safety_tests_total
+        ? `${stats.safety_tests_passing}/${stats.safety_tests_total} Safety Tests Passing`
+        : null
+    };
+    for (const [key, val] of Object.entries(map)) {
+      if (val == null) continue;
+      document.querySelectorAll(`[data-stat="${key}"]`).forEach((el) => {
+        el.textContent = String(val);
+      });
+    }
+  })
+  .catch(() => {});
+
 document.getElementById('sourceSearch').addEventListener('submit', async (event) => {
   event.preventDefault();
   const query = document.getElementById('sourceQuery').value.trim();

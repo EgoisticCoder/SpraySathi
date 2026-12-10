@@ -5,7 +5,7 @@
  *  - Stage 1 (AI / Probabilistic): Sarvam STT/TTS, Web Speech fallback, Groq Vision OCR, jsQR.
  *  - Stage 2 (Deterministic / Zero-LLM): Verified CIBRC/Gazette JSON, dosage arithmetic,
  *    crop-conditional hard blocks, expiry/ban gate, 21-day IRAC/FRAC resistance rotation,
- *    35-pair tank-mix + WALES order, and 3-state weather traffic light.
+ *    36-pair tank-mix + WALES order, and 3-state weather traffic light.
  */
 
 import { LANGS, STRINGS, getLang, fmt } from './i18n.js';
@@ -3021,7 +3021,10 @@ async function runLeafTriage({ image = null, demoCase = null } = {}) {
 
   state.leafBusy = false;
   state.leafTriage = evalRes;
-  logLeafTriageToXray(evalRes, evalRes.triage, providerName);
+  const resolvedProvider = triageRaw?.model
+    ? `Groq Vision (${triageRaw.model})`
+    : providerName;
+  logLeafTriageToXray(evalRes, evalRes.triage, resolvedProvider);
   syncVision();
   speak(evalRes.message);
 }

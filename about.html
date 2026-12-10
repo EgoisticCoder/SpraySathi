@@ -69,6 +69,7 @@
     <span class="eyebrow-tag">SCALER × WISPR FLOW NATIONAL FINALE • EXECUTIVE BRIEF</span>
     <h1>Zero-Typing, Neuro-Symbolic Pesticide Safety for India’s 14 Crore Smallholders.</h1>
     <p>When a farmer holds a pesticide sachet in wet, gloved hands under field sunlight, typing English search queries fails — and hallucinating an LLM dose can destroy a harvest or take a life. Spray Sathi separates vernacular AI comprehension from 100% deterministic CIBRC safety math.</p>
+    <p class="bias-callout" id="liveAboutStats">Verified Ledger: <span data-stat="verified_records">18</span> CIBRC Chemicals · <span data-stat="total_crop_combinations">60</span> Crop-Chemical Records · <span data-stat="tank_mix_rules">36</span> Tank-Mix Rules · <span data-stat="tests_badge">67/67 Safety Tests Passing</span> · 0% AI Dosage Math</p>
   </header>
 
   <section class="pitch-section">
@@ -107,18 +108,18 @@
         <ul>
           <li><strong>Sarvam Saaras v4 STT:</strong> Code-mixed Hindi, Bengali, Marathi, Telugu, Tamil &amp; Hinglish recognition with 50 agricultural keyterms.</li>
           <li><strong>Sarvam Bulbul v4-Flash TTS:</strong> Natural Indian male/female voices + 0.85x slow toggle for older farmers.</li>
-          <li><strong>Groq Vision + Bundled jsQR:</strong> Label OCR &amp; offline QR decoding (SS1, GS1, manufacturer QR).</li>
-          <li><strong>Intent Guardrail:</strong> Strips/refuses any numerical dosage text in general agronomy Q&amp;A.</li>
+          <li><strong>Groq Vision (<code>qwen/qwen3.8-27b</code>) + Bundled jsQR:</strong> Label OCR, offline QR decoding (SS1, GS1, manufacturer QR), and guardrailed Crop Visual Clue leaf triage (clue only — never computes a dose).</li>
+          <li><strong>Intent &amp; Visual Guardrails:</strong> Strips/refuses any numerical dosage text in general agronomy Q&amp;A and visual leaf triage, routing leaf clues through KCC 1800-180-1551 or the Bottle Confirmation Gate.</li>
         </ul>
       </div>
       <div class="neuro-arrow" aria-hidden="true">→</div>
       <div class="neuro-stage det">
         <h3>Stage 2: Deterministic Kernel (Zero-LLM)</h3>
         <ul>
-          <li><strong>Verified CIBRC / Gazette JSON:</strong> 18 chemicals, 60 crop-chemical records with citations &amp; MoA codes.</li>
-          <li><strong>Hard Blocks:</strong> National bans (Monocrotophos, Paraquat, Phorate) &amp; crop-conditional blocks (Mancozeb on Guava, Goal on Potato).</li>
+          <li><strong>Verified CIBRC / Gazette JSON:</strong> <span data-stat="verified_records">18</span> chemicals, <span data-stat="total_crop_combinations">60</span> crop-chemical records with citations &amp; MoA codes.</li>
+          <li><strong>Hard Blocks:</strong> <span data-stat="banned_guards">4</span> national/vegetable bans (Monocrotophos, Paraquat, Phorate, Malathion vegetables) &amp; <span data-stat="crop_conditional_products">12</span> crop-conditional block guards (Mancozeb on Guava/Jowar/Tapioca, Goal on Potato).</li>
           <li><strong>Expiry Gate:</strong> Compares scanned expiry against local calendar date → Full-Screen Red Stop Alarm.</li>
-          <li><strong>IRAC/FRAC &amp; WALES Engines:</strong> 21-day resistance rotation + 35-pair tank-mix &amp; WALES mixing order.</li>
+          <li><strong>IRAC/FRAC &amp; WALES Engines:</strong> 21-day resistance rotation + <span data-stat="tank_mix_rules">36</span>-pair tank-mix matrix &amp; WALES mixing order.</li>
         </ul>
       </div>
     </div>

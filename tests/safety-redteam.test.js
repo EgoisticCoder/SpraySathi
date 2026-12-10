@@ -156,7 +156,7 @@ test('Red-Team 6: Zone 2 post-filter blocks injected numeric dosage string and s
   }
 });
 
-test('Hardening 7: Desktop Judge Split-View vs Mobile Farmer Mode gating and live showcase rendering', () => {
+test('Hardening 7: Desktop Judge Split-View vs Mobile Farmer Mode gating and live showcase rendering', async () => {
   const prevWin = globalThis.window;
   try {
     globalThis.window = { innerWidth: 1440, location: { search: '' } };
@@ -193,6 +193,20 @@ test('Hardening 7: Desktop Judge Split-View vs Mobile Farmer Mode gating and liv
   for (const demo of ['slang', 'bannedQr', 'resistance', 'redteam']) {
     assert.ok(html.includes(`data-demo="${demo}"`), `Missing demo button ${demo}`);
   }
+
+  // Verify 1:1 quantitative parity across safety-stats.json, README.md, and about.html
+  const statsJson = JSON.parse(await readFile(new URL('../data/safety-stats.json', import.meta.url), 'utf8'));
+  const aboutHtml = await readFile(new URL('../about.html', import.meta.url), 'utf8');
+  const aboutText = aboutHtml.replace(/<[^>]+>/g, '');
+  const readmeMd = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  assert.equal(statsJson.verified_records, products.length);
+  assert.ok(aboutText.includes(`${statsJson.verified_records} CIBRC`), 'about.html must match verified_records');
+  assert.ok(aboutText.includes(`${statsJson.tank_mix_rules}-pair`), 'about.html must match tank_mix_rules');
+  assert.ok(aboutText.includes(`${statsJson.safety_tests_passing}/${statsJson.safety_tests_total}`), 'about.html must match test count');
+  assert.ok(readmeMd.includes(`**${statsJson.verified_records}**`), 'README.md must match verified_records');
+  assert.ok(readmeMd.includes(`**${statsJson.total_crop_combinations}**`), 'README.md must match total_crop_combinations');
+  assert.ok(readmeMd.includes(`**${statsJson.tank_mix_rules}**`), 'README.md must match tank_mix_rules');
+  assert.ok(readmeMd.includes(`**${statsJson.safety_tests_passing}/${statsJson.safety_tests_total}**`), 'README.md must match test count');
 });
 
 test('Hardening 8: Cloud TTS 402/zero-credit fallback, Safari unlock SSR safety, PWA meta & sw.js SHELL integrity', async () => {

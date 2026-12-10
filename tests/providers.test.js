@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cacheKey, parseVisionResult, speechConfig, triageCropLeaf } from '../lib/providers.js';
+import { cacheKey, parseVisionResult, providerStatus, speechConfig, triageCropLeaf } from '../lib/providers.js';
 import { parseLeafTriageResult } from '../lib/safety-guard.js';
 import { daysUntil, dueReminders, upcomingReminders } from '../js/notifications.js';
 
@@ -76,8 +76,9 @@ test('daysUntil works on the local calendar day', () => {
   assert.equal(daysUntil('2026-11-20T23:00:00+05:30', now), -1);
 });
 
-test('triageCropLeaf and parseLeafTriageResult sanitize 6-key schema and reject dosage leaks', () => {
+test('triageCropLeaf and parseLeafTriageResult use configured Qwen3.8 27b vision model, sanitize 6-key schema, and reject dosage leaks', () => {
   assert.equal(typeof triageCropLeaf, 'function');
+  assert.equal(providerStatus().models.vision, process.env.GROQ_VISION_MODEL || 'qwen/qwen3.8-27b');
   const sanitized = parseLeafTriageResult(
     '```json\n{"crop_guess":"Chilli","visual_clue":"Curling leaves, 5 ml/L","suspected_pest_or_disease":"Thrips","confidence_level":"ultra-certain","looks_viral_or_nutrient":false,"advisory_note":"Spray Monocrotophos 15 ml in 10L","dose":20}\n```'
   );
