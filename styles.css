@@ -3259,6 +3259,8 @@ body.farmer-fullscreen[data-phase="vision"] { overflow: hidden; }
 }
 
 .cam-upload-dock-btn {
+  appearance: none;
+  font-family: inherit;
   justify-self: start;
   display: inline-flex;
   flex-direction: column;

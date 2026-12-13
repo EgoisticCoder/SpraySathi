@@ -63,6 +63,7 @@ const KCC_DIAL = '18001801551';
 const KCC_DISPLAY = '1800-180-1551';
 const SOS_DIAL = '108';
 const WIND_UTTERANCE = 'Aalur jhulsa roger jonyo pandra liter tank';
+let weatherRequestSeq = 0;
 
 const DEMOS = [
   { id: 'clear', icon: '✅', label: 'demo1', utterance: 'Dada, aalur jhulsa roger jonyo Dithane 15 liter tank-e koto debo?' },
@@ -1910,10 +1911,9 @@ function cameraHudContent() {
           <p class="cam-prompt-err">${esc(cameraError)}</p>
           <div class="cam-prompt-actions">
             <button class="btn primary" id="openCamBtn" data-act="openCam" type="button">📷 ${esc(t.openCamera)}</button>
-            <label class="btn ghost upload-chip">
-              ${esc(isLeaf ? (t.leafUploadBtn || '🌿 Upload Leaf Photo') : (t.photoQrChip || '🖼️ Upload Photo'))}
-              <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" hidden>
-            </label>
+            <button class="btn ghost upload-chip" data-act="uploadImage" type="button">
+              ${esc(isLeaf ? (t.leafUploadBtn || 'Upload leaf photo') : (t.photoQrChip || 'Upload photo'))}
+            </button>
           </div>
           <small class="cam-prompt-sub">${esc(t.scanTapMenuHint || 'Tap Options in bottom right for uploads, demos, or manual list')}</small>
         `}
@@ -1951,10 +1951,9 @@ function cameraHudContent() {
       ${isLeaf ? `<p class="leaf-beta-note">🛡️ ${esc(t.leafBetaNote || 'Beta Triage Clue Only — never diagnoses with certainty and never calculates a dose from a leaf photo.')}</p>` : ''}
 
       <div class="qr-test-row">
-        <label class="sample-chip upload-chip">
-          ${esc(isLeaf ? (t.leafUploadBtn || '🌿 Upload Leaf Photo') : (t.photoQrChip || '🖼️ Photo QR/Label'))}
-          <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" hidden>
-        </label>
+        <button class="sample-chip upload-chip" data-act="uploadImage" type="button">
+          ${esc(isLeaf ? (t.leafUploadBtn || 'Upload leaf photo') : (t.photoQrChip || 'Upload photo'))}
+        </button>
         <button class="sample-chip" data-act="simLeafTriage" data-case="potato-blight" type="button">${esc(t.leafDemoMatchBtn || '🥔 Potato Leaf Spots')}</button>
         <button class="sample-chip" data-act="simLeafTriage" data-case="viral-uncertain" type="button">${esc(t.leafDemoUncertainBtn || '🍃 Yellow Curl Leaf')}</button>
         ${DEMO_QRS.map((q) => `
@@ -1971,11 +1970,10 @@ function cameraHudContent() {
         <span class="scan-status" id="scanStatus">${esc(scanStatusText())}</span>
       </div>
 
-      <label class="cam-upload-dock-btn" aria-label="${esc(t.photoQrChip || 'Upload Image')}">
-        <span aria-hidden="true">🖼️</span>
+      <button class="cam-upload-dock-btn" data-act="uploadImage" type="button" aria-label="${esc(t.photoQrChip || 'Upload image')}">
+        <span aria-hidden="true">▧</span>
         <small>${esc(t.uploadShort || 'Upload')}</small>
-        <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" hidden>
-      </label>
+      </button>
 
       <div class="cam-dock-center">
         ${state.cameraState === 'live' ? `
@@ -2003,6 +2001,7 @@ function cameraView() {
   return `
     <div class="cam-screen" data-cam="${state.cameraState}" data-scan="${state.scanState}" data-mode="${state.scanMode}">
       <video id="cam" autoplay playsinline muted></video>
+      <input id="scanImageInput" type="file" accept="image/*" hidden>
       <div class="cam-fallback" aria-hidden="true"></div>
 
       <div class="cam-topbar">
@@ -2042,7 +2041,7 @@ async function poisonHelp(entryId = null) {
   await speak(message, { slow: true });
 }
 
-async function fetchForecastForCoords(latitude, longitude, locationLabel = '') {
+async function fetchForecastForCoords(latitude, longitude, locationLabel = '', requestId = weatherRequestSeq) {
   const t = pack();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4500);
@@ -2057,6 +2056,7 @@ async function fetchForecastForCoords(latitude, longitude, locationLabel = '') {
     const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { signal: controller.signal });
     if (!response.ok) throw new Error('forecast');
     const data = await response.json();
+    if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
     const hours = data.hourly?.time || [];
     const now = Date.now();
     let indices = hours
@@ -2085,6 +2085,7 @@ async function fetchForecastForCoords(latitude, longitude, locationLabel = '') {
     const prefix = temp != null ? `${temp}°C. ` : '';
     speak(`${prefix}${advisory.spokenAdvisory}`);
   } catch {
+    if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
     const message = t.weatherOfflineErr || 'Weather forecast could not be reached offline. Look at the sky and wind before spraying.';
     state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: locationLabel, advisory: null, error: message };
     render();
@@ -2105,6 +2106,7 @@ function loadSavedCoords() {
 
 function weatherCheck() {
   const t = pack();
+  const requestId = ++weatherRequestSeq;
   invalidate();
   stopAllSpeech();
   closeCamera();
@@ -2114,9 +2116,16 @@ function weatherCheck() {
   const savedCoords = loadSavedCoords();
   const prevAdvisory = state.weatherState?.advisory;
 
+  state.weatherState = {
+    ...(state.weatherState || {}),
+    loading: true,
+    error: ''
+  };
+  render();
+
   if (!navigator.geolocation) {
     if (savedCoords) {
-      fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'GPS Location');
+      fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'Saved location', requestId);
       return;
     }
     state.weatherState = { loading: false, temp: state.weatherState?.temp ?? null, rainProb: state.weatherState?.rainProb ?? 0, rain: state.weatherState?.rain ?? null, wind: state.weatherState?.wind ?? null, locationName: state.weatherState?.locationName || '', advisory: prevAdvisory || null, error: prevAdvisory ? '' : (t.weatherLocationRequired || 'Location access is needed for a local spray forecast.') };
@@ -2124,29 +2133,20 @@ function weatherCheck() {
     return;
   }
 
-  state.weatherState = {
-    ...(state.weatherState || {}),
-    loading: !prevAdvisory,
-    error: ''
-  };
-  render();
-
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
+      if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
       try {
         localStorage.setItem('spraysathi.coords.v1', JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, label: 'GPS Location' }));
       } catch { /* ignore */ }
-      fetchForecastForCoords(coords.latitude, coords.longitude, 'GPS Location');
+      fetchForecastForCoords(coords.latitude, coords.longitude, 'GPS Location', requestId);
     },
     (err) => {
-      if (state.phase !== 'weather') return;
-      if (savedCoords && err?.code !== 1) {
-        fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'GPS Location');
-        return;
-      }
-      if (state.weatherState?.advisory) {
-        state.weatherState = { ...state.weatherState, loading: false, error: '' };
-        render();
+      if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
+      // A browser can report a transient permission/GPS error even after the user
+      // has previously granted access. Reuse the last consented coordinates first.
+      if (savedCoords) {
+        fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'Saved location', requestId);
         return;
       }
       const errMsg = err?.code === 1
@@ -4590,19 +4590,7 @@ function bindEvents() {
       }
       return;
     }
-    if (event.target?.id === 'leafFileInput') {
-      const file = event.target.files?.[0];
-      event.target.value = '';
-      if (!file) return;
-      state.leafBusy = true;
-      syncVision();
-      const { image } = await inspectImageFile(file, { decodeQr: false });
-      state.leafBusy = false;
-      await runLeafTriage({ image });
-      return;
-    }
-
-    if (event.target?.id === 'qrFileInput') {
+    if (event.target?.id === 'scanImageInput') {
       const file = event.target.files?.[0];
       event.target.value = '';
       if (!file) return;
@@ -5185,6 +5173,9 @@ function bindEvents() {
       case 'openCam':
         openCamera();
         break;
+      case 'uploadImage':
+        document.getElementById('scanImageInput')?.click();
+        break;
       case 'captureScan':
         finishScan();
         break;
@@ -5195,7 +5186,7 @@ function bindEvents() {
         if (state.cameraState === 'live') {
           finishScan();
         } else {
-          document.getElementById('qrFileInput')?.click();
+          document.getElementById('scanImageInput')?.click();
         }
         break;
       case 'scanFromHome':
