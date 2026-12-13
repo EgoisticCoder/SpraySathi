@@ -42,13 +42,13 @@ Open **`http://localhost:4173`**:
 
 1. **Stage 1 — Vernacular Perception Only (Probabilistic AI):**
    - **Sarvam `saaras:v4` STT & `bulbul:v4-flash` TTS:** Multilingual voice I/O with male/female personas, `0.85x` slow-speech toggle, 4.5s client AbortController timeouts, and automatic browser Web Speech fallback.
-   - **Groq Vision (`qwen/qwen3.8-27b`) + Universal Offline `jsQR`:** Native `BarcodeDetector` + bundled `jsQR` (with glare contrast rescue) decodes `SS1`, GS1, JSON, URL, and manufacturer QRs completely offline; Groq `qwen/qwen3.8-27b` reads blurry bottle labels within the verified candidate list.
+   - **Groq Vision (`qwen/qwen3.8-27b`) + Offline `jsQR`:** Native `BarcodeDetector` + bundled `jsQR` (with glare contrast rescue) supports `SS1`, GS1, JSON, URL, and recognized text payloads. Proprietary or unreadable manufacturer QR formats are not guaranteed; use label OCR or manual confirmation when decoding fails. Groq `qwen/qwen3.8-27b` reads bottle labels against the verified candidate list.
    - **Crop Visual Clue (`ZONE_2_VISUAL_TRIAGE_CLUE` — Beta Triage Only):** Inside the Scan sheet, **"Check Crop Leaf (Beta Clue)"** uses Groq `qwen/qwen3.8-27b` strictly constrained to a 6-key JSON schema (`crop_guess`, `visual_clue`, `suspected_pest_or_disease`, `confidence_level`, `looks_viral_or_nutrient`, `advisory_note`). Low confidence, suspected viral/nutrient stress, or unverified crop/pest routes to a calm amber Kisan Call Centre (**1800-180-1551**) / KVK card; verified matches show *"Visual Clue Only — Not a Confirmed Diagnosis"* product names with **zero numeric doses** behind the **"I already have this bottle → Scan / Confirm to get dose"** Bottle Confirmation Gate.
 2. **Stage 2 — Deterministic Chemistry Kernel (Zero-LLM, Works 100% Offline):**
    - **CIBRC Dosage & Bottle-Cap Visual Math:** Dynamic tank math (`10L`, `15L`, `16L`, `20L`, custom `1–200L`) with illustrated quarter-fraction bottle-cap counters and automatic **Syringe / Dropper warning** when dose `< 2 ml/g`.
    - **Statutory Toxicity Diamond & Expiry/Ban Gate:** Rotated 45° statutory Red/Yellow/Blue/Green diamonds, Gazette ban hard blocks (`S.O. 5234(E)` Paraquat, Monocrotophos, Phorate, crop-conditional blocks like Oxyfluorfen on Potato / Mancozeb on Guava), and expired-bottle detection triggering full-screen Crimson Stop Alarms + **108 Doctor Antidote Card**.
    - **IRAC/FRAC Resistance Guard & Tank-Mix WALES Checker:** 21-day cross-brand MoA overlap alerts (`Confidor` -> `Actara` IRAC 4A trap) + 42 pairwise chemical compatibility rules and automatic WALES mixing order (`WP -> WG -> SG -> SC -> EC`).
-   - **3-State Weather Traffic Light & Offline PWA:** 4-hour Open-Meteo rain/wind/bee window check (`GREEN` / `AMBER` / `RED`), 1-tap WhatsApp PNG mixing card generator, offline service worker (`sw.js`), and installable PWA manifest.
+   - **3-State Weather Traffic Light & Offline PWA:** 4-hour Open-Meteo rain/wind/bee window check (`GREEN` / `AMBER` / `RED`), offline service worker (`sw.js`), and installable PWA manifest.
 3. **Stage 3 — Hard Safety Refusal (`ZONE_3_HARD_REFUSAL`):**
    - Blocks prompt injections, unlisted chemicals, human medical prescriptions, and leaked numeric doses in Zone 2 Q&A, routing cleanly to Kisan Call Centre **1800-180-1551**.
 
@@ -79,10 +79,18 @@ cd video-studio && npm run render:whatsapp  # 540x960 < 1.5 MB WhatsApp MP4s
 
 ---
 
+## Current Scope & Limits
+
+- Field-size spray volume is an estimate; verify the crop, formulation, and water volume against the product label. Local land units such as bigha vary by state and region.
+- QR parsing supports known payload formats, not every manufacturer-specific QR. A successful decode does not by itself verify a product’s authenticity.
+- The catalogue does not provide verified live local medicine prices or calculate rupee savings.
+- Scheduled reminders use browser notifications while the app can run. If the app is closed, reminders are shown on the next open; server push scheduling is not implemented.
+- Automated tests check code paths and known fixtures. They do not replace agronomist/regulatory review or usability trials with farmers in field conditions.
+
 ## Verification & Docker
 
 ```sh
-npm test         # Runs 77/77 deterministic safety, red-team, mentor-stress, NLU, QR, resistance, mix & i18n tests
+npm test         # Runs 89 deterministic safety, red-team, mentor-stress, NLU, QR, resistance, mix & i18n tests
 npm run stats    # Regenerates data/safety-stats.json directly from verified data & live test run
 docker compose up --build -d
 ```
