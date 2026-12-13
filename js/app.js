@@ -1912,7 +1912,7 @@ function cameraHudContent() {
             <button class="btn primary" id="openCamBtn" data-act="openCam" type="button">📷 ${esc(t.openCamera)}</button>
             <label class="btn ghost upload-chip">
               ${esc(isLeaf ? (t.leafUploadBtn || '🌿 Upload Leaf Photo') : (t.photoQrChip || '🖼️ Upload Photo'))}
-              <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" capture="environment" hidden>
+              <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" hidden>
             </label>
           </div>
           <small class="cam-prompt-sub">${esc(t.scanTapMenuHint || 'Tap Options in bottom right for uploads, demos, or manual list')}</small>
@@ -1953,7 +1953,7 @@ function cameraHudContent() {
       <div class="qr-test-row">
         <label class="sample-chip upload-chip">
           ${esc(isLeaf ? (t.leafUploadBtn || '🌿 Upload Leaf Photo') : (t.photoQrChip || '🖼️ Photo QR/Label'))}
-          <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" capture="environment" hidden>
+          <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" hidden>
         </label>
         <button class="sample-chip" data-act="simLeafTriage" data-case="potato-blight" type="button">${esc(t.leafDemoMatchBtn || '🥔 Potato Leaf Spots')}</button>
         <button class="sample-chip" data-act="simLeafTriage" data-case="viral-uncertain" type="button">${esc(t.leafDemoUncertainBtn || '🍃 Yellow Curl Leaf')}</button>
@@ -1971,11 +1971,17 @@ function cameraHudContent() {
         <span class="scan-status" id="scanStatus">${esc(scanStatusText())}</span>
       </div>
 
+      <label class="cam-upload-dock-btn" aria-label="${esc(t.photoQrChip || 'Upload Image')}">
+        <span aria-hidden="true">🖼️</span>
+        <small>${esc(t.uploadShort || 'Upload')}</small>
+        <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" hidden>
+      </label>
+
       <div class="cam-dock-center">
         ${state.cameraState === 'live' ? `
           <button class="cam-shutter-btn" data-act="${shutterAct}" type="button" ${shutterBusy ? 'disabled' : ''}>
             <span class="shutter-ring" aria-hidden="true">${isLeaf ? '🍃' : '📸'}</span>
-            <span>${esc(shutterBusy ? (t.scanning || 'Scanning…') : (isLeaf ? (t.leafCaptureBtn || 'Check Leaf') : (t.scanShutterBtn || 'Scan Photo')))}</span>
+            <span>${esc(shutterBusy ? (t.scanning || 'Scanning…') : (isLeaf ? (t.leafCaptureBtn || 'Check Leaf') : (t.scanShutterBtn || 'Click Photo')))}</span>
           </button>
         ` : `
           <button class="cam-shutter-btn is-open-cam" data-act="openCam" type="button">
@@ -2088,6 +2094,15 @@ async function fetchForecastForCoords(latitude, longitude, locationLabel = '') {
   }
 }
 
+function loadSavedCoords() {
+  try {
+    const raw = localStorage.getItem('spraysathi.coords.v1');
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (Number.isFinite(parsed?.latitude) && Number.isFinite(parsed?.longitude)) return parsed;
+  } catch { /* ignore */ }
+  return null;
+}
+
 function weatherCheck() {
   const t = pack();
   invalidate();
@@ -2096,22 +2111,51 @@ function weatherCheck() {
   state.activeTab = 'weather';
   state.phase = 'weather';
 
+  const savedCoords = loadSavedCoords();
+  const prevAdvisory = state.weatherState?.advisory;
+
   if (!navigator.geolocation) {
-    state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: t.weatherLocationRequired || 'Location access is needed for a local spray forecast.' };
+    if (savedCoords) {
+      fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'GPS Location');
+      return;
+    }
+    state.weatherState = { loading: false, temp: state.weatherState?.temp ?? null, rainProb: state.weatherState?.rainProb ?? 0, rain: state.weatherState?.rain ?? null, wind: state.weatherState?.wind ?? null, locationName: state.weatherState?.locationName || '', advisory: prevAdvisory || null, error: prevAdvisory ? '' : (t.weatherLocationRequired || 'Location access is needed for a local spray forecast.') };
     render();
     return;
   }
-  state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: '' };
+
+  state.weatherState = {
+    ...(state.weatherState || {}),
+    loading: !prevAdvisory,
+    error: ''
+  };
   render();
+
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
+      try {
+        localStorage.setItem('spraysathi.coords.v1', JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, label: 'GPS Location' }));
+      } catch { /* ignore */ }
       fetchForecastForCoords(coords.latitude, coords.longitude, 'GPS Location');
     },
-    () => {
-      state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: t.weatherLocationRequired || 'Allow location access to check your local spray window.' };
+    (err) => {
+      if (state.phase !== 'weather') return;
+      if (savedCoords && err?.code !== 1) {
+        fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'GPS Location');
+        return;
+      }
+      if (state.weatherState?.advisory) {
+        state.weatherState = { ...state.weatherState, loading: false, error: '' };
+        render();
+        return;
+      }
+      const errMsg = err?.code === 1
+        ? (t.weatherLocationRequired || t.weatherGeoDenied || 'Allow location access to check your local spray window.')
+        : (t.weatherWeakGps || 'GPS signal timed out — pick a nearby hub below.');
+      state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: errMsg };
       render();
     },
-    { enableHighAccuracy: false, timeout: 7000, maximumAge: 900000 }
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 900000 }
   );
 }
 

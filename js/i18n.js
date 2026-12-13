@@ -2208,7 +2208,9 @@ const FIELD_HARDENING_UI = {
     fieldScaleOfTank: '{tank}L टंकी की {tanks} टंकी (~{spray}L पानी)',
     fieldScaleDisclaimer: 'लगभग मानक छिड़काव मात्रा — कृपया पैकेट लेबल से पुष्टि करें',
     scanAskCropTank: 'मैंने {product} स्कैन किया है। कृपया अपनी फसल का नाम और टंकी की क्षमता बताएं, या नीचे चुनें।',
-    scanPromptBanner: '🗣️ अपनी फसल का नाम और टंकी की क्षमता बोलें या नीचे चुनें'
+    scanPromptBanner: '🗣️ अपनी फसल का नाम और टंकी की क्षमता बोलें या नीचे चुनें',
+    uploadShort: 'अपलोड',
+    weatherWeakGps: 'GPS सिग्नल कमजोर है — नीचे अपना नज़दीकी शहर चुनें।'
   },
   hinglish: {
     voiceLoadingLabel: 'Awaaz taiyaar ho rahi hai…',
@@ -2257,7 +2259,9 @@ const FIELD_HARDENING_UI = {
     fieldScaleOfTank: '{tank}L ki {tanks} tanki (~{spray}L paani)',
     fieldScaleDisclaimer: 'Approx. standard spray volume — packet label se confirm karein',
     scanAskCropTank: 'Maine {product} scan kiya hai. Kripya apni fasal ka naam aur tank ki capacity bolein, ya neeche chunein.',
-    scanPromptBanner: '🗣️ Apni fasal ka naam aur tank capacity bolein ya neeche chunein'
+    scanPromptBanner: '🗣️ Apni fasal ka naam aur tank capacity bolein ya neeche chunein',
+    uploadShort: 'Upload',
+    weatherWeakGps: 'GPS signal weak hai — neeche apna nazdeeki shehar chunein.'
   },
   mr: {
     voiceLoadingLabel: 'आवाज तयार होत आहे…',
@@ -2377,7 +2381,9 @@ const FIELD_HARDENING_UI = {
     fieldScaleOfTank: '{tanks} tanks of {tank}L (~{spray}L water)',
     fieldScaleDisclaimer: 'Approx. standard spray volume — confirm with packet label',
     scanAskCropTank: 'I scanned {product}. Please tell me your crop name and tank capacity, or pick below.',
-    scanPromptBanner: '🗣️ Say or select your crop name and tank capacity'
+    scanPromptBanner: '🗣️ Say or select your crop name and tank capacity',
+    uploadShort: 'Upload',
+    weatherWeakGps: 'GPS signal timed out — pick a nearby hub below.'
   }
 };
 
