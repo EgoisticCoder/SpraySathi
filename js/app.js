@@ -1751,10 +1751,14 @@ function weatherView() {
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
         </div>
         <form class="weather-place-lookup" data-weather-place-form>
-          <label for="weatherPlaceInput">${esc(t.weatherPlaceLabel || 'Search town or district')}</label>
+          <label for="weatherPlaceInput">${esc(t.weatherPlaceLabel || 'Search town, district or PIN code')}</label>
           <div class="weather-place-row">
             <input id="weatherPlaceInput" type="search" inputmode="text" autocomplete="off" maxlength="80"
-              value="${esc(state.weatherPlaceQuery)}" placeholder="${esc(t.weatherPlacePlaceholder || 'Village, town or district')}" />
+              value="${esc(state.weatherPlaceQuery)}" placeholder="${esc(t.weatherPlacePlaceholder || 'Village, town, district or PIN code')}" />
+            <button class="btn ghost weather-place-voice" data-act="weatherPlaceVoice" type="button" aria-label="${esc(t.weatherPlaceSpeak || 'Speak location')}" title="${esc(t.weatherPlaceSpeak || 'Speak location')}">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-4 0h8"/></svg>
+              <span>${esc(t.weatherPlaceSpeak || 'Speak')}</span>
+            </button>
             <button class="btn ghost" type="submit" ${state.weatherPlaceSearching ? 'disabled' : ''}>
               ${esc(state.weatherPlaceSearching ? (t.weatherPlaceSearching || 'Searching…') : (t.weatherPlaceFind || 'Find'))}
             </button>
@@ -2121,8 +2125,8 @@ function loadSavedCoords() {
   return null;
 }
 
-async function searchWeatherPlace() {
-  const query = document.getElementById('weatherPlaceInput')?.value?.trim() || '';
+async function searchWeatherPlace(queryOverride = null) {
+  const query = String(queryOverride ?? document.getElementById('weatherPlaceInput')?.value ?? '').trim();
   state.weatherPlaceQuery = query;
   state.weatherPlaceResults = [];
   state.weatherPlaceError = '';
@@ -2131,12 +2135,6 @@ async function searchWeatherPlace() {
     render();
     return;
   }
-  if (/^\d{6}$/.test(normalize(query).replace(/\s/g, ''))) {
-    state.weatherPlaceError = pack().weatherPlacePinUnsupported || 'Search by town or district name.';
-    render();
-    return;
-  }
-
   const searchId = ++weatherRequestSeq;
   state.weatherPlaceSearching = true;
   render();
@@ -2169,6 +2167,35 @@ async function searchWeatherPlace() {
       render();
     }
   }
+}
+
+function startWeatherPlaceVoiceSearch() {
+  const t = pack();
+  if (navigator.onLine === false || !state.online) {
+    state.weatherPlaceError = t.weatherPlaceOnlineOnly || 'Connect to the internet to search for a location.';
+    render();
+    return;
+  }
+  startListening({
+    question: t.weatherPlaceVoicePrompt || 'Say a town, district or six-digit PIN code.',
+    onTranscript: (spoken) => {
+      const query = String(spoken || '').trim();
+      if (!query) {
+        state.phase = 'weather';
+        state.activeTab = 'weather';
+        state.weatherPlaceError = pack().weatherPlaceVoiceFailed || 'Could not hear a location. Try again or type it.';
+        render();
+        return;
+      }
+      state.phase = 'weather';
+      state.activeTab = 'weather';
+      state.weatherPlaceQuery = query;
+      state.weatherPlaceResults = [];
+      state.weatherPlaceError = '';
+      render();
+      searchWeatherPlace(query);
+    }
+  });
 }
 
 function selectWeatherPlace(index) {
@@ -2456,7 +2483,7 @@ function startListening(options = {}) {
   startBrowserListening(options);
 }
 
-async function startCloudListening({ question = null } = {}) {
+async function startCloudListening({ question = null, onTranscript = null } = {}) {
   const t = pack();
   invalidate();
   stopAudioInput();
@@ -2485,10 +2512,14 @@ async function startCloudListening({ question = null } = {}) {
   } catch (error) {
     if (session !== state.session) return;
     if (['NotAllowedError', 'NotFoundError', 'SecurityError'].includes(error?.name)) {
-      handleMicError('not-allowed');
+      if (onTranscript) {
+        state.phase = 'weather'; state.activeTab = 'weather';
+        state.weatherPlaceError = t.micDenied || 'Microphone access was not allowed.';
+        render();
+      } else handleMicError('not-allowed');
       return;
     }
-    startBrowserListening({ question });
+    startBrowserListening({ question, onTranscript });
     return;
   }
 
@@ -2500,10 +2531,14 @@ async function startCloudListening({ question = null } = {}) {
   const capture = await controller.done;
   if (session !== state.session) return;
   state.capture = null;
-  if (capture.cancelled) return;
+  if (capture.cancelled) {
+    if (onTranscript) onTranscript('');
+    return;
+  }
 
   if (!capture.blob || capture.empty) {
-    askQuestion(t.noSpeech, { listen: false });
+    if (onTranscript) onTranscript('');
+    else askQuestion(t.noSpeech, { listen: false });
     return;
   }
 
@@ -2515,12 +2550,14 @@ async function startCloudListening({ question = null } = {}) {
     const result = await V.transcribe(capture.blob, capture.mime, state.lang);
     if (session !== state.session) return;
     if (!result.text) {
-      askQuestion(t.noSpeech, { listen: false });
+      if (onTranscript) onTranscript('');
+      else askQuestion(t.noSpeech, { listen: false });
       return;
     }
     playChime('mic_lock');
     triggerHaptic('tap');
-    handleUtterance(result.text, { fromMic: true, providerName: 'Sarvam Saaras v4 STT' });
+    if (onTranscript) onTranscript(result.text);
+    else handleUtterance(result.text, { fromMic: true, providerName: 'Sarvam Saaras v4 STT' });
   } catch {
     if (session !== state.session) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -2529,14 +2566,15 @@ async function startCloudListening({ question = null } = {}) {
     }
     // Zero-freeze graceful fallback to Browser Web Speech / manual options with no red error banner
     if (V.recognitionSupported()) {
-      startBrowserListening({ question });
+      startBrowserListening({ question, onTranscript });
     } else {
-      askQuestion(t.noSpeech || t.example, { listen: false });
+      if (onTranscript) onTranscript('');
+      else askQuestion(t.noSpeech || t.example, { listen: false });
     }
   }
 }
 
-function startBrowserListening({ question = null } = {}) {
+function startBrowserListening({ question = null, onTranscript = null } = {}) {
   const t = pack();
   const isOnline = typeof navigator !== 'undefined' ? navigator.onLine !== false && state.online : state.online;
   if (!isOnline) {
@@ -2544,7 +2582,11 @@ function startBrowserListening({ question = null } = {}) {
     return;
   }
   if (!state.micSupported) {
-    showToast(t.voiceUnsupported, 6500);
+    if (onTranscript) {
+      state.phase = 'weather'; state.activeTab = 'weather';
+      state.weatherPlaceError = t.voiceUnsupported || 'Voice search is unavailable in this browser.';
+      render();
+    } else showToast(t.voiceUnsupported, 6500);
     return;
   }
 
@@ -2588,16 +2630,28 @@ function startBrowserListening({ question = null } = {}) {
       stopMeter();
       playChime('mic_lock');
       triggerHaptic('tap');
-      handleUtterance(chooseSpeechAlternative(alternatives) || text, { fromMic: true, providerName: 'Browser Web Speech API' });
+      const transcript = chooseSpeechAlternative(alternatives) || text;
+      if (onTranscript) onTranscript(transcript);
+      else handleUtterance(transcript, { fromMic: true, providerName: 'Browser Web Speech API' });
     },
     onError(code) {
       if (session !== state.session) return;
-      handleMicError(code);
+      if (onTranscript) {
+        state.phase = 'weather'; state.activeTab = 'weather';
+        state.weatherPlaceError = code === 'not-allowed' ? (t.micDenied || 'Microphone access was not allowed.') : (t.weatherPlaceVoiceFailed || 'Could not hear a location. Try again or type it.');
+        render();
+      } else handleMicError(code);
     },
     onEnd() {
       if (session !== state.session) return;
       stopMeter();
       if (state.phase === 'listening' && !state.interim) {
+        if (onTranscript) {
+          state.phase = 'weather'; state.activeTab = 'weather';
+          state.weatherPlaceError = t.weatherPlaceVoiceFailed || 'Could not hear a location. Try again or type it.';
+          render();
+          return;
+        }
         state.phase = 'ask';
         state.question = state.question || t.noSpeech;
         render();
@@ -4901,6 +4955,9 @@ function bindEvents() {
         break;
       case 'selectWeatherPlace':
         selectWeatherPlace(target.dataset.index);
+        break;
+      case 'weatherPlaceVoice':
+        startWeatherPlaceVoiceSearch();
         break;
       case 'simWeather': {
         const scenario = target.dataset.scenario;
