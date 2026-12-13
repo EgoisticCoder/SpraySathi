@@ -1,11 +1,11 @@
 {
-  "verified_records": 18,
-  "total_crop_combinations": 60,
-  "banned_guards": 4,
-  "crop_conditional_products": 12,
-  "tank_mix_rules": 36,
-  "safety_tests_passing": 68,
-  "safety_tests_total": 68,
+  "verified_records": 35,
+  "total_crop_combinations": 119,
+  "banned_guards": 5,
+  "crop_conditional_products": 11,
+  "tank_mix_rules": 42,
+  "safety_tests_passing": 89,
+  "safety_tests_total": 89,
   "zero_llm_dosage_math": true,
-  "last_verified_iso": "2026-12-10T15:11:08.939Z"
+  "last_verified_iso": "2026-12-13T06:46:04.270Z"
 }

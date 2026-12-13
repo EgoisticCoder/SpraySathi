@@ -6,6 +6,9 @@
   <meta name="theme-color" content="#0D3B26">
   <meta name="description" content="Spray Sathi Executive Judge Brief — Neuro-Symbolic Voice AI, NSSO 2025 rural phone reality, CIBRC regulatory safety, and zero-bias B2B/B2G business model.">
   <title>Spray Sathi — Executive Judge Brief & Architecture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">
   <link rel="icon" href="./icons/spray-sathi-192.png" type="image/png">
   <link rel="stylesheet" href="./styles.css">
   <style>
@@ -59,17 +62,23 @@
   <nav class="pitch-nav">
     <a href="./" aria-label="Back to Spray Sathi"><img class="pitch-wordmark" src="./brand/spray-sathi-wordmark.png" alt="Spray Sathi"></a>
     <div class="pitch-actions">
-      <a class="pitch-link secondary" href="./demo-labels">🖨️ Stage-Prop QR Labels</a>
-      <a class="pitch-link secondary" href="./?xray=1">🔬 Open Judge X-Ray</a>
-      <a class="pitch-link" href="./">Open Farmer App →</a>
+      <div class="wa-lang-switch" role="group" aria-label="Language" style="display:flex;gap:6px;align-items:center;">
+        <button class="pitch-link secondary about-lang-btn" data-lang="hi" type="button" style="padding:7px 12px;font-size:13px;">हिंदी</button>
+        <button class="pitch-link secondary about-lang-btn" data-lang="hinglish" type="button" style="padding:7px 12px;font-size:13px;">Hinglish</button>
+        <button class="pitch-link secondary about-lang-btn" data-lang="en" type="button" style="padding:7px 12px;font-size:13px;">English</button>
+      </div>
+      <a class="pitch-link secondary" id="navWhatsappLink" href="./whatsapp">💬 WhatsApp Bot</a>
+      <a class="pitch-link secondary" id="navLabelsLink" href="./demo-labels">🖨️ Stage-Prop QR Labels</a>
+      <a class="pitch-link secondary" id="navJudgeLink" href="./judge">🔬 Open Judge Split-View</a>
+      <a class="pitch-link" id="navAppLink" href="./">Open Farmer App →</a>
     </div>
   </nav>
 
   <header class="pitch-hero">
     <span class="eyebrow-tag">SCALER × WISPR FLOW NATIONAL FINALE • EXECUTIVE BRIEF</span>
-    <h1>Zero-Typing, Neuro-Symbolic Pesticide Safety for India’s 14 Crore Smallholders.</h1>
-    <p>When a farmer holds a pesticide sachet in wet, gloved hands under field sunlight, typing English search queries fails — and hallucinating an LLM dose can destroy a harvest or take a life. Spray Sathi separates vernacular AI comprehension from 100% deterministic CIBRC safety math.</p>
-    <p class="bias-callout" id="liveAboutStats">Verified Ledger: <span data-stat="verified_records">18</span> CIBRC Chemicals · <span data-stat="total_crop_combinations">60</span> Crop-Chemical Records · <span data-stat="tank_mix_rules">36</span> Tank-Mix Rules · <span data-stat="tests_badge">68/68 Safety Tests Passing</span> · 0% AI Dosage Math</p>
+    <h1 id="aboutHeroTitle">Zero-Typing, Neuro-Symbolic Pesticide Safety for India’s 14 Crore Smallholders.</h1>
+    <p id="aboutHeroSub">When a farmer holds a pesticide sachet in wet, gloved hands under field sunlight, typing English search queries fails — and hallucinating an LLM dose can destroy a harvest or take a life. Spray Sathi separates vernacular AI comprehension from 100% deterministic CIBRC safety math.</p>
+    <p class="bias-callout" id="liveAboutStats">Verified Ledger: <span data-stat="verified_records">35</span> CIBRC Chemicals · <span data-stat="total_crop_combinations">119</span> Crop-Chemical Records · <span data-stat="tank_mix_rules">42</span> Tank-Mix Rules · <span data-stat="tests_badge">89/89 Safety Tests Passing</span> · 0% AI Dosage Math</p>
   </header>
 
   <section class="pitch-section">
@@ -101,13 +110,13 @@
 
   <section class="pitch-section">
     <h2>2. Neuro-Symbolic Safety Architecture (Non-Negotiable Separation)</h2>
-    <p>LLMs never compute doses, crop clearances, or tank mixes. Every check passes through two strict stages (inspect live in <a href="./?xray=1">Judge X-Ray Mode</a> or triple-tap the app logo):</p>
+    <p>LLMs never compute doses, crop clearances, or tank mixes. Every check passes through two strict stages (inspect live in <a href="./judge">Judge Split-View &amp; X-Ray</a> or triple-tap the app logo):</p>
     <div class="neuro-box">
       <div class="neuro-stage ai">
         <h3>Stage 1: Probabilistic AI (Perception Only)</h3>
         <ul>
-          <li><strong>Sarvam Saaras v4 STT:</strong> Code-mixed Hindi, Bengali, Marathi, Telugu, Tamil &amp; Hinglish recognition with 50 agricultural keyterms.</li>
-          <li><strong>Sarvam Bulbul v4-Flash TTS:</strong> Natural Indian male/female voices + 0.85x slow toggle for older farmers.</li>
+          <li><strong>Sarvam Saaras v4 STT:</strong> Code-mixed Hindi, Hinglish &amp; English recognition with agricultural keyterms.</li>
+          <li><strong>Sarvam Bulbul v3 TTS:</strong> Natural Indian male/female voices + 0.85x slow toggle for older farmers.</li>
           <li><strong>Groq Vision (<code>qwen/qwen3.8-27b</code>) + Bundled jsQR:</strong> Label OCR, offline QR decoding (SS1, GS1, manufacturer QR), and guardrailed Crop Visual Clue leaf triage (clue only — never computes a dose).</li>
           <li><strong>Intent &amp; Visual Guardrails:</strong> Strips/refuses any numerical dosage text in general agronomy Q&amp;A and visual leaf triage, routing leaf clues through KCC 1800-180-1551 or the Bottle Confirmation Gate.</li>
         </ul>
@@ -116,10 +125,10 @@
       <div class="neuro-stage det">
         <h3>Stage 2: Deterministic Kernel (Zero-LLM)</h3>
         <ul>
-          <li><strong>Verified CIBRC / Gazette JSON:</strong> <span data-stat="verified_records">18</span> chemicals, <span data-stat="total_crop_combinations">60</span> crop-chemical records with citations &amp; MoA codes.</li>
-          <li><strong>Hard Blocks:</strong> <span data-stat="banned_guards">4</span> national/vegetable bans (Monocrotophos, Paraquat, Phorate, Malathion vegetables) &amp; <span data-stat="crop_conditional_products">12</span> crop-conditional block guards (Mancozeb on Guava/Jowar/Tapioca, Goal on Potato).</li>
+          <li><strong>Verified CIBRC / Gazette JSON:</strong> <span data-stat="verified_records">35</span> chemicals, <span data-stat="total_crop_combinations">119</span> crop-chemical records with citations &amp; MoA codes.</li>
+          <li><strong>Hard Blocks:</strong> <span data-stat="banned_guards">5</span> national/PCO/vegetable bans (Monocrotophos, Paraquat, Phorate, Malathion vegetables, Glyphosate PCO-only S.O. 4994(E)) &amp; <span data-stat="crop_conditional_products">11</span> crop-conditional block guards (Mancozeb on Guava/Jowar/Tapioca, Goal on Potato, 2,4-D on Cotton/Vegetables).</li>
           <li><strong>Expiry Gate:</strong> Compares scanned expiry against local calendar date → Full-Screen Red Stop Alarm.</li>
-          <li><strong>IRAC/FRAC &amp; WALES Engines:</strong> 21-day resistance rotation + <span data-stat="tank_mix_rules">36</span>-pair tank-mix matrix &amp; WALES mixing order.</li>
+          <li><strong>IRAC/FRAC &amp; WALES Engines:</strong> 21-day resistance rotation + <span data-stat="tank_mix_rules">42</span>-pair tank-mix matrix &amp; WALES mixing order.</li>
         </ul>
       </div>
     </div>
@@ -194,8 +203,8 @@
     <p>Pilot inquiries &amp; regulatory data feedback: <a href="mailto:egoisticcoderx@gmail.com">egoisticcoderx@gmail.com</a></p>
     <div class="pitch-actions">
       <a class="pitch-link" href="./">Open Farmer App →</a>
+      <a class="pitch-link secondary" href="./judge">Open Safety Audit &amp; Demo →</a>
       <a class="pitch-link secondary" href="./demo-labels">Print QR Stage Props →</a>
-      <a class="pitch-link secondary" href="./?xray=1">Launch with X-Ray Audit →</a>
     </div>
   </footer>
 </main>

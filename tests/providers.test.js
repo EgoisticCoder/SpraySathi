@@ -32,23 +32,23 @@ test('accepts fenced JSON from a vision model', () => {
   assert.equal(result.productId, 'sulphur-80');
 });
 
-test('maps Hinglish to the code-mixed Sarvam persona and supports voice gender', () => {
+test('maps all 3 languages to Sarvam bulbul:v3 voices (priya/mani) and supports voice gender', () => {
   const female = speechConfig('hinglish');
   assert.equal(female.code, 'hi-IN');
-  assert.equal(female.voice, 'simran_enhi_customer');
+  assert.equal(female.voice, 'priya');
 
   const male = speechConfig('hinglish', 'male');
   assert.equal(male.code, 'hi-IN');
   assert.equal(male.gender, 'male');
-  assert.equal(male.voice, 'shubh_enhi_ads');
+  assert.equal(male.voice, 'mani');
 
   const hiMale = speechConfig('hi', 'male');
   assert.equal(hiMale.code, 'hi-IN');
-  assert.equal(hiMale.voice, 'shubh_enhi_ads');
+  assert.equal(hiMale.voice, 'mani');
 
   const enMale = speechConfig('en', 'male');
   assert.equal(enMale.code, 'en-IN');
-  assert.equal(enMale.voice, 'shubh_enhi_ads');
+  assert.equal(enMale.voice, 'mani');
 });
 
 test('voice cache keys include text, language, voice and pace', () => {

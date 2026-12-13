@@ -6,7 +6,7 @@ import { ONBOARDING_LANGS, CROP_CARDS, renderOnboardingModal } from '../js/welco
 import { checkTankMix, computeWalesOrder } from '../lib/tank-mix.js';
 import { evaluateSprayWindow } from '../lib/weather-advisory.js';
 import { answerGeneralAgronomy } from '../lib/intent-router.js';
-import { renderShelfView } from '../js/shelf.js';
+import { renderShelfView, filterAndSortShelfProducts } from '../js/shelf.js';
 import { renderDiaryView, renderResistanceAlert } from '../js/diary.js';
 import { renderHospitalSosView } from '../js/sos.js';
 
@@ -14,9 +14,10 @@ const db = JSON.parse(await readFile(new URL('../data/verified-pesticides.json',
 const products = db.products;
 const byId = (id) => products.find((p) => p.id === id);
 
-test('all 7 languages define complete FIELD_UI, bottom nav, onboarding, and crop translations', () => {
-  assert.equal(LANGS.length, 7);
-  assert.equal(ONBOARDING_LANGS.length, 7);
+test('all 3 languages (hi, hinglish, en) define complete FIELD_UI, bottom nav, onboarding, catalogue, and crop translations', () => {
+  assert.equal(LANGS.length, 3);
+  assert.equal(ONBOARDING_LANGS.length, 3);
+  assert.deepEqual(LANGS.map((l) => l.code), ['hi', 'hinglish', 'en']);
 
   const requiredKeys = [
     'navHome', 'navCrops', 'navDiary', 'navWeather', 'navSos',
@@ -29,7 +30,9 @@ test('all 7 languages define complete FIELD_UI, bottom nav, onboarding, and crop
     'safeShareWhatsapp', 'safeShowDoctor', 'bannedShowDoctorCard', 'bannedMuteSiren',
     'sosTitle', 'sosCall108', 'sosSpeakBtn', 'settingsTitle', 'secureContextHint',
     'scannedHeading', 'scannedSpeechPrefix',
-    'refusalBadge', 'refusalTitle', 'refusalHint'
+    'refusalBadge', 'refusalTitle', 'refusalHint',
+    'langSelectedSay', 'shelfSearchPlaceholder', 'shelfSortRecommended',
+    'shelfSortSafest', 'shelfSortFastestHarvest', 'shelfSortAlpha'
   ];
 
   for (const { code } of LANGS) {
@@ -45,7 +48,7 @@ test('all 7 languages define complete FIELD_UI, bottom nav, onboarding, and crop
 });
 
 test('onboarding modal translates Steps 1, 2, 3 and buttons into selected language without English leaks', () => {
-  for (const lang of ['hi', 'bn', 'mr', 'te', 'ta']) {
+  for (const lang of ['hi', 'hinglish']) {
     const strings = STRINGS[lang];
     const cropLabelFn = (c) => strings.crops?.[c] || c;
     const draft = { language: lang, farmerGender: 'female', primaryCrops: ['Potato'], defaultTankLiters: 15 };
@@ -76,7 +79,7 @@ test('weather advisory, tank mix, resistance alert, and agronomy Q&A translate i
   const coragen = byId('chlorantraniliprole_18_5_sc');
   const actara = byId('thiamethoxam_25_wg');
 
-  for (const lang of ['hi', 'bn', 'mr', 'te', 'ta']) {
+  for (const lang of ['hi', 'hinglish']) {
     const t = STRINGS[lang];
     const w = evaluateSprayWindow({ rainProbPercent: 5, windSpeedKmh: 5, beeToxic: false, localHour: 8, lang });
     assert.notEqual(w.headline, 'SPRAY NOW — Good 4-Hour Window');
@@ -93,6 +96,12 @@ test('weather advisory, tank mix, resistance alert, and agronomy Q&A translate i
     const shelfHtml = renderShelfView({ products, activeCrop: 'Potato', strings: t, cropLabel: (c) => t.crops[c] || c, productLabel: (p) => p.localNames?.[lang] || p.brand });
     assert.ok(!shelfHtml.includes('Verified Labels ('));
     assert.ok(shelfHtml.includes(t.agroChipTime));
+    assert.ok(shelfHtml.includes(t.shelfSearchPlaceholder));
+
+    // Visual catalogue sort & search work reliably without ever exposing banned items
+    const searched = filterAndSortShelfProducts({ products, activeCrop: 'Potato', searchQuery: 'indofil', sortBy: 'safest', scopeAll: false });
+    assert.equal(searched[0]?.id, 'mancozeb_75_wp');
+    assert.ok(searched.every((p) => !p.is_banned));
 
     const sosHtml = renderHospitalSosView({ diary: [], products, selectedSosId: actara.id, lang, strings: t });
     assert.ok(sosHtml.includes(t.sosTitle));

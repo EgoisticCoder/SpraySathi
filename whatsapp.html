@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0F6D3F">
+  <meta name="description" content="Spray Sathi Official WhatsApp Bot — Verified pesticide dosing, ban alerts, tank mixing, and weather safety over WhatsApp.">
+  <title>Spray Sathi — WhatsApp Safety Bot</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">
+  <link rel="icon" href="./icons/spray-sathi-192.png" type="image/png">
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    .wa-shell { max-width: 680px; margin: 0 auto; padding: 16px 14px 48px; display: flex; flex-direction: column; gap: 14px; }
+    .wa-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .wa-back { min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid #DCD6C8; background: #FFFFFF; color: #0F6D3F; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+    .wa-lang-switch { display: flex; gap: 6px; }
+    .wa-lang-btn { min-height: 40px; padding: 6px 12px; border-radius: 999px; border: 1px solid #DCD6C8; background: #FFFFFF; color: #141A16; font-weight: 600; font-size: 14px; cursor: pointer; }
+    .wa-lang-btn.active { background: #0F6D3F; border-color: #0F6D3F; color: #FFFFFF; }
+    .wa-hero { padding: 18px; border-radius: 20px; background: #FFFFFF; border: 1px solid #DCD6C8; display: flex; flex-direction: column; gap: 12px; }
+    .wa-hero-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+    .wa-hero h1 { margin: 0; font-size: 24px; color: #141A16; line-height: 1.25; }
+    .wa-hero p { margin: 0; font-size: 16px; color: #2D3730; line-height: 1.45; }
+    .wa-launch-btn { min-height: 56px; width: 100%; border-radius: 16px; background: #0F6D3F; color: #FFFFFF; font-size: 17px; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: none; cursor: pointer; }
+    .wa-launch-btn.is-secondary { background: #E3F3EA; color: #0F6D3F; }
+    .wa-qr-box { padding: 10px; border-radius: 14px; border: 1px solid #DCD6C8; background: #FFFFFF; text-align: center; }
+    .wa-qr-box small { display: block; margin-top: 4px; font-size: 12px; font-weight: 700; color: #2D3730; }
+    .wa-sim-card { padding: 16px; border-radius: 20px; background: #FFFFFF; border: 1px solid #DCD6C8; display: flex; flex-direction: column; gap: 12px; }
+    .wa-sim-card h2 { margin: 0; font-size: 18px; color: #141A16; }
+    .wa-samples { display: flex; flex-wrap: wrap; gap: 8px; }
+    .wa-chip { min-height: 44px; padding: 8px 12px; border-radius: 999px; border: none; background: #F0EDE4; color: #141A16; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+    .wa-chip:hover { background: #E3F3EA; color: #0F6D3F; }
+    .wa-thread { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding: 12px; border-radius: 16px; background: #F6F4EE; }
+    .wa-bubble { max-width: 90%; padding: 10px 14px; border-radius: 14px; font-size: 15.5px; line-height: 1.45; white-space: pre-line; word-break: break-word; }
+    .wa-bubble.user { align-self: flex-end; background: #0F6D3F; color: #FFFFFF; border-bottom-right-radius: 4px; }
+    .wa-bubble.bot { align-self: flex-start; background: #FFFFFF; color: #141A16; border: 1px solid #DCD6C8; border-bottom-left-radius: 4px; }
+    .wa-form { display: flex; gap: 8px; }
+    .wa-form input { flex: 1; min-width: 0; min-height: 52px; padding: 10px 14px; border-radius: 14px; border: 1px solid #DCD6C8; background: #F6F4EE; color: #141A16; font-size: 16px; }
+    .wa-form button { min-height: 52px; padding: 0 20px; border-radius: 14px; border: none; background: #0F6D3F; color: #FFFFFF; font-size: 16px; font-weight: 700; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main class="wa-shell">
+    <nav class="wa-topbar" aria-label="Navigation">
+      <a class="wa-back" href="./" id="waBackLink">← ऐप पर वापस जाएं</a>
+      <div class="wa-lang-switch" role="group" aria-label="Language">
+        <button class="wa-lang-btn" data-lang="hi" type="button">हिंदी</button>
+        <button class="wa-lang-btn" data-lang="hinglish" type="button">Hinglish</button>
+        <button class="wa-lang-btn" data-lang="en" type="button">English</button>
+      </div>
+    </nav>
+
+    <section class="wa-hero">
+      <div class="wa-hero-row">
+        <div style="flex:1;min-width:220px;">
+          <h1 id="waHeroTitle">WhatsApp सुरक्षित छिड़काव बॉट</h1>
+          <p id="waHeroDesc">आवाज़, फ़ोटो या टेक्स्ट भेजकर 0% अंदाज़े के साथ सही ढक्कन माप, प्रतिबंध जांच और मौसम सलाह पाएं।</p>
+        </div>
+        <div class="wa-qr-box" id="waQrBox" hidden>
+          <div id="waQrSvg"></div>
+          <small id="waQrCaption"></small>
+        </div>
+      </div>
+
+      <a class="wa-launch-btn" id="waOpenLink" href="#waSimulator">
+        💬 <span id="waOpenText">WhatsApp पर चैट खोलें</span>
+      </a>
+      <p id="waStatusHint" style="font-size:14.5px;color:#2D3730;"></p>
+    </section>
+
+    <section class="wa-sim-card" id="waSimulator">
+      <h2 id="waSimTitle">यहीं पूछकर देखें (बिल्कुल ऐप जैसी पूरी जांच)</h2>
+      <div class="wa-samples" id="waSampleRow">
+        <button class="wa-chip" data-q="aalu dithane 15L" type="button">🥔 Aloo + Dithane 15L</button>
+        <button class="wa-chip" data-q="paraquat" type="button">🚨 Paraquat Ban Check</button>
+        <button class="wa-chip" data-q="mix dithane confidor" type="button">🧪 Mix Dithane + Confidor</button>
+        <button class="wa-chip" data-q="weather today" type="button">🌦️ Today Spray Weather</button>
+        <button class="wa-chip" data-q="mirch confidor 16L" type="button">🌶️ Mirch Confidor</button>
+        <button class="wa-chip" data-q="mirch actara 16L" type="button">⚠️ Actara (Repeat Check)</button>
+        <button class="wa-chip" data-q="best time to spray" type="button">⏰ Best Spray Time</button>
+      </div>
+
+      <div class="wa-thread" id="waThread" aria-live="polite"></div>
+
+      <form class="wa-form" id="waForm">
+        <input id="waInput" maxlength="220" placeholder="उदाहरण: Aloo Dithane 15L, Paraquat, मौसम..." autocomplete="off">
+        <button id="waSendBtn" type="submit">भेजें</button>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="./js/whatsapp-page.js"></script>
+</body>
+</html>

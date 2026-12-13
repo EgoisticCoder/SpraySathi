@@ -141,15 +141,24 @@ export async function generateMixCardBlob(result, { cropLabel, productLabel, dat
   const tox = getToxicityMeta(product.toxicity_color || product.toxicity_triangle);
   drawToxicityDiamond(ctx, 114, 230, 104, tox);
 
+  const prodBrand = (() => {
+    const rivals = Array.isArray(product.popular_brands) ? product.popular_brands : [];
+    const rival = rivals.find((b) => String(b || '').trim().toLowerCase() !== String(product.brand || '').trim().toLowerCase());
+    return rival ? `${product.brand} / ${rival}` : (productLabel ? productLabel(product) : product.brand);
+  })();
+
   ctx.fillStyle = '#0A2E1E';
   ctx.font = 'bold 26px system-ui, sans-serif';
-  ctx.fillText(product.active_ingredient || product.chemical || '', 194, 206);
+  ctx.fillText(String(prodBrand || '').slice(0, 34), 194, 202);
   ctx.fillStyle = '#475D50';
-  ctx.font = '600 20px system-ui, sans-serif';
-  ctx.fillText(`Formulation: ${product.formulation_type || 'Standard'}  •  Group: ${product.moa_group || 'CIBRC'}`, 194, 242);
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillText(product.active_ingredient || product.chemical || '', 194, 232);
+  ctx.fillStyle = '#64748B';
+  ctx.font = '500 16px system-ui, sans-serif';
+  ctx.fillText(`Formulation: ${product.formulation_type || 'Standard'}  •  Group: ${product.moa_group || 'CIBRC'}`, 194, 260);
   ctx.fillStyle = tox.fill === '#FACC15' ? '#854D0E' : tox.fill;
-  ctx.font = 'bold 20px system-ui, sans-serif';
-  ctx.fillText(`${tox.word}: ${tox.en}`, 194, 276);
+  ctx.font = 'bold 18px system-ui, sans-serif';
+  ctx.fillText(`${tox.word}: ${tox.en}`, 194, 288);
 
   // Tank + Cap Visual Graphic Box
   roundRect(ctx, 36, 332, 728, 280, 24);
@@ -260,7 +269,10 @@ export function buildWhatsappSummaryText(result, { cropLabel, productLabel, date
   const { product, crop, dose, entry } = result;
   const t = strings;
   const cName = cropLabel ? cropLabel(crop) : crop;
-  const pName = productLabel ? productLabel(product) : product.brand;
+  const rivals = Array.isArray(product.popular_brands) ? product.popular_brands : [];
+  const rival = rivals.find((b) => String(b || '').trim().toLowerCase() !== String(product.brand || '').trim().toLowerCase());
+  const baseBrand = productLabel ? String(productLabel(product) || '').split(' (')[0].trim() : product.brand;
+  const pName = rival ? `${baseBrand} / ${rival}` : baseBrand;
   const uName = unitLabel ? unitLabel(dose.unit) : dose.unit;
   const hDate = dateLabel && entry?.safeDateISO ? dateLabel(entry.safeDateISO) : `${dose.phiDays} ${t.days || 'days'}`;
   const capSummary = dose.useSyringeWarning
@@ -270,7 +282,7 @@ export function buildWhatsappSummaryText(result, { cropLabel, productLabel, date
   return [
     `🌾 *Spray Sathi*`,
     `• ${t.crop || 'Crop'}: ${cName}`,
-    `• ${t.chemical || 'Product'}: ${pName} (${product.active_ingredient})`,
+    `• ${t.chemical || 'Medicine'}: *${pName}* (${product.active_ingredient})`,
     `• ${String(product.toxicity_triangle || '').split('(')[0].trim()}`,
     `• ${t.doseTitle || 'Dose'} (${formatNumber(dose.tank)} ${t.literShort || 'L'} ${t.tank || 'Tank'}): *${capSummary}*`,
     `• ${t.phiTitle || 'Safe Harvest'} (PHI): ${hDate} (${dose.phiDays} ${t.days || 'days'})`,

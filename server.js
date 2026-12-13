@@ -12,8 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import {
+  INDIAN_AGRI_NEWS_DOMAINS,
   ProviderError,
   detectCameraScene,
+  filterIndianAgriNews,
   identifyPacket,
   providerStatus,
   synthesize,
@@ -21,6 +23,18 @@ import {
   triageCropLeaf,
   ttsCacheStats
 } from './lib/providers.js';
+import {
+  buildOcrQueryFromVision,
+  downloadTwilioMedia,
+  escapeXml,
+  getRecentWhatsAppEvents,
+  getVerifiedProducts,
+  handleWhatsAppQueryAsync,
+  isTwilioConfigured,
+  recordWhatsAppEvent,
+  redactPhone,
+  sendTwilioWhatsAppReply
+} from './lib/whatsapp-bot.js';
 
 const gzipAsync = promisify(gzip);
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -57,11 +71,11 @@ const PRIVATE_FILES = new Set([
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "connect-src 'self' https://api.open-meteo.com",
-  "font-src 'self'",
+  "font-src 'self' https://fonts.gstatic.com",
   "worker-src 'self'",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -159,14 +173,32 @@ async function readJson(req, limit) {
   }
 }
 
+async function readFlexiblePayload(req, limit) {
+  const raw = await readBody(req, limit);
+  if (!raw.length) return {};
+  const text = raw.toString('utf8');
+  const ctype = String(req.headers['content-type'] || '').toLowerCase();
+  if (ctype.includes('application/json') || text.trim().startsWith('{')) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return {};
+    }
+  }
+  return Object.fromEntries(new URLSearchParams(text).entries());
+}
+
 function providerFailure(res, error) {
   const known = error instanceof ProviderError;
   const upstream = known ? error.status : 500;
   const status = upstream === 429 || upstream === 503 ? 503 : upstream >= 500 || upstream === 401 || upstream === 403 ? 502 : upstream;
   const label = known ? `${error.provider}/${error.code}` : 'server/unknown';
-  console.error(`[api] ${label} -> ${status}`);
+  const diagnostic = known && error.message ? String(error.message).slice(0, 220) : `[TTS ERROR: ${status}]`;
+  console.error(`[api] ${label} -> ${status} ${diagnostic}`);
+  if (!res.headersSent) res.setHeader('X-TTS-Diagnostic', diagnostic.replace(/[\r\n]+/g, ' '));
   sendJson(res, status, {
     error: status === 503 ? 'voice_busy' : 'provider_unavailable',
+    diagnostic,
     message: status === 503 ? 'Voice service is busy. Please try again.' : 'The service is temporarily unavailable.',
     retryable: true
   });
@@ -178,14 +210,16 @@ const PUBLIC_LIB_FILES = new Set([
   '/lib/safety-guard.js',
   '/lib/tank-mix.js',
   '/lib/resistance.js',
-  '/lib/weather-advisory.js'
+  '/lib/weather-advisory.js',
+  '/lib/tts-normalizer.js'
 ]);
 const PUBLIC_DATA_FILES = new Set([
   '/data/verified-pesticides.json',
   '/data/pesticides.json',
   '/data/product-identification.json',
   '/data/product-identification.csv',
-  '/data/safety-stats.json'
+  '/data/safety-stats.json',
+  '/data/offline-audio-manifest.json'
 ]);
 
 function publicFilePath(pathname) {
@@ -200,7 +234,9 @@ function publicFilePath(pathname) {
   if (decoded.startsWith('/lib/') && !PUBLIC_LIB_FILES.has(decoded)) return null;
   if (decoded.startsWith('/data/') && !PUBLIC_DATA_FILES.has(decoded)) return null;
   if (decoded === '/') decoded = '/index.html';
+  if (decoded === '/judge') decoded = '/index.html';
   if (decoded === '/about') decoded = '/about.html';
+  if (decoded === '/whatsapp') decoded = '/whatsapp.html';
   if (decoded === '/demo-labels') decoded = '/demo-labels.html';
   const file = path.resolve(root, `.${decoded}`);
   if (file !== root && !file.startsWith(`${root}${path.sep}`)) return null;
@@ -291,12 +327,13 @@ async function handleApi(req, res, url) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           api_key: apiKey,
-          query: 'India agriculture news farmers crops weather agricultural policy farm markets',
+          query: 'India agriculture farmers crops monsoon MSP CIBRC Kharif Rabi Krishi advisory',
           topic: 'news',
           time_range: 'week',
           search_depth: 'basic',
-          max_results: 5,
-          include_answer: false
+          max_results: 8,
+          include_answer: false,
+          include_domains: INDIAN_AGRI_NEWS_DOMAINS
         })
       });
       if (!response.ok) {
@@ -305,14 +342,7 @@ async function handleApi(req, res, url) {
         return true;
       }
       const data = await response.json();
-      const results = Array.isArray(data.results) ? data.results.slice(0, 5).map((item) => ({
-        title: String(item.title || '').slice(0, 180),
-        url: String(item.url || ''),
-        content: String(item.content || '').slice(0, 600),
-        publishedDate: String(item.published_date || '').slice(0, 40)
-      })).filter((item) => {
-        try { return ['https:', 'http:'].includes(new URL(item.url).protocol); } catch { return false; }
-      }) : [];
+      const results = filterIndianAgriNews(data.results, INDIAN_AGRI_NEWS_DOMAINS);
       const payload = {
         results,
         updatedAt: new Date().toISOString(),
@@ -355,7 +385,7 @@ async function handleApi(req, res, url) {
       return true;
     }
     const lang = url.searchParams.get('lang') || 'hi';
-    const pace = Number(url.searchParams.get('pace') || 0.9);
+    const pace = Number(url.searchParams.get('pace') || 0.96);
     const gender = url.searchParams.get('gender') === 'male' ? 'male' : 'female';
     try {
       const audio = await synthesize({ text, lang, pace, gender });
@@ -385,12 +415,12 @@ async function handleApi(req, res, url) {
     if (limited(req, res, 'stt', 30, 60_000)) return true;
     try {
       const audio = await readBody(req, 12 * 1024 * 1024);
-      const requestedLanguage = String(req.headers['x-speech-language'] || 'unknown');
       const result = await transcribe({
         buffer: audio,
         contentType: req.headers['content-type'],
-        languageCode: ['hi-IN', 'bn-IN', 'en-IN', 'mr-IN', 'ta-IN', 'te-IN'].includes(requestedLanguage) ? requestedLanguage : 'unknown',
-        mode: requestedLanguage === 'hinglish' ? 'codemix' : 'transcribe'
+        filename: String(req.headers['x-audio-filename'] || ''),
+        languageCode: 'unknown',
+        mode: 'codemix'
       });
       sendJson(res, 200, result);
     } catch (error) {
@@ -425,6 +455,189 @@ async function handleApi(req, res, url) {
       } else {
         providerFailure(res, error);
       }
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/whatsapp/info' && req.method === 'GET') {
+    const rawFrom = String(process.env.TWILIO_WHATSAPP_FROM || '').trim();
+    const digits = rawFrom.replace(/\D+/g, '');
+    const configured = isTwilioConfigured();
+    sendJson(res, 200, {
+      ok: true,
+      configured,
+      replyMode: String(process.env.TWILIO_REPLY_MODE || 'rest').trim().toLowerCase() === 'twiml' ? 'twiml' : 'rest',
+      whatsappDisplay: digits ? `+${digits}` : null,
+      whatsappLink: digits ? `https://wa.me/${digits}?text=${encodeURIComponent('Hi')}` : null
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/whatsapp/simulate' && req.method === 'POST') {
+    if (limited(req, res, 'whatsapp_sim', 30, 60_000)) return true;
+    try {
+      const body = await readFlexiblePayload(req, 64 * 1024);
+      const text = String(body.text || '').trim();
+      const langHint = String(body.langHint || 'en').trim();
+      const sessionKey = String(body.sessionKey || clientIp(req)).trim();
+      const outcome = await handleWhatsAppQueryAsync({ text, langHint, phoneKey: sessionKey });
+      sendJson(res, 200, {
+        ok: true,
+        zone: outcome.zone,
+        intent: outcome.intent,
+        replyText: outcome.replyText
+      });
+    } catch {
+      sendJson(res, 400, { ok: false, error: 'invalid_query' });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/whatsapp/recent' && req.method === 'GET') {
+    sendJson(res, 200, {
+      ok: true,
+      configured: isTwilioConfigured(),
+      replyMode: String(process.env.TWILIO_REPLY_MODE || 'rest').trim().toLowerCase() === 'twiml' ? 'twiml' : 'rest',
+      events: getRecentWhatsAppEvents()
+    });
+    return true;
+  }
+
+  if (url.pathname === '/api/whatsapp/send-test' && req.method === 'POST') {
+    if (limited(req, res, 'whatsapp_test', 10, 60_000)) return true;
+    if (!isTwilioConfigured()) {
+      sendJson(res, 503, {
+        ok: false,
+        error: 'twilio_not_configured',
+        message: 'Twilio environment variables are not configured on this server.'
+      });
+      return true;
+    }
+    try {
+      const payload = await readFlexiblePayload(req, 64 * 1024);
+      const to = String(payload.to || process.env.TWILIO_TEST_TO || '').trim();
+      if (!to) {
+        sendJson(res, 400, { ok: false, error: 'recipient_required', message: 'Provide "to" WhatsApp number (e.g. whatsapp:+91...).' });
+        return true;
+      }
+      const useTemplateOnly = payload.useTemplate !== false && Boolean(process.env.TWILIO_CONTENT_SID);
+      const text = String(payload.body || 'Spray Sathi trial test — deterministic safety engine is ready.').slice(0, 890);
+      const result = await sendTwilioWhatsAppReply({ to, body: text, useTemplateOnly });
+      sendJson(res, result.ok ? 200 : 502, result);
+    } catch {
+      sendJson(res, 502, { ok: false, error: 'send_test_failed' });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/whatsapp/webhook' && req.method === 'POST') {
+    if (limited(req, res, 'whatsapp', 60, 60_000)) return true;
+    try {
+      const payload = await readFlexiblePayload(req, 512 * 1024);
+      const from = String(payload.From || payload.from || '').trim();
+      const to = String(payload.To || payload.to || '').trim();
+      const numMedia = Number(payload.NumMedia || payload.numMedia || 0);
+      const mediaUrl = String(payload.MediaUrl0 || '').trim();
+      const mediaMime = String(payload.MediaContentType0 || '').split(';')[0].trim().toLowerCase();
+
+      let queryText = String(payload.Body || payload.body || payload.text || '').trim();
+      let mediaType = 'text';
+      let mediaFallbackMsg = '';
+
+      if (numMedia > 0 && mediaUrl && mediaMime.startsWith('audio/')) {
+        mediaType = 'audio';
+        const media = await downloadTwilioMedia({ url: mediaUrl, maxBytes: 12 * 1024 * 1024 });
+        if (media?.buffer) {
+          try {
+            const stt = await transcribe({
+              buffer: media.buffer,
+              contentType: mediaMime || media.contentType,
+              languageCode: 'unknown',
+              mode: 'codemix'
+            });
+            if (stt?.text) queryText = stt.text;
+          } catch {
+            /* Graceful STT fallback */
+          }
+        }
+        if (!queryText) {
+          mediaFallbackMsg = '🎙️ Voice note received. Please type your crop and chemical (e.g. "Aloo Dithane 15L") or open https://spray-sathi.vercel.app';
+        }
+      } else if (numMedia > 0 && mediaUrl && mediaMime.startsWith('image/')) {
+        mediaType = 'image';
+        const media = await downloadTwilioMedia({ url: mediaUrl, maxBytes: 5 * 1024 * 1024 });
+        if (media?.buffer) {
+          try {
+            const products = getVerifiedProducts();
+            const candidates = products.slice(0, 45).map((p) => ({
+              id: p.id,
+              brand: p.brand,
+              chemical: p.active_ingredient || p.chemical,
+              aliases: p.popular_brands || [],
+              packet: p.packet?.hints?.en || p.toxicity_triangle || ''
+            }));
+            const safeMime = ['image/jpeg', 'image/png', 'image/webp'].includes(mediaMime) ? mediaMime : 'image/jpeg';
+            const dataUrl = `data:${safeMime};base64,${media.buffer.toString('base64')}`;
+            const ocr = await identifyPacket({ image: dataUrl, candidates });
+            const resolvedText = buildOcrQueryFromVision(ocr, products);
+            if (resolvedText) queryText = resolvedText;
+          } catch {
+            /* Graceful Vision fallback */
+          }
+        }
+        if (!queryText) {
+          mediaFallbackMsg = '📷 Photo received, could not read bottle label clearly. Type bottle name (e.g. "Dithane M-45") or call 1800-180-1551.';
+        }
+      }
+
+      const outcome = mediaFallbackMsg
+        ? { zone: 'ZONE_3_HARD_REFUSAL', intent: 'MEDIA_FALLBACK', replyText: mediaFallbackMsg }
+        : await handleWhatsAppQueryAsync({
+            text: queryText,
+            phoneKey: from ? redactPhone(from) : clientIp(req)
+          });
+
+      const replyMode = String(process.env.TWILIO_REPLY_MODE || 'rest').trim().toLowerCase() === 'twiml' ? 'twiml' : 'rest';
+      let delivery = 'twiml';
+      if (replyMode === 'rest') {
+        const sendRes = await sendTwilioWhatsAppReply({ to: from, from: to || null, body: outcome.replyText });
+        delivery = sendRes.delivery;
+      }
+
+      recordWhatsAppEvent({
+        fromMasked: redactPhone(from),
+        query: queryText || `[${mediaType}]`,
+        mediaType,
+        zone: outcome.zone,
+        delivery
+      });
+
+      if (replyMode === 'twiml') {
+        const xml = `<?xml version="1.0" encoding="UTF-8"?><Response><Message>${escapeXml(outcome.replyText)}</Message></Response>`;
+        res.writeHead(200, {
+          'Content-Type': 'text/xml; charset=utf-8',
+          'Content-Length': Buffer.byteLength(xml),
+          'Cache-Control': 'no-store'
+        });
+        res.end(xml);
+        return true;
+      }
+
+      sendJson(res, 200, {
+        ok: true,
+        mode: 'rest',
+        delivery,
+        zone: outcome.zone,
+        intent: outcome.intent,
+        replyText: outcome.replyText
+      });
+    } catch {
+      sendJson(res, 200, {
+        ok: true,
+        mode: 'rest',
+        delivery: 'safe_fallback',
+        replyText: 'Spray Sathi safety bot ready. Send "Aloo Dithane 15L" or call 1800-180-1551.'
+      });
     }
     return true;
   }

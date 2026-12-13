@@ -15,7 +15,9 @@ export const KEYS = {
   WELCOME: 'spraysathi.welcome.v1',
   ONBOARDING: 'spraysathi.onboarding.v2',
   VOICE_PREFS: 'spraysathi.voice.v2',
-  DIARY: 'spraysathi.diary.v2'
+  DIARY: 'spraysathi.diary.v2',
+  REMINDERS: 'spraysathi.reminders.v1',
+  NOTIFY_PROMPTED: 'spraysathi.notify.prompted.v1'
 };
 
 let dbPromise = null;
@@ -181,14 +183,26 @@ export function saveDiary(entries) {
   return clean;
 }
 
+export function loadRemindersSync() {
+  const raw = readLocal(KEYS.REMINDERS, []);
+  return Array.isArray(raw) ? raw.slice(0, 80) : [];
+}
+
+export function saveReminders(reminders) {
+  const clean = (Array.isArray(reminders) ? reminders : []).slice(0, 80);
+  savePref(KEYS.REMINDERS, clean);
+  return clean;
+}
+
 /**
  * Hydrate from IndexedDB if localStorage was cleared while IndexedDB survived.
  */
 export async function hydrateStorage() {
-  const [idbOnboard, idbVoice, idbDiary] = await Promise.all([
+  const [idbOnboard, idbVoice, idbDiary, idbReminders] = await Promise.all([
     idbGet(KEYS.ONBOARDING),
     idbGet(KEYS.VOICE_PREFS),
-    idbGet(KEYS.DIARY)
+    idbGet(KEYS.DIARY),
+    idbGet(KEYS.REMINDERS)
   ]);
 
   if (idbOnboard && !readLocal(KEYS.ONBOARDING, null)) {
@@ -202,10 +216,14 @@ export async function hydrateStorage() {
   if (Array.isArray(idbDiary) && idbDiary.length && !loadDiarySync().length) {
     writeLocal(KEYS.DIARY, idbDiary);
   }
+  if (Array.isArray(idbReminders) && idbReminders.length && !loadRemindersSync().length) {
+    writeLocal(KEYS.REMINDERS, idbReminders);
+  }
 
   return {
     onboarding: loadOnboardingSync(),
     voicePrefs: loadVoicePrefsSync(),
-    diary: loadDiarySync()
+    diary: loadDiarySync(),
+    reminders: loadRemindersSync()
   };
 }

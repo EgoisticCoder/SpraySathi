@@ -10,13 +10,13 @@ import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TANK_MIX_RULES } from '../lib/tank-mix.js';
-import { isProductBannedGlobally } from '../lib/matcher.js';
+import { isProductBannedGlobally, isProductPcoRestricted } from '../lib/matcher.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const db = JSON.parse(await readFile(path.join(root, 'data/verified-pesticides.json'), 'utf8'));
 const products = Array.isArray(db.products) ? db.products : [];
 
-const bannedGuards = products.filter((p) => isProductBannedGlobally(p) || p.status === 'BANNED_ON_MAJOR_VEGETABLES').length;
+const bannedGuards = products.filter((p) => isProductBannedGlobally(p) || isProductPcoRestricted(p) || p.status === 'BANNED_ON_MAJOR_VEGETABLES').length;
 const cropConditionalProducts = products.filter((p) => Array.isArray(p.banned_crops) && p.banned_crops.length > 0).length;
 
 const testFiles = (await readdir(path.join(root, 'tests')))

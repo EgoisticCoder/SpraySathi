@@ -1,10 +1,12 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v27';
+const VERSION = 'spray-sathi-v31-tts-v2';
+const TTS_CACHE = 'spray-sathi-tts-v2';
 const SHELL = [
   './',
   './index.html',
   './about.html',
   './demo-labels.html',
+  './whatsapp.html',
   './styles.css',
   './manifest.webmanifest',
   './brand/spray-sathi-wordmark.png',
@@ -25,11 +27,14 @@ const SHELL = [
   './js/app.js',
   './js/pwa-install.js',
   './js/audio-unlock.js',
+  './js/audio-fx.js',
   './js/avatar.js',
   './js/welcome.js',
   './js/judge-showcase.js',
   './js/about.js',
   './js/demo-labels.js',
+  './js/whatsapp-page.js',
+  './js/lang-tts.js',
   './js/diary.js',
   './js/sos.js',
   './js/share-card.js',
@@ -51,18 +56,54 @@ const SHELL = [
   './lib/tank-mix.js',
   './lib/resistance.js',
   './lib/weather-advisory.js',
+  './lib/tts-normalizer.js',
   './data/verified-pesticides.json',
   './data/safety-stats.json',
   './data/pesticides.json',
   './data/product-identification.json',
-  './data/product-identification.csv'
+  './data/product-identification.csv',
+  './data/offline-audio-manifest.json'
 ];
+
+function ttsManifestKeyUrl(entry) {
+  const params = new URLSearchParams({
+    lang: String(entry.lang || 'hi'),
+    gender: entry.gender === 'male' ? 'male' : 'female',
+    speed: String(entry.speed || '0.96'),
+    hash: String(entry.normalizedTextHash || '')
+  });
+  return `./__tts_cache__/v1?${params.toString()}`;
+}
+
+async function precacheOfflineAudio() {
+  try {
+    const res = await fetch('./data/offline-audio-manifest.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const manifest = await res.json();
+    const entries = Array.isArray(manifest?.entries) ? manifest.entries : [];
+    if (!entries.length) return;
+    const ttsCache = await caches.open(TTS_CACHE);
+    await Promise.allSettled(
+      entries.map(async (entry) => {
+        if (!entry?.url) return;
+        const audioRes = await fetch(entry.url);
+        if (!audioRes.ok) return;
+        await ttsCache.put(entry.url, audioRes.clone());
+        await ttsCache.put(ttsManifestKeyUrl(entry), audioRes.clone());
+      })
+    );
+  } catch {
+    /* Offline manifest pre-cache is best-effort. */
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(VERSION).then(async (cache) => {
+    (async () => {
+      const cache = await caches.open(VERSION);
       await Promise.allSettled(SHELL.map((url) => cache.add(url)));
-    })
+      await precacheOfflineAudio();
+    })()
   );
   self.skipWaiting();
 });
@@ -70,7 +111,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== VERSION && key !== 'spray-sathi-tts-v1').map((key) => caches.delete(key)))
+      Promise.all(keys.filter((key) => key !== VERSION && key !== TTS_CACHE).map((key) => caches.delete(key)))
     )
   );
   self.clients.claim();
@@ -84,10 +125,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/stt') || url.pathname.startsWith('/api/vision') || url.pathname.startsWith('/api/health')) return;
 
-  // Voice clips are immutable and content-addressed. Reuse them forever.
-  if (url.pathname === '/api/tts') {
+  // Voice clips are immutable and content-addressed. Reuse them forever from spray-sathi-tts-v1.
+  if (url.pathname === '/api/tts' || url.pathname.startsWith('/__tts_cache__/') || url.pathname.startsWith('/assets/offline-tts/')) {
     event.respondWith(
-      caches.open(VERSION).then(async (cache) => {
+      caches.open(TTS_CACHE).then(async (cache) => {
         const hit = await cache.match(request);
         if (hit) return hit;
         const response = await fetch(request);
@@ -103,7 +144,9 @@ self.addEventListener('fetch', (event) => {
       ? './demo-labels.html'
       : url.pathname === '/about' || url.pathname === '/about.html'
         ? './about.html'
-        : './index.html';
+        : url.pathname === '/whatsapp' || url.pathname === '/whatsapp.html'
+          ? './whatsapp.html'
+          : './index.html';
     event.respondWith(
       fetch(request)
         .then((response) => {
@@ -119,11 +162,10 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Serve the cached shell immediately while refreshing it in the background.
-  // Cache-first kept old JS/CSS forever on installed PWAs after deployments.
   const refresh = caches.open(VERSION).then((cache) => fetch(request).then((response) => {
-      if (response.ok) cache.put(request, response.clone());
-      return response;
-    }));
+    if (response.ok) cache.put(request, response.clone());
+    return response;
+  }));
   event.waitUntil(refresh.then(() => undefined).catch(() => undefined));
   event.respondWith((async () => {
     const cache = await caches.open(VERSION);

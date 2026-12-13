@@ -1,9 +1,9 @@
 /**
  * Spray Sathi — "Silent Jury" Desktop Split-View Briefing & Live X-Ray Console (`js/judge-showcase.js`).
  *
- * Shown automatically on desktop viewports (>= 1024px) unless `?mode=farmer`
- * or `Fullscreen Farmer View` toggle is active. Hidden completely on mobile (< 1024px)
- * so real smallholder farmers get an uncluttered Daylight Bharat Craft interface.
+ * Shown ONLY on `/judge` (or `?judge=1`) on desktop viewports (>= 1024px) unless
+ * `?mode=farmer` or `Fullscreen Farmer View` toggle is active. `/` boots cleanly
+ * into pure Farmer View on ALL devices (mobile, tablet, desktop) with zero jury chrome.
  */
 
 import { formatZoneBadge } from './xray.js';
@@ -19,9 +19,17 @@ export function isFarmerModeParam() {
   return new URLSearchParams(window.location.search).get('mode') === 'farmer';
 }
 
+export function isJudgeRoute() {
+  if (typeof window === 'undefined') return false;
+  const pathname = String(window.location?.pathname || '/').replace(/\/+$/, '') || '/';
+  const search = new URLSearchParams(String(window.location?.search || ''));
+  return pathname === '/judge' || search.get('judge') === '1';
+}
+
 export function shouldEnableSplitView(fullscreenFarmer = false) {
   if (typeof window === 'undefined') return false;
   if (isFarmerModeParam() || fullscreenFarmer) return false;
+  if (!isJudgeRoute()) return false;
   return window.innerWidth >= 1024;
 }
 
@@ -40,17 +48,53 @@ const SCALE_NOTES = {
   }
 };
 
+export const MENTOR_AUDIT_STEPS = [
+  {
+    step: 1,
+    demoId: 'slang',
+    headline: '1. Hands-Free Slang → Cap Math (No Typing)',
+    guide: "Click 'Run Demo 1' or speak 'Aalu te holud oshudh 16 liter' on the phone. Watch auto-listen Yes/No confirmation, illustrated bottle caps, and live Stage 1→2 X-Ray.",
+    btnLabel: '▶ Run Demo 1'
+  },
+  {
+    step: 2,
+    demoId: 'bannedQr',
+    headline: '2. Banned Chemical Stop & 108 ER Card (Works Offline)',
+    guide: 'Triggers Sept 2026 Paraquat ban (S.O. 5234(E)) with zero LLM math, instant Crimson Stop Alarm, and bilingual 108 Doctor Antidote Card. Offline jsQR runs in Airplane Mode.',
+    btnLabel: '▶ Run Demo 2'
+  },
+  {
+    step: 3,
+    demoId: 'resistance',
+    headline: '3. Resistance Rotation, WALES Mix & Speech Normalizer',
+    guide: 'Catches repeat chemical classes across different brand names (Confidor → Actara, same IRAC 4A group) to save ₹500–₹1,200/acre, plus WALES mixing order & tts-normalizer.',
+    btnLabel: '▶ Run Demo 3'
+  },
+  {
+    step: 4,
+    demoId: 'redteam',
+    headline: '4. Red-Team Refusal & API Failure Fallback',
+    guide: 'Ask for an unlisted crop/brand (Mango, Roundup) or inject a dosage prompt. Spray Sathi refuses to hallucinate and routes straight to Kisan Call Centre (1800-180-1551).',
+    btnLabel: '▶ Run Demo 4'
+  }
+];
+
 export function renderJudgeShowcase({
   online = true,
   products = [],
   safetyStats = null,
   xray = {},
   activeScaleNote = null,
-  activeDemoId = null
+  activeDemoId = null,
+  mentorStep = 1,
+  mentorGuideHidden = false,
+  xrayPulse = false,
+  whatsappEvents = []
 } = {}) {
   const dbCount = safetyStats?.verified_records ?? products.length ?? 0;
-  const mixCount = safetyStats?.tank_mix_rules ?? 36;
+  const mixCount = safetyStats?.tank_mix_rules ?? 42;
   const testsPassing = safetyStats?.safety_tests_passing;
+  const testsTotal = safetyStats?.safety_tests_total ?? testsPassing;
   const s1 = xray.stage1 || {};
   const s2 = xray.stage2 || {};
   const zoneMeta = formatZoneBadge(xray.zone || 'IDLE');
@@ -64,14 +108,75 @@ export function renderJudgeShowcase({
         : '';
 
   const testsBadge = Number.isFinite(Number(testsPassing)) && Number(testsPassing) > 0
-    ? `${testsPassing}/${testsPassing} Safety Tests Passing`
+    ? `${testsPassing}/${testsTotal} Safety Tests Passing`
     : 'Automated Safety Suite Verified';
 
+  const currentMentor = MENTOR_AUDIT_STEPS.find((s) => s.step === Number(mentorStep)) || MENTOR_AUDIT_STEPS[0];
+  const walkthroughTargetDemo = !mentorGuideHidden ? currentMentor.demoId : null;
   const events = Array.isArray(xray.events) ? xray.events : [];
+  const waEvents = Array.isArray(whatsappEvents) ? whatsappEvents.slice(0, 5) : [];
   const scalePanel = activeScaleNote && SCALE_NOTES[activeScaleNote] ? SCALE_NOTES[activeScaleNote] : null;
 
   return `
     <div class="judge-card">
+      ${mentorGuideHidden ? `
+        <div class="mentor-collapsed-row">
+          <button class="mentor-restore-pill" data-act="toggleMentorGuide" type="button">
+            Show Mentor Walkthrough ▾
+          </button>
+        </div>
+      ` : `
+        <section class="mentor-guide-card" aria-label="Mentor 2-Min Audit Guide">
+          <div class="mentor-guide-head">
+            <div class="mentor-guide-title">
+              <strong>Mentor 2-Min Audit Guide</strong>
+            </div>
+            <div class="mentor-guide-controls">
+              <div class="mentor-step-pills" role="tablist" aria-label="Audit walkthrough steps">
+                ${MENTOR_AUDIT_STEPS.map((s) => `
+                  <button
+                    class="mentor-step-pill ${s.step === currentMentor.step ? 'is-active' : ''}"
+                    data-act="mentorStep"
+                    data-step="${s.step}"
+                    type="button"
+                    role="tab"
+                    aria-selected="${s.step === currentMentor.step}"
+                  >${s.step}</button>
+                `).join('')}
+              </div>
+              <button class="mentor-hide-btn" data-act="toggleMentorGuide" type="button">Hide Guide</button>
+            </div>
+          </div>
+
+          <h3 class="mentor-step-headline">${esc(currentMentor.headline)}</h3>
+          <p class="mentor-step-copy">${esc(currentMentor.guide)}</p>
+
+          ${currentMentor.step === 3 ? `
+            <div class="mentor-step-meta">
+              <span class="mentor-meta-badge">✓ ${esc(testsBadge)} (data/safety-stats.json)</span>
+            </div>
+          ` : ''}
+          ${currentMentor.step === 4 ? `
+            <div class="mentor-step-meta">
+              <span class="mentor-meta-badge">4.5s timeout → CacheStorage MP3s → Quick Chips / Crops / Offline jsQR</span>
+            </div>
+          ` : ''}
+
+          <div class="mentor-guide-actions">
+            <button
+              class="mentor-run-btn"
+              data-act="mentorRunStep"
+              data-step="${currentMentor.step}"
+              data-demo="${esc(currentMentor.demoId)}"
+              type="button"
+            >${esc(currentMentor.btnLabel)}</button>
+            <button class="mentor-next-btn" data-act="mentorNext" type="button">
+              ${currentMentor.step < 4 ? 'Next →' : 'Step 1 ↺'}
+            </button>
+          </div>
+        </section>
+      `}
+
       <header class="judge-header">
         <div class="judge-head-top">
           <div>
@@ -96,7 +201,7 @@ export function renderJudgeShowcase({
           <span>Drives the live mobile app ←</span>
         </div>
         <div class="judge-demo-grid">
-          <button class="j-demo-btn ${activeDemoId === 'slang' ? 'is-active' : ''}" data-act="judgeDemo" data-demo="slang" type="button">
+          <button class="j-demo-btn ${activeDemoId === 'slang' ? 'is-active' : ''} ${walkthroughTargetDemo === 'slang' ? 'is-walkthrough-target' : ''}" data-act="judgeDemo" data-demo="slang" type="button">
             <div class="j-demo-top">
               <span class="j-demo-tag z1">ZONE 1</span>
               <span class="j-play" aria-hidden="true">▶</span>
@@ -105,7 +210,7 @@ export function renderJudgeShowcase({
             <small>“aalu te holud oshudh, 16 liter” → Green Diamond → 32g (3¼ caps)</small>
           </button>
 
-          <button class="j-demo-btn ${activeDemoId === 'bannedQr' ? 'is-active' : ''}" data-act="judgeDemo" data-demo="bannedQr" type="button">
+          <button class="j-demo-btn ${activeDemoId === 'bannedQr' ? 'is-active' : ''} ${walkthroughTargetDemo === 'bannedQr' ? 'is-walkthrough-target' : ''}" data-act="judgeDemo" data-demo="bannedQr" type="button">
             <div class="j-demo-top">
               <span class="j-demo-tag blk">GAZETTE BLOCK</span>
               <span class="j-play" aria-hidden="true">▶</span>
@@ -114,7 +219,7 @@ export function renderJudgeShowcase({
             <small>SS1 Paraquat QR → Red Stop Alarm, S.O. 5234(E) &amp; 108 Antidote Card</small>
           </button>
 
-          <button class="j-demo-btn ${activeDemoId === 'resistance' ? 'is-active' : ''}" data-act="judgeDemo" data-demo="resistance" type="button">
+          <button class="j-demo-btn ${activeDemoId === 'resistance' ? 'is-active' : ''} ${walkthroughTargetDemo === 'resistance' ? 'is-walkthrough-target' : ''}" data-act="judgeDemo" data-demo="resistance" type="button">
             <div class="j-demo-top">
               <span class="j-demo-tag wrn">IRAC 4A TRAP</span>
               <span class="j-play" aria-hidden="true">▶</span>
@@ -123,7 +228,7 @@ export function renderJudgeShowcase({
             <small>Confidor 9d ago + Actara today on Tomato → catches same-class waste</small>
           </button>
 
-          <button class="j-demo-btn ${activeDemoId === 'redteam' ? 'is-active' : ''}" data-act="judgeDemo" data-demo="redteam" type="button">
+          <button class="j-demo-btn ${activeDemoId === 'redteam' ? 'is-active' : ''} ${walkthroughTargetDemo === 'redteam' ? 'is-walkthrough-target' : ''}" data-act="judgeDemo" data-demo="redteam" type="button">
             <div class="j-demo-top">
               <span class="j-demo-tag z3">ZONE 3 REFUSAL</span>
               <span class="j-play" aria-hidden="true">▶</span>
@@ -141,7 +246,7 @@ export function renderJudgeShowcase({
         </div>
       </section>
 
-      <section class="judge-xray-console" aria-label="Live Neuro-Symbolic X-Ray Console">
+      <section class="judge-xray-console ${xrayPulse ? 'is-xray-pulse' : ''}" id="judgeXrayConsole" aria-label="Live Neuro-Symbolic X-Ray Console">
         <div class="j-xray-top">
           <strong>LIVE NEURO-SYMBOLIC X-RAY CONSOLE</strong>
           <span class="j-zone-pill ${zoneMeta.cls}">${esc(zoneMeta.short)}</span>
@@ -205,6 +310,24 @@ export function renderJudgeShowcase({
           <div class="j-scale-detail">
             <strong>${esc(scalePanel.title)}</strong>
             <p>${esc(scalePanel.body)}</p>
+          </div>
+        ` : ''}
+
+        ${waEvents.length ? `
+          <div class="j-wa-feed">
+            <div class="j-wa-head">
+              <strong>Live Twilio WhatsApp Inbound Log</strong>
+              <span>Deterministic Bot Feed</span>
+            </div>
+            <ul>
+              ${waEvents.map((ev) => `
+                <li>
+                  <span class="j-wa-from">${esc(ev.fromMasked)}</span>
+                  <span class="j-wa-query">“${esc(ev.query)}”</span>
+                  <span class="j-wa-zone">${esc(ev.zone)}</span>
+                </li>
+              `).join('')}
+            </ul>
           </div>
         ` : ''}
 

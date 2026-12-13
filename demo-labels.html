@@ -46,11 +46,14 @@
   <main class="wrap">
     <div class="bar no-print">
       <div>
-        <h1>🖨️ Spray Sathi Stage-Prop QR Label Sheet</h1>
-        <p>Offline-scannable <code>SS1|...</code> labels verified with bundled <code>jsQR</code> + deterministic Expiry &amp; Ban Gates.</p>
+        <h1 id="dlTitle">🖨️ Spray Sathi Stage-Prop QR Label Sheet</h1>
+        <p id="dlSub">Offline-scannable <code>SS1|...</code> labels verified with bundled <code>jsQR</code> + deterministic Expiry &amp; Ban Gates.</p>
       </div>
       <div class="actions">
-        <a class="btn ghost" href="./">← Open App</a>
+        <button class="btn ghost dl-lang-btn" data-lang="hi" type="button">हिंदी</button>
+        <button class="btn ghost dl-lang-btn" data-lang="hinglish" type="button">Hinglish</button>
+        <button class="btn ghost dl-lang-btn" data-lang="en" type="button">English</button>
+        <a class="btn ghost" id="dlBackBtn" href="./">← Open App</a>
         <button class="btn" id="printBtn" type="button">🖨️ Print Labels</button>
       </div>
     </div>

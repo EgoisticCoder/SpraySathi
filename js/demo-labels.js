@@ -91,7 +91,56 @@ function renderSheet() {
   `).join('');
 }
 
+const DL_COPY = {
+  hi: {
+    title: '🖨️ स्प्रे साथी QR लेबल शीट',
+    sub: 'ऑफलाइन स्कैन होने वाले बोतल QR लेबल और एक्सपायरी / बैन जांच।',
+    back: '← ऐप खोलें',
+    print: '🖨️ लेबल प्रिंट करें'
+  },
+  hinglish: {
+    title: '🖨️ Spray Sathi QR Label Sheet',
+    sub: 'Offline scannable SS1 QR labels + Expiry aur Ban safety check.',
+    back: '← App Kholein',
+    print: '🖨️ Labels Print Karein'
+  },
+  en: {
+    title: '🖨️ Spray Sathi Stage-Prop QR Label Sheet',
+    sub: 'Offline-scannable SS1 labels verified with bundled jsQR + deterministic Expiry & Ban Gates.',
+    back: '← Open App',
+    print: '🖨️ Print Labels'
+  }
+};
+
+function applyLabelLang(lang) {
+  const c = DL_COPY[lang] || DL_COPY.en;
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('dlTitle', c.title);
+  set('dlSub', c.sub);
+  set('dlBackBtn', c.back);
+  set('printBtn', c.print);
+  document.querySelectorAll('.dl-lang-btn').forEach((b) => {
+    const active = b.dataset.lang === lang;
+    b.classList.toggle('ghost', !active);
+  });
+}
+
 if (typeof document !== 'undefined') {
+  let lang = 'en';
+  try {
+    const saved = localStorage.getItem('spraysathi.lang.v1');
+    if (DL_COPY[saved]) lang = saved;
+  } catch { /* ignore */ }
+  applyLabelLang(lang);
+  document.querySelectorAll('.dl-lang-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.lang;
+      if (!DL_COPY[next]) return;
+      try { localStorage.setItem('spraysathi.lang.v1', next); } catch { /* ignore */ }
+      applyLabelLang(next);
+      import('./lang-tts.js').then((m) => m.speakLanguageSelection(next)).catch(() => {});
+    });
+  });
   document.getElementById('printBtn')?.addEventListener('click', () => window.print());
   renderSheet();
 }

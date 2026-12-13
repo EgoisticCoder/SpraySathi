@@ -125,7 +125,6 @@ export function renderBottleCapCounter(dose, strings = {}) {
   return `
     <div class="cap-counter" aria-label="${esc(countText)} ${esc(word)}">
       <div class="cap-icons-row">${icons.join('')}</div>
-      <span class="cap-count-label">${esc(countText)} ${esc(word)} <small>(10${esc(dose.unit || 'ml')})</small></span>
     </div>
   `;
 }

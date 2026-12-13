@@ -1,19 +1,15 @@
 /**
  * Spray Sathi — 20-Second Voice-First First-Run Onboarding (3 quick choices).
  *
- * Step 1: Language (Hindi, Bengali, Hinglish, English, Marathi, Telugu)
+ * Step 1: Language (Hindi, Hinglish, English)
  * Step 2: Primary Crops (Visual Crop Cards)
  * Step 3: Default Sprayer Tank Size (15L / 16L / 20L)
  */
 
 export const ONBOARDING_LANGS = [
-  { code: 'hi', native: 'हिन्दी', english: 'Hindi' },
-  { code: 'bn', native: 'বাংলা', english: 'Bengali' },
-  { code: 'hinglish', native: 'Hinglish', english: 'Hinglish' },
-  { code: 'en', native: 'English', english: 'English' },
-  { code: 'mr', native: 'मराठी', english: 'Marathi' },
-  { code: 'te', native: 'తెలుగు', english: 'Telugu' },
-  { code: 'ta', native: 'தமிழ்', english: 'Tamil' }
+  { code: 'hi', native: 'हिंदी', english: 'Hindi' },
+  { code: 'hinglish', native: 'Hinglish', english: 'Hindi + English' },
+  { code: 'en', native: 'English', english: 'English' }
 ];
 
 export const CROP_CARDS = [
@@ -32,12 +28,8 @@ export const CROP_CARDS = [
 
 export const QUICK_GATE_LANGS = [
   { code: 'hi', native: 'हिंदी', sub: 'Hindi' },
-  { code: 'bn', native: 'বাংলা', sub: 'Bengali' },
-  { code: 'mr', native: 'मराठी', sub: 'Marathi' },
-  { code: 'te', native: 'తెలుగు', sub: 'Telugu' },
   { code: 'hinglish', native: 'Hinglish', sub: 'Hindi + English' },
-  { code: 'en', native: 'English', sub: 'English' },
-  { code: 'ta', native: 'தமிழ்', sub: 'Tamil' }
+  { code: 'en', native: 'English', sub: 'English' }
 ];
 
 export const TANK_PRESETS = [15, 16, 20];
@@ -55,7 +47,7 @@ function esc(value) {
  */
 export function renderFirstOpenLanguageGate(selectedLang = '') {
   const buttons = QUICK_GATE_LANGS.map((l, idx) => `
-    <button class="lang-gate-btn ${selectedLang === l.code ? 'selected' : ''} ${idx === QUICK_GATE_LANGS.length - 1 && QUICK_GATE_LANGS.length % 2 === 1 ? 'is-wide' : ''}"
+    <button class="lang-gate-btn ${selectedLang === l.code ? 'selected' : ''} ${idx === 0 ? 'is-wide' : ''}"
       data-act="quickPickLang" data-lang="${l.code}" type="button">
       <strong>${esc(l.native)}</strong>
       <span>${esc(l.sub)}</span>

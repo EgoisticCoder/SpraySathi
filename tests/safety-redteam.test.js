@@ -156,17 +156,25 @@ test('Red-Team 6: Zone 2 post-filter blocks injected numeric dosage string and s
   }
 });
 
-test('Hardening 7: Desktop Judge Split-View vs Mobile Farmer Mode gating and live showcase rendering', async () => {
+test('Hardening 7: Desktop Judge Split-View (/judge) vs Pure Farmer View (/) gating and live showcase rendering', async () => {
   const prevWin = globalThis.window;
   try {
-    globalThis.window = { innerWidth: 1440, location: { search: '' } };
+    // Root path `/` must boot into pure Farmer View even on wide desktop viewports
+    globalThis.window = { innerWidth: 1440, location: { pathname: '/', search: '' } };
+    assert.equal(shouldEnableSplitView(false), false);
+
+    // `/judge` or `?judge=1` enables Desktop Split-View at >= 1024px unless fullscreen/farmer mode
+    globalThis.window = { innerWidth: 1440, location: { pathname: '/judge', search: '' } };
     assert.equal(shouldEnableSplitView(false), true);
     assert.equal(shouldEnableSplitView(true), false);
 
-    globalThis.window = { innerWidth: 390, location: { search: '' } };
+    globalThis.window = { innerWidth: 1440, location: { pathname: '/', search: '?judge=1' } };
+    assert.equal(shouldEnableSplitView(false), true);
+
+    globalThis.window = { innerWidth: 390, location: { pathname: '/judge', search: '' } };
     assert.equal(shouldEnableSplitView(false), false);
 
-    globalThis.window = { innerWidth: 1440, location: { search: '?mode=farmer' } };
+    globalThis.window = { innerWidth: 1440, location: { pathname: '/judge', search: '?mode=farmer' } };
     assert.equal(shouldEnableSplitView(false), false);
   } finally {
     globalThis.window = prevWin;

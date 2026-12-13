@@ -9,7 +9,7 @@
  * bundled `jsQR` (works offline on iOS Safari, Firefox, and Android Chrome).
  */
 
-import { checkCropRestriction, findProducts, isProductBannedGlobally, normalize } from '../lib/matcher.js';
+import { checkCropRestriction, findProducts, isProductBannedGlobally, isProductPcoRestricted, normalize } from '../lib/matcher.js';
 import {
   LEAF_TRIAGE_SCHEMA_KEYS,
   ZONES,
@@ -222,7 +222,7 @@ export function parseQrPayload(value, products = []) {
     }
   }
 
-  // 4. URL QR payload
+  // 4. URL QR payload (2025 G.S.R. 368(E) manufacturer URLs & GS1 paths)
   if (/^https?:\/\//i.test(raw)) {
     try {
       const url = new URL(raw);
@@ -242,10 +242,25 @@ export function parseQrPayload(value, products = []) {
           }
         }
       }
-      const qProd = url.searchParams.get('id') || url.searchParams.get('product');
+      const qProd = url.searchParams.get('id') || url.searchParams.get('product') ||
+        url.searchParams.get('p') || url.searchParams.get('brand') ||
+        url.searchParams.get('chem') || url.searchParams.get('chemical') ||
+        url.searchParams.get('ai') || url.searchParams.get('name');
       if (qProd && !productId) {
         const resolved = resolveScannedProduct(qProd, products);
         productId = resolved ? resolved.id : null;
+      }
+      if (!productId && products.length) {
+        const noiseTokens = new Set(['http', 'https', 'www', 'com', 'org', 'net', 'gov', 'in', 'co', 'qr', 'scan', 'verify', 'check', 'crop', 'agro', 'agri', 'india', 'label', 'product', 'batch', 'lot', 'exp', 'mfg', 'info']);
+        const rawTokens = `${url.hostname} ${url.pathname} ${url.search}`
+          .replace(/[^a-z0-9.%+_-]+/gi, ' ')
+          .split(/[\s_/=?&+-]+/)
+          .map((tok) => tok.trim())
+          .filter((tok) => tok.length >= 3 && !noiseTokens.has(tok.toLowerCase()));
+        if (rawTokens.length) {
+          const resolvedUrl = resolveScannedProduct(rawTokens.join(' '), products);
+          if (resolvedUrl) productId = resolvedUrl.id;
+        }
       }
       batchCode ||= url.searchParams.get('batch') || url.searchParams.get('lot') || null;
       mfgDate ||= url.searchParams.get('mfg') || null;
@@ -270,10 +285,14 @@ export function parseQrPayload(value, products = []) {
     const batchMatch = /(?:batch(?:\s*no\.?)?|lot(?:\s*no\.?)?|b\.?\s*no\.?)\s*[:=\s.-]*([A-Z0-9-]{3,24})/i.exec(raw);
     if (batchMatch) batchCode = batchMatch[1];
   }
-  if (!productId && products.length) {
+  if (!productId && products.length && format !== 'URL') {
     const resolved = resolveScannedProduct(raw, products);
     if (resolved) productId = resolved.id;
   }
+
+  const manufacturerQr = format === 'URL' || format === 'GS1' || (Boolean(productId) && format !== 'SS1');
+  const opaqueUrl = format === 'URL' && !productId;
+  const needsLabelPhoto = (format === 'URL' || format === 'GS1') && !productId;
 
   return {
     productId,
@@ -285,20 +304,36 @@ export function parseQrPayload(value, products = []) {
     batchCode,
     qrText: raw,
     format,
+    manufacturerQr,
+    opaqueUrl,
+    needsLabelPhoto,
     localQr: true
   };
 }
 
-/** Merge OCR visibleText findings when Vision returned text without structured dates/productId. */
+/** Merge OCR chemicalComposition + visibleText findings through deterministic CIBRC matcher. */
 export function enrichInspectionFromVisibleText(inspection, products = []) {
   if (!inspection || typeof inspection !== 'object') return inspection;
-  const text = `${inspection.qrText || ''} ${inspection.visibleText || ''}`.trim();
+  const composition = String(inspection.chemicalComposition || '').trim();
+  const brandName = String(inspection.brandName || '').trim();
+  const text = `${composition} ${brandName} ${inspection.qrText || ''} ${inspection.visibleText || ''}`.trim();
   if (!text) return inspection;
-  const fallback = parseQrPayload(text, products);
-  if (!fallback) return inspection;
+
+  let deterministicProduct = null;
+  if (composition) {
+    deterministicProduct = resolveScannedProduct(composition, products);
+  }
+  if (!deterministicProduct && brandName) {
+    deterministicProduct = resolveScannedProduct(brandName, products);
+  }
+  const fallback = parseQrPayload(text, products) || {};
+
   return {
     ...inspection,
-    productId: inspection.productId || fallback.productId || null,
+    chemicalComposition: composition || inspection.chemicalComposition || null,
+    brandName: brandName || inspection.brandName || null,
+    mfgDate: inspection.mfgDate || fallback.mfgDate || null,
+    productId: deterministicProduct?.id || inspection.productId || fallback.productId || null,
     expiryDate: inspection.expiryDate || fallback.expiryDate || null,
     expiryMonth: inspection.expiryMonth || fallback.expiryMonth || null,
     batchCode: inspection.batchCode || fallback.batchCode || null
@@ -342,6 +377,10 @@ export function validateExpiryAndBan(inspection, product = null, today = new Dat
       banned = true;
       banReason = 'banned';
       order = product.restriction_order || 'Banned in India.';
+    } else if (isProductPcoRestricted(product)) {
+      banned = true;
+      banReason = 'restricted_pco';
+      order = product.restriction_order || 'Restricted to licensed Pest Control Operators (PCOs) only under Gazette S.O. 4994(E).';
     } else if (crop || product.status === 'BANNED_ON_MAJOR_VEGETABLES') {
       const check = checkCropRestriction(product, crop);
       if (check.blocked && (check.reason === 'crop_banned' || check.reason === 'banned')) {

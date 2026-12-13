@@ -13,26 +13,27 @@ const VALID_STATUSES = new Set([
   'APPROVED_WITH_CROP_RESTRICTIONS',
   'BANNED_DANGER',
   'BANNED_ON_POTATO_AND_GROUNDNUT',
-  'BANNED_ON_MAJOR_VEGETABLES'
+  'BANNED_ON_MAJOR_VEGETABLES',
+  'RESTRICTED_PCO'
 ]);
 
 const VALID_FORMULATIONS = new Set(['WP', 'WG', 'SG', 'SC', 'SL', 'EC', 'CG']);
 const VALID_UNITS = new Set(['g', 'ml']);
 
-const BANNED_STATUSES = new Set(['BANNED_DANGER', 'BANNED_ON_MAJOR_VEGETABLES']);
+const BANNED_STATUSES = new Set(['BANNED_DANGER', 'BANNED_ON_MAJOR_VEGETABLES', 'RESTRICTED_PCO']);
 
 const EXTRA_PRODUCT_META = {
   sulphur_80_wg: {
     localNames: {
-      en: 'Sulphur 80% WDG',
-      hi: 'सल्फर 80% WDG',
+      en: 'Sulfex (Sulphur 80% WDG)',
+      hi: 'सल्फेक्स (सल्फर 80% WDG)',
       bn: 'সালফার ৮০% WDG',
-      hinglish: 'Sulphur 80 (Sulfex)',
+      hinglish: 'Sulfex (Sulphur 80)',
       mr: 'सल्फर ८०% डब्ल्यूडीजी',
       te: 'సల్ఫర్ 80% WDG',
       ta: 'சல்பர் 80% WDG'
     },
-    extra_aliases: ['sulphur', 'sulfur', 'sulphur 80', 'sulphur 80 wdg', 'sulfar', 'sulfer', 'sulpher', 'yellow powder', 'holud dawa'],
+    extra_aliases: ['sulphur', 'sulfur', 'sulphur 80', 'sulphur 80 wdg', 'sulfar', 'sulfer', 'sulpher', 'sulfex', 'cosavet', 'yellow powder', 'holud dawa'],
     packet: {
       color: 'yellow',
       band: 'green',
@@ -47,15 +48,15 @@ const EXTRA_PRODUCT_META = {
   },
   tricyclazole_75_wp: {
     localNames: {
-      en: 'Tricyclazole 75% WP (Beam)',
-      hi: 'ट्राइसाइक्लाज़ोल 75% WP (बीम)',
+      en: 'Beam (Tricyclazole 75% WP)',
+      hi: 'बीम (ट्राइसाइक्लाज़ोल 75% WP)',
       bn: 'ট্রাইসাইক্লাজল ৭৫% WP (বিম)',
       hinglish: 'Beam (Tricyclazole)',
       mr: 'ट्रायसायक्लाझोल ७५% (बीम)',
       te: 'ట్రైసైక్లాజోల్ 75% (బీమ్)',
       ta: 'ட்ரைசைக்ளசோல் 75%'
     },
-    extra_aliases: ['tricyclazole', 'tricyclazole 75', 'beam 75', 'baan'],
+    extra_aliases: ['tricyclazole', 'tricyclazole 75', 'beam', 'beam 75', 'baan', 'sivic'],
     packet: {
       color: 'white',
       band: 'yellow',
@@ -70,15 +71,15 @@ const EXTRA_PRODUCT_META = {
   },
   propiconazole_25_ec: {
     localNames: {
-      en: 'Propiconazole 25% EC (Tilt)',
-      hi: 'प्रोपिकोनाज़ोल 25% EC (टिल्ट)',
+      en: 'Tilt (Propiconazole 25% EC)',
+      hi: 'टिल्ट (प्रोपिकोनाज़ोल 25% EC)',
       bn: 'প্রোপিকোনাজল ২৫% EC (টিল্ট)',
       hinglish: 'Tilt (Propiconazole)',
       mr: 'प्रोपिकोनाझोल २५% (टिल्ट)',
       te: 'ప్రొపికొనజోల్ 25% (టిల్ట్)',
       ta: 'புரோபிகோனசோல் 25%'
     },
-    extra_aliases: ['propiconazole', 'propiconazole 25', 'tilt 25'],
+    extra_aliases: ['propiconazole', 'propiconazole 25', 'tilt', 'tilt 25'],
     packet: {
       color: 'white',
       band: 'yellow',
@@ -88,6 +89,397 @@ const EXTRA_PRODUCT_META = {
         hi: 'सफेद बोतल, पीला त्रिकोण',
         bn: 'সাদা বোতল, হলুদ ত্রিভুজ',
         hinglish: 'White bottle, yellow triangle'
+      }
+    }
+  },
+  carbendazim_50_wp: {
+    localNames: {
+      en: 'Bavistin (Carbendazim 50% WP)',
+      hi: 'बाविस्टिन (कार्बेन्डाज़िम 50% WP)',
+      bn: 'ব্যাভিস্টিন (কার্বেনডাজিম ৫০% WP)',
+      hinglish: 'Bavistin (Carbendazim 50)',
+      mr: 'बाविस्टिन (कार्बेन्डाझिम ५०%)',
+      te: 'బావిస్టిన్ (కార్బెండజిమ్ 50%)',
+      ta: 'பாவிஸ்டின் (கார்பென்டசிம் 50%)'
+    },
+    extra_aliases: ['carbendazim 50', 'carbendazim 50 wp', 'bavistin 50', 'derosal', 'dhanustin'],
+    packet: {
+      color: 'white',
+      band: 'green',
+      shape: 'sachet',
+      hints: {
+        en: 'White/green powder pack, green triangle',
+        hi: 'सफेद-हरा पाउडर पैकेट, हरा त्रिकोण',
+        bn: 'সাদা-সবুজ পাউডার প্যাকেট, সবুজ ত্রিভুজ',
+        hinglish: 'White-green packet (Bavistin)'
+      }
+    }
+  },
+  fipronil_5_sc: {
+    localNames: {
+      en: 'Regent (Fipronil 5% SC)',
+      hi: 'रीजेंट (फिप्रोनिल 5% SC)',
+      bn: 'রিজেন্ট (ফিপ্রোনিল ৫% SC)',
+      hinglish: 'Regent (Fipronil 5%)',
+      mr: 'रीजेंट (फिप्रोनिल ५% SC)',
+      te: 'రీజెంట్ (ఫిప్రోనిల్ 5% SC)',
+      ta: 'ரீஜென்ட் (பிப்ரோனில் 5% SC)'
+    },
+    extra_aliases: ['fipronil', 'fipronil 5', 'regent', 'regent sc', 'agadi sc'],
+    packet: {
+      color: 'white',
+      band: 'yellow',
+      shape: 'bottle',
+      hints: {
+        en: 'White liquid bottle, yellow triangle',
+        hi: 'सफेद तरल बोतल, पीला त्रिकोण',
+        bn: 'সাদা তরল বোতল, হলুদ ত্রিভুজ',
+        hinglish: 'White bottle (Regent)'
+      }
+    }
+  },
+  lambda_cyhalothrin_5_ec: {
+    localNames: {
+      en: 'Karate (Lambda-cyhalothrin 5% EC)',
+      hi: 'कराटे (लैम्ब्डा-सायहेलोथ्रिन 5% EC)',
+      bn: 'ক্যারাটে (ল্যাম্বডা-সাইহ্যালোথ্রিন ৫% EC)',
+      hinglish: 'Karate (Lambda 5%)',
+      mr: 'कराटे (लॅम्बडा-सायहेलोथ्रिन ५%)',
+      te: 'కరాటే (లాంబ్డా-సైహలోత్రిన్ 5%)',
+      ta: 'கராத்தே (லாம்டா-சைஹாலோத்ரின் 5%)'
+    },
+    extra_aliases: ['lambda cyhalothrin', 'lambda-cyhalothrin', 'karate', 'kung fu', 'matador', 'reeva 5'],
+    packet: {
+      color: 'amber',
+      band: 'yellow',
+      shape: 'bottle',
+      hints: {
+        en: 'Dark amber/silver bottle, yellow triangle',
+        hi: 'भूरी/सिल्वर बोतल, पीला त्रिकोण',
+        bn: 'বাদামি/সিলভার বোতল, হলুদ ত্রিভুজ',
+        hinglish: 'Karate bottle, yellow triangle'
+      }
+    }
+  },
+  chlorpyrifos_20_ec: {
+    localNames: {
+      en: 'Dursban (Chlorpyrifos 20% EC)',
+      hi: 'डर्सबान (क्लोरपाइरीफॉस 20% EC)',
+      bn: 'ক্লোরপাইরিফস ২০% EC (ডার্সবান)',
+      hinglish: 'Dursban (Chlorpyrifos 20%)',
+      mr: 'क्लोरपायरिफॉस २०% EC',
+      te: 'క్లోర్పైరిఫాస్ 20% EC',
+      ta: 'குளோர்பைரிபாஸ் 20% EC'
+    },
+    extra_aliases: ['chlorpyrifos 20', 'chlorpyriphos 20', 'dursban', 'tricel', 'lethal', 'predator 20'],
+    packet: {
+      color: 'amber',
+      band: 'yellow',
+      shape: 'bottle',
+      hints: {
+        en: 'Amber EC bottle, yellow triangle',
+        hi: 'भूरी EC बोतल, पीला त्रिकोण',
+        bn: 'বাদামি EC বোতল, হলুদ ত্রিভুজ',
+        hinglish: 'Amber bottle, yellow triangle'
+      }
+    }
+  },
+  pendimethalin_30_ec: {
+    localNames: {
+      en: 'Stomp (Pendimethalin 30% EC)',
+      hi: 'स्टॉम्प (पेंडीमेथालिन 30% EC)',
+      bn: 'স্টম্প (পেন্ডিমেথালিন ৩০% EC)',
+      hinglish: 'Stomp (Pendimethalin 30%)',
+      mr: 'स्टॉम्प (पेंडीमेथालिन ३०%)',
+      te: 'స్టాంప్ (పెండిమెథాలిన్ 30%)',
+      ta: 'ஸ்டாம்ப் (பென்டிமெத்தலின் 30%)'
+    },
+    extra_aliases: ['pendimethalin', 'pendimethalin 30', 'stomp', 'pendistar', 'dhanutop', 'dost'],
+    packet: {
+      color: 'amber',
+      band: 'blue',
+      shape: 'bottle',
+      hints: {
+        en: 'Orange-brown emulsion, blue triangle',
+        hi: 'नारंगी-भूरी बोतल, नीला त्रिकोण',
+        bn: 'কমলা-বাদামি তরল বোতল, নীল ত্রিভুজ',
+        hinglish: 'Stomp bottle, blue triangle'
+      }
+    }
+  },
+  glyphosate_41_sl: {
+    localNames: {
+      en: 'Roundup (Glyphosate 41% SL — PCO Only)',
+      hi: 'राउंडअप (ग्लाइफोसेट 41% — केवल PCO)',
+      bn: 'গ্লাইফোসেট ৪১% SL (শুধুমাত্র PCO — S.O. 4994(E))',
+      hinglish: 'Roundup (Glyphosate 41% — PCO Only)',
+      mr: 'ग्लायफोसेट ४१% (फक्त PCO साठी प्रतिबंधित)',
+      te: 'గ్లైఫోసేట్ 41% (PCO మాత్రమే పరిమితం)',
+      ta: 'கிளைபோசேட் 41% (PCO மட்டும்)'
+    },
+    extra_aliases: ['glyphosate', 'glyphosate 41', 'roundup', 'glycel', 'sweep', 'weedoff'],
+    packet: {
+      color: 'amber',
+      band: 'blue',
+      shape: 'bottle',
+      hints: {
+        en: 'Herbicide bottle — PCO Restricted (S.O. 4994(E))',
+        hi: 'खरपतवार बोतल — केवल लाइसेंसी PCO के लिए (S.O. 4994(E))',
+        bn: 'আগাছানাশক বোতল — কেবল PCO-র জন্য সীমাবদ্ধ (S.O. 4994(E))',
+        hinglish: 'Roundup bottle — PCO restricted'
+      }
+    }
+  },
+  hexaconazole_5_ec: {
+    localNames: {
+      en: 'Contaf (Hexaconazole 5% EC)',
+      hi: 'कॉन्टाफ (हेक्साकोनाज़ोल 5% EC)',
+      bn: 'কনটাফ (হেক্সাকোনাজল ৫% EC)',
+      hinglish: 'Contaf (Hexaconazole)',
+      mr: 'कॉन्टाफ (हेक्साकोनाझोल ५%)',
+      te: 'కాంటాఫ్ (హెక్సాకొనజోల్ 5%)',
+      ta: 'கான்டாப் (ஹெக்ஸாகோனசோல் 5%)'
+    },
+    extra_aliases: ['hexaconazole', 'hexaconazole 5', 'contaf', 'sitara', 'hexazole'],
+    packet: {
+      color: 'white',
+      band: 'blue',
+      shape: 'bottle',
+      hints: {
+        en: 'White bottle, blue triangle',
+        hi: 'सफेद बोतल, नीला त्रिकोण',
+        bn: 'সাদা বোতল, নীল ত্রিভুজ',
+        hinglish: 'Contaf bottle, blue triangle'
+      }
+    }
+  },
+  tebuconazole_25_9_ec: {
+    localNames: {
+      en: 'Folicur (Tebuconazole 25.9% EC)',
+      hi: 'फोलिक्योर (टेबूकोनाज़ोल 25.9% EC)',
+      bn: 'ফলিকিউর (টেবুকোনাজল ২৫.৯% EC)',
+      hinglish: 'Folicur (Tebuconazole)',
+      mr: 'फोलिक्युअर (टेब्युकोनाझोल २५.९%)',
+      te: 'ఫోలిక్యూర్ (టెబుకొనజోల్ 25.9%)',
+      ta: 'போலிக்யூர் (டெபுகோனசோல் 25.9%)'
+    },
+    extra_aliases: ['tebuconazole', 'tebuconazole 25.9', 'folicur', 'orius'],
+    packet: {
+      color: 'white',
+      band: 'yellow',
+      shape: 'bottle',
+      hints: {
+        en: 'White/silver bottle, yellow triangle',
+        hi: 'सफेद बोतल, पीला त्रिकोण',
+        bn: 'সাদা বোতল, হলুদ ত্রিভুজ',
+        hinglish: 'Folicur bottle, yellow triangle'
+      }
+    }
+  },
+  difenoconazole_25_ec: {
+    localNames: {
+      en: 'Score (Difenoconazole 25% EC)',
+      hi: 'स्कोर (डिफेनोकोनाज़ोल 25% EC)',
+      bn: 'স্কোর (ডিফেনোকোনাজল ২৫% EC)',
+      hinglish: 'Score (Difenoconazole)',
+      mr: 'स्कोर (डायफेनोकोनाझोल २५%)',
+      te: 'స్కోర్ (డైఫెనోకొనజోల్ 25%)',
+      ta: 'ஸ்கோர் (டிபெனோகோனசோல் 25%)'
+    },
+    extra_aliases: ['difenoconazole', 'difenoconazole 25', 'score', 'shriram score'],
+    packet: {
+      color: 'white',
+      band: 'blue',
+      shape: 'bottle',
+      hints: {
+        en: 'Small white bottle, blue triangle',
+        hi: 'छोटी सफेद बोतल, नीला त्रिकोण',
+        bn: 'ছোট সাদা বোতল, নীল ত্রিভুজ',
+        hinglish: 'Score bottle, blue triangle'
+      }
+    }
+  },
+  buprofezin_25_sc: {
+    localNames: {
+      en: 'Applaud (Buprofezin 25% SC)',
+      hi: 'एप्लॉड (ब्यूप्रोफेज़िन 25% SC)',
+      bn: 'অ্যাপ্লাউড (বুপ্রোফেজিন ২৫% SC)',
+      hinglish: 'Applaud (Buprofezin 25%)',
+      mr: 'अ‍ॅप्लॉड (ब्युप्रोफेझिन २५%)',
+      te: 'అప్లాడ్ (బుప్రోఫెజిన్ 25%)',
+      ta: 'அப்ளாட் (புப்ரோபெசின் 25%)'
+    },
+    extra_aliases: ['buprofezin', 'buprofezin 25', 'applaud', 'bupro', 'flotis'],
+    packet: {
+      color: 'white',
+      band: 'blue',
+      shape: 'bottle',
+      hints: {
+        en: 'White SC bottle, blue triangle',
+        hi: 'सफेद SC बोतल, नीला त्रिकोण',
+        bn: 'সাদা SC বোতল, নীল ত্রিভুজ',
+        hinglish: 'Applaud bottle, blue triangle'
+      }
+    }
+  },
+  flonicamid_50_wg: {
+    localNames: {
+      en: 'Ulala (Flonicamid 50% WG)',
+      hi: 'उलाला (फ्लोनिकामिड 50% WG)',
+      bn: 'উলালা (ফ্লোনিকামিড ৫০% WG)',
+      hinglish: 'Ulala (Flonicamid 50%)',
+      mr: 'उलाला (फ्लोनिकॅमिड ५०%)',
+      te: 'ఉలాలా (ఫ్లోనికమిడ్ 50%)',
+      ta: 'உலாலா (புளோனிகாமிட் 50%)'
+    },
+    extra_aliases: ['flonicamid', 'flonicamid 50', 'ulala', 'panama'],
+    packet: {
+      color: 'white',
+      band: 'blue',
+      shape: 'sachet',
+      hints: {
+        en: 'Red/white foil pouch, blue triangle',
+        hi: 'सफेद/लाल पाउच, नीला त्रिकोण',
+        bn: 'সাদা-লাল পাউচ, নীল ত্রিভুজ',
+        hinglish: 'Ulala pouch, blue triangle'
+      }
+    }
+  },
+  pymetrozine_50_wg: {
+    localNames: {
+      en: 'Chess (Pymetrozine 50% WG)',
+      hi: 'चेस (पाइमेट्रोज़िन 50% WG)',
+      bn: 'চেস (পাইমেট্রোজিন ৫০% WG)',
+      hinglish: 'Chess (Pymetrozine 50%)',
+      mr: 'चेस (पायमेट्रोझिन ५०%)',
+      te: 'చెస్ (పైమెట్రోజిన్ 50%)',
+      ta: 'செஸ் (பைமெட்ரோசின் 50%)'
+    },
+    extra_aliases: ['pymetrozine', 'pymetrozine 50', 'chess', 'pleno'],
+    packet: {
+      color: 'white',
+      band: 'blue',
+      shape: 'sachet',
+      hints: {
+        en: 'Silver foil pouch, blue triangle',
+        hi: 'सिल्वर पाउच, नीला त्रिकोण',
+        bn: 'সিলভার পাউচ, নীল ত্রিভুজ',
+        hinglish: 'Chess pouch, blue triangle'
+      }
+    }
+  },
+  spinosad_45_sc: {
+    localNames: {
+      en: 'Tracer (Spinosad 45% SC)',
+      hi: 'ट्रेसर (स्पिनोसैड 45% SC)',
+      bn: 'ট্রেসার (স্পিনোসাড ৪৫% SC)',
+      hinglish: 'Tracer (Spinosad 45%)',
+      mr: 'ट्रेसर (स्पिनोसॅड ४५%)',
+      te: 'ట్రేసర్ (స్పినోసాడ్ 45%)',
+      ta: 'டிரேசர் (ஸ்பினோசாட் 45%)'
+    },
+    extra_aliases: ['spinosad', 'spinosad 45', 'tracer', 'conserve'],
+    packet: {
+      color: 'white',
+      band: 'blue',
+      shape: 'small bottle',
+      hints: {
+        en: 'Small white bottle, blue triangle',
+        hi: 'छोटी सफेद बोतल, नीला त्रिकोण',
+        bn: 'ছোট সাদা বোতল, নীল ত্রিভুজ',
+        hinglish: 'Tracer small bottle, blue triangle'
+      }
+    }
+  },
+  indoxacarb_14_5_sc: {
+    localNames: {
+      en: 'Avaunt (Indoxacarb 14.5% SC)',
+      hi: 'अवॉन्ट (इंडोक्साकार्ब 14.5% SC)',
+      bn: 'অ্যাভন্ট (ইন্ডোক্সাকার্ব ১৪.৫% SC)',
+      hinglish: 'Avaunt (Indoxacarb)',
+      mr: 'अवॉन्ट (इंडोक्साकार्ब १४.५%)',
+      te: 'అవాంట్ (ఇండోక్సాకార్బ్ 14.5%)',
+      ta: 'அவான்ட் (இன்டாக்சாகார்ப் 14.5%)'
+    },
+    extra_aliases: ['indoxacarb', 'indoxacarb 14.5', 'avaunt', 'dhawa gold', 'kingdoxa'],
+    packet: {
+      color: 'white',
+      band: 'yellow',
+      shape: 'bottle',
+      hints: {
+        en: 'White bottle, yellow triangle',
+        hi: 'सफेद बोतल, पीला त्रिकोण',
+        bn: 'সাদা বোতল, হলুদ ত্রিভুজ',
+        hinglish: 'Avaunt bottle, yellow triangle'
+      }
+    }
+  },
+  flubendiamide_39_35_sc: {
+    localNames: {
+      en: 'Fame (Flubendiamide 39.35% SC)',
+      hi: 'फेम (फ्लूबेंडायमाइड 39.35% SC)',
+      bn: 'ফেম (ফ্লুবেন্ডায়ামাইড ৩৯.৩৫% SC)',
+      hinglish: 'Fame (Flubendiamide)',
+      mr: 'फेम (फ्लुबेंडामाईड ३९.३५%)',
+      te: 'ఫేమ్ (ఫ్లూబెండమైడ్ 39.35%)',
+      ta: 'பேம் (புளூபென்டியமைட் 39.35%)'
+    },
+    extra_aliases: ['flubendiamide', 'flubendiamide 39.35', 'fame'],
+    packet: {
+      color: 'white',
+      band: 'blue',
+      shape: 'small bottle',
+      hints: {
+        en: 'Tiny white bottle (use syringe), blue triangle',
+        hi: 'छोटी सफेद बोतल (सिरिंज से नापें), नीला त्रिकोण',
+        bn: 'ছোট সাদা বোতল (সিরিঞ্জ ব্যবহার করুন), নীল ত্রিভুজ',
+        hinglish: 'Fame small bottle, blue triangle'
+      }
+    }
+  },
+  pretilachlor_50_ec: {
+    localNames: {
+      en: 'Rifit (Pretilachlor 50% EC)',
+      hi: 'रिफिट (प्रेटिलाक्लोर 50% EC)',
+      bn: 'রিফিট (প্রেটিলাক্লোর ৫০% EC)',
+      hinglish: 'Rifit (Pretilachlor 50%)',
+      mr: 'रिफिट (प्रेटिलाक्लोर ५०%)',
+      te: 'రిఫిట్ (ప్రెటిలాక్లోర్ 50%)',
+      ta: 'ரிபிட் (பிரிட்டிலகுளோர் 50%)'
+    },
+    extra_aliases: ['pretilachlor', 'pretilachlor 50', 'rifit', 'eraze'],
+    packet: {
+      color: 'amber',
+      band: 'blue',
+      shape: 'bottle',
+      hints: {
+        en: 'Paddy pre-emergence bottle, blue triangle',
+        hi: 'धान खरपतवार बोतल, नीला त्रिकोण',
+        bn: 'ধানের আগাছা বোতল, নীল ত্রিভুজ',
+        hinglish: 'Rifit paddy bottle, blue triangle'
+      }
+    }
+  },
+  '2_4_d_amine_58_sl': {
+    localNames: {
+      en: 'Weedmar (2,4-D Amine Salt 58% SL)',
+      hi: 'वीडमार (2,4-D एमाइन 58% SL)',
+      bn: 'উইডমার (২,৪-ডি অ্যামিন ৫৮% SL)',
+      hinglish: 'Weedmar (2,4-D Amine 58%)',
+      mr: 'वीडमार (२,४-डी अमाईन ५८%)',
+      te: 'వీడ్‌మార్ (2,4-D అమైన్ 58%)',
+      ta: 'வீட்மார் (2,4-D அமைன் 58%)'
+    },
+    extra_aliases: ['2 4 d', '2,4-d', '2 4-d', '2 4 d amine', 'weedmar', 'weedout', 'zura'],
+    packet: {
+      color: 'amber',
+      band: 'yellow',
+      shape: 'bottle',
+      hints: {
+        en: 'Amber liquid bottle — NEVER near Cotton/Vegetables',
+        hi: 'भूरी बोतल — कपास और सब्जियों से दूर रखें',
+        bn: 'বাদামি বোতল — তুলা ও সবজির কাছে স্প্রে করবেন না',
+        hinglish: 'Weedmar bottle — Cotton/Vegetables blocked'
       }
     }
   }

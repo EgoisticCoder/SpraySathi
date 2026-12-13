@@ -9,6 +9,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Spray Sathi">
   <title>Spray Sathi — voice-first pesticide dosing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/spray-sathi-192.png" type="image/png">
   <link rel="apple-touch-icon" href="./icons/spray-sathi-192.png">
@@ -32,6 +35,8 @@
         <button class="desktop-toggle-btn desktop-install-btn" id="desktopInstallBtn" data-act="install" type="button" hidden>
           📲 Install App
         </button>
+        <a class="desktop-link" href="./">Farmer App</a>
+        <a class="desktop-link" href="./whatsapp">WhatsApp Bot</a>
         <a class="desktop-link" href="./about">About &amp; Pitch</a>
         <a class="desktop-link" href="./demo-labels">QR Labels</a>
         <button class="desktop-toggle-btn" id="desktopFullscreenBtn" data-act="toggleFullscreenFarmer" type="button">
@@ -41,16 +46,21 @@
     </div>
   </header>
 
+  <a class="desktop-judge-link" id="desktopJudgeLink" href="./judge">Safety Audit &amp; Demo ↗</a>
+
   <div class="judge-layout" id="judgeLayout">
     <div class="farmer-shell">
       <div class="app">
         <!-- Slim 48px Top Utility Bar -->
         <header class="topbar">
           <div class="utility-bar">
-            <button class="net-pill" id="netPill" type="button" role="status" aria-live="polite" data-online="true" title="Offline Ready">
-              <span class="net-dot" aria-hidden="true"></span>
-              <span id="netPillText">Online</span>
-            </button>
+            <div class="utility-left">
+              <img class="farmer-brand-logo" id="farmerBrandLogo" src="./brand/spray-sathi-mark.png" alt="Spray Sathi" width="26" height="26">
+              <button class="net-pill" id="netPill" type="button" role="status" aria-live="polite" data-online="true" title="Offline Ready">
+                <span class="net-dot" aria-hidden="true"></span>
+                <span id="netPillText">Online</span>
+              </button>
+            </div>
 
             <div class="utility-right">
               <button class="util-lang-pill" id="topLangBtn" data-act="openLangSheet" type="button" aria-label="Choose language">
@@ -70,6 +80,7 @@
           <span class="sr-only" id="tagline">Voice-first dosing that keeps you safe</span>
         </header>
 
+        <div id="bannerHost" class="banner-host" aria-live="polite" hidden></div>
         <main id="stage" class="stage" tabindex="-1"></main>
         <div id="xrayHost"></div>
 

@@ -8,7 +8,12 @@
  */
 
 import { installAudioUnlock, unlockAudioNow, getSharedAudioElement, getSharedAudioContext } from './audio-unlock.js';
+import { playChime, triggerHaptic } from './audio-fx.js';
+import { formatTextForSpeech, buildTtsCacheKey, normalizeSpeechLang } from '../lib/tts-normalizer.js';
+import { parseYesNo, parseTank, parseUtterance } from '../lib/matcher.js';
+import { routeIntent, INTENTS, extractMixProducts } from '../lib/intent-router.js';
 
+export const TTS_CACHE_NAME = 'spray-sathi-tts-v2';
 const CLOUD_TIMEOUT_MS = 4500;
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
 let cachedVoices = [];
@@ -16,11 +21,16 @@ let cloud = { tts: false, stt: false };
 let voicePrefs = { gender: 'female', slow: false };
 let speechObserver = null;
 let voiceLoadingObserver = null;
+let ttsErrorObserver = null;
+let globalStopHook = null;
 let activeAudio = null;
 let activeAudioUrl = null;
 let activeAbort = null;
 let speakSeq = 0;
 let healthPending = null;
+let manifestPromise = null;
+
+export { playChime, triggerHaptic, formatTextForSpeech, buildTtsCacheKey };
 
 if (typeof document !== 'undefined') installAudioUnlock();
 
@@ -34,6 +44,21 @@ export function setHealthPromise(promise) {
 
 export function onVoiceLoadingChange(callback) {
   voiceLoadingObserver = typeof callback === 'function' ? callback : null;
+}
+
+export function onTtsError(callback) {
+  ttsErrorObserver = typeof callback === 'function' ? callback : null;
+}
+
+function notifyTtsError(diagnostic) {
+  const msg = String(diagnostic || '').trim();
+  if (!msg) return;
+  try {
+    console.error(msg);
+    ttsErrorObserver?.(msg);
+  } catch {
+    /* ignore */
+  }
 }
 
 function notifyVoiceLoading(loading) {
@@ -86,29 +111,65 @@ export function initVoices(onReady) {
   }
 }
 
-function pickVoice(lang, gender = 'female') {
-  const voices = cachedVoices.length ? cachedVoices : (synth?.getVoices?.() || []);
-  if (!voices.length) return null;
+export function hasIndicScript(text) {
+  return /[\u0900-\u097F\u0980-\u09FF\u0B80-\u0BFF\u0C00-\u0C7F]/.test(String(text || ''));
+}
+
+export function pickBestBrowserVoice(voices = [], lang = 'en-IN', gender = 'female') {
+  if (!Array.isArray(voices) || !voices.length) return null;
   const target = String(lang || 'en-IN').toLowerCase();
   const prefix = target.split('-')[0];
+  const isIndicTarget = ['hi', 'bn', 'mr', 'ta', 'te'].includes(prefix);
   const genderMatch = gender === 'male'
     ? /\b(male|man|rishi|prabhat|madhur|gokul|hemant|shubh|arjun|neeraj|valluvar)\b/i
-    : /\b(female|woman|lekha|kalpana|swara|heera|priya|aditi|raveena|shruti|tanishaa)\b/i;
+    : /\b(female|woman|lekha|kalpana|swara|heera|priya|aditi|raveena|shruti|tanishaa|neerja)\b/i;
 
+  const isNatural = (v) => /natural|google|online|enhanced|neural/i.test(String(v?.name || ''));
+
+  const pickFrom = (list) => (
+    list.find((v) => genderMatch.test(v.name) && isNatural(v)) ||
+    list.find((v) => isNatural(v)) ||
+    list.find((v) => genderMatch.test(v.name)) ||
+    list[0] ||
+    null
+  );
+
+  // Prefer natural en-IN voices strongly for English
+  if (prefix === 'en') {
+    const enIn = voices.filter((v) => String(v.lang || '').toLowerCase() === 'en-in');
+    if (enIn.length) return pickFrom(enIn);
+    const anyEn = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith('en'));
+    return anyEn.length ? pickFrom(anyEn) : null;
+  }
+
+  // For Indic targets, strictly require a matching Indic voice — never fall back to English voices
   const exact = voices.filter((v) => String(v.lang || '').toLowerCase() === target);
-  if (exact.length) {
-    return (
-      exact.find((v) => genderMatch.test(v.name) && /natural|google|online/i.test(v.name)) ||
-      exact.find((v) => genderMatch.test(v.name)) ||
-      exact.find((v) => /natural|google|online/i.test(v.name)) ||
-      exact[0]
-    );
-  }
-  const sameLanguage = voices.filter((v) => String(v.lang || '').toLowerCase().startsWith(prefix));
-  if (sameLanguage.length) {
-    return sameLanguage.find((v) => genderMatch.test(v.name)) || sameLanguage[0];
-  }
-  return null;
+  if (exact.length) return pickFrom(exact);
+
+  const sameLanguage = voices.filter((v) => {
+    const vl = String(v.lang || '').toLowerCase();
+    return vl.startsWith(prefix) && (!isIndicTarget || !vl.startsWith('en'));
+  });
+  return sameLanguage.length ? pickFrom(sameLanguage) : null;
+}
+
+export function canSpeakBrowserSafely(text, speechLang = 'en-IN', voices = []) {
+  const prefix = String(speechLang || 'en-IN').toLowerCase().split('-')[0];
+  const needsIndicVoice = hasIndicScript(text) || ['hi', 'bn', 'mr', 'ta', 'te'].includes(prefix);
+  if (!needsIndicVoice) return true;
+  const list = Array.isArray(voices) && voices.length
+    ? voices
+    : (cachedVoices.length ? cachedVoices : (synth?.getVoices?.() || []));
+  return Boolean(pickBestBrowserVoice(list, speechLang, 'female'));
+}
+
+function pickVoice(lang, gender = 'female') {
+  const voices = cachedVoices.length ? cachedVoices : (synth?.getVoices?.() || []);
+  return pickBestBrowserVoice(voices, lang, gender);
+}
+
+export function registerStopHook(callback) {
+  globalStopHook = typeof callback === 'function' ? callback : null;
 }
 
 export function stopSpeech() {
@@ -125,6 +186,21 @@ export function stopSpeech() {
   if (!synth) return;
   try {
     synth.cancel();
+  } catch {
+    /* noop */
+  }
+}
+
+/**
+ * Global speech/audio guard — stops TTS, cloud requests, recognition, sirens,
+ * and active capture hooks so two voices never talk over each other.
+ */
+export function stopAllSpeech() {
+  stopSpeech();
+  stopRecognition();
+  stopSiren();
+  try {
+    globalStopHook?.();
   } catch {
     /* noop */
   }
@@ -179,19 +255,74 @@ function ttsUrl(text, lang, rate, gender) {
   return `/api/tts?${params.toString()}`;
 }
 
-async function cachedResponse(url) {
-  if (typeof caches === 'undefined') return null;
+export function ttsCacheKeyRequest({ lang, gender, speed, normalizedTextHash }) {
+  const params = new URLSearchParams({
+    lang: normalizeSpeechLang(lang),
+    gender: gender === 'male' ? 'male' : 'female',
+    speed: String(speed),
+    hash: String(normalizedTextHash || '')
+  });
+  return `/__tts_cache__/v1?${params.toString()}`;
+}
+
+export function loadOfflineTtsManifest() {
+  if (typeof window === 'undefined' || typeof caches === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (!manifestPromise) {
+    manifestPromise = fetch('./data/offline-audio-manifest.json', { cache: 'force-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+  }
+  return manifestPromise;
+}
+
+async function manifestAssetResponse(cacheMeta) {
+  if (!cacheMeta || typeof caches === 'undefined') return null;
   try {
-    return await caches.match(url);
+    const manifest = await loadOfflineTtsManifest();
+    const entries = Array.isArray(manifest?.entries) ? manifest.entries : [];
+    const match =
+      entries.find((e) => e.lang === cacheMeta.lang && e.gender === cacheMeta.gender && e.normalizedTextHash === cacheMeta.normalizedTextHash) ||
+      entries.find((e) => e.lang === cacheMeta.lang && e.normalizedTextHash === cacheMeta.normalizedTextHash);
+    if (!match?.url) return null;
+    const assetHit = await caches.match(match.url) || await fetch(match.url).catch(() => null);
+    return assetHit?.ok ? assetHit : null;
   } catch {
     return null;
   }
 }
 
-async function putCachedResponse(url, response) {
+async function cachedResponse(url, cacheMeta = null) {
+  if (typeof caches === 'undefined') return null;
+  try {
+    // 1. Check bundled pre-warmed offline-audio-manifest.json MP3 FIRST (0ms offline & online)
+    if (cacheMeta) {
+      const bundledHit = await manifestAssetResponse(cacheMeta);
+      if (bundledHit?.ok) return bundledHit;
+    }
+
+    // 2. Check runtime CacheStorage (`spray-sathi-tts-v2`) from previous online `/api/tts` calls
+    const cache = await caches.open(TTS_CACHE_NAME);
+    if (cacheMeta) {
+      const keyHit = await cache.match(ttsCacheKeyRequest(cacheMeta));
+      if (keyHit?.ok) return keyHit;
+    }
+    const directHit = await cache.match(url) || await caches.match(url);
+    if (directHit?.ok) return directHit;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function putCachedResponse(url, response, cacheMeta = null) {
   if (typeof caches === 'undefined') return;
   try {
-    const cache = await caches.open('spray-sathi-tts-v1');
+    const cache = await caches.open(TTS_CACHE_NAME);
+    if (cacheMeta) {
+      await cache.put(ttsCacheKeyRequest(cacheMeta), response.clone());
+    }
     await cache.put(url, response);
   } catch {
     /* Cache quota is best-effort. */
@@ -241,44 +372,52 @@ async function playBlob(blob, seq, timeoutMs) {
   });
 }
 
-async function speakCloud(text, lang, rate, gender, seq) {
-  if (!cloud.tts) return false;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    // Allow cached TTS clips even offline, otherwise fail fast to browser TTS.
-    const url = ttsUrl(text, lang, rate, gender);
-    const hit = await cachedResponse(url);
-    if (!hit?.ok) return false;
-    const blob = await hit.blob();
-    if (!blob.size || seq !== speakSeq) return false;
-    return playBlob(blob, seq, 4500 + text.length * 100);
-  }
+async function speakCloud(rawText, spokenText, lang, rate, gender, seq) {
+  const cacheMeta = buildTtsCacheKey({ lang: lang.cloud, gender, speed: rate, text: rawText });
+  const url = ttsUrl(spokenText, lang, rate, gender);
 
-  const url = ttsUrl(text, lang, rate, gender);
-  if (url.length > 7000) return false;
-
-  let response = await cachedResponse(url);
+  // 1 & 2. Bundled manifest MP3 FIRST -> Runtime CacheStorage (`spray-sathi-tts-v2`)
+  let response = await cachedResponse(url, cacheMeta);
   if (!response?.ok) {
+    // 3. Live `/api/tts` only if online
+    if (!cloud.tts) return false;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+    if (url.length > 7000) return false;
+
     const controller = new AbortController();
     activeAbort = controller;
-    // Strict 4.5s client timeout so slow conference Wi-Fi or zero API credit falls back seamlessly
+    // Strict 4.5s client timeout so slow field Wi-Fi fails cleanly with loud diagnostics
     const timer = setTimeout(() => controller.abort(), CLOUD_TIMEOUT_MS);
     notifyVoiceLoading(true);
     try {
       response = await fetch(url, { signal: controller.signal, headers: { Accept: 'audio/mpeg' } });
-    } catch {
+    } catch (err) {
+      notifyTtsError(`[TTS ERROR: network ${err?.name || 'timeout'}]`);
       return false;
     } finally {
       clearTimeout(timer);
       notifyVoiceLoading(false);
       if (activeAbort === controller) activeAbort = null;
     }
-    if (!response?.ok) return false;
-    putCachedResponse(url, response.clone());
+    if (!response?.ok) {
+      let diag = response?.headers?.get?.('X-TTS-Diagnostic') || '';
+      if (!diag) {
+        try {
+          const body = await response.clone().json();
+          diag = body?.diagnostic || body?.message || '';
+        } catch {
+          /* ignore */
+        }
+      }
+      notifyTtsError(diag || `[TTS ERROR: HTTP ${response?.status || 'unknown'}]`);
+      return false;
+    }
+    putCachedResponse(url, response.clone(), cacheMeta);
   }
 
   const blob = await response.blob();
   if (!blob.size || seq !== speakSeq) return false;
-  return playBlob(blob, seq, 6500 + text.length * 110);
+  return playBlob(blob, seq, 6500 + spokenText.length * 110);
 }
 
 let activeUtterance = null;
@@ -286,6 +425,14 @@ let activeUtterance = null;
 function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
   return new Promise((resolve) => {
     if (!synth || seq !== speakSeq) return resolve(false);
+
+    const availableVoices = cachedVoices.length ? cachedVoices : (synth.getVoices?.() || []);
+    // Smart speechSynthesis Guard: never feed Devanagari/Bengali text to an English browser voice
+    if (!canSpeakBrowserSafely(text, speechLang, availableVoices)) {
+      playChime('mic_lock');
+      notifySpeaking(false);
+      return resolve(false);
+    }
 
     const wasActive = Boolean(synth.speaking || synth.pending);
     try {
@@ -299,6 +446,7 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
     let startGuard = 0;
     let watchdog = 0;
     let delayTimer = 0;
+    const isIndicText = hasIndicScript(text) || ['hi', 'bn', 'mr', 'ta', 'te'].includes(String(speechLang || '').toLowerCase().split('-')[0]);
 
     const finish = (ok = true) => {
       if (settled) return;
@@ -324,6 +472,7 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
       if (usePickedVoice) {
         const voice = pickVoice(speechLang, gender);
         if (voice) utter.voice = voice;
+        else if (isIndicText) return finish(false);
       }
       utter.lang = speechLang;
       utter.rate = rate;
@@ -337,7 +486,7 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
       };
       utter.onend = () => finish(true);
       utter.onerror = () => {
-        if (!started && usePickedVoice) {
+        if (!started && usePickedVoice && !isIndicText) {
           try { synth.cancel(); } catch {}
           setTimeout(() => launch(false), 60);
           return;
@@ -347,8 +496,8 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
 
       clearTimeout(startGuard);
       startGuard = setTimeout(() => {
-        // Retry without forcing a specific OS voice if Chrome/Safari stalled on it
-        if (!started && !settled && seq === speakSeq && usePickedVoice) {
+        // Retry without forcing a specific OS voice only for English utterances
+        if (!started && !settled && seq === speakSeq && usePickedVoice && !isIndicText) {
           try { synth.cancel(); } catch {}
           setTimeout(() => launch(false), 60);
         }
@@ -374,8 +523,9 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
 
 /**
  * Multi-tier speech output:
- * 1. Sarvam Bulbul v4 Flash (/api/tts with gender & pace)
- * 2. Browser speechSynthesis fallback
+ * 1. CacheStorage (`spray-sathi-tts-v1`) / pre-warmed offline Indic MP3s
+ * 2. Sarvam Bulbul v4 Flash (/api/tts with gender & pace + normalized spokenText)
+ * 3. Smart browser speechSynthesis fallback (with Indic voice guard)
  */
 export async function speak(text, lang = 'hi-IN', opts = {}) {
   if (!text) return false;
@@ -398,9 +548,10 @@ export async function speak(text, lang = 'hi-IN', opts = {}) {
 
   const gender = opts.gender || voicePrefs.gender || 'female';
   const isSlow = opts.slow != null ? Boolean(opts.slow) : voicePrefs.slow;
-  const effectiveRate = isSlow ? 0.85 : Math.min(1.15, Math.max(0.75, Number(opts.rate) || 0.95));
+  const effectiveRate = isSlow ? 0.85 : Math.min(1.15, Math.max(0.75, Number(opts.rate) || 0.96));
   const pitch = opts.pitch;
   const normalized = normalizeLang(lang);
+  const spokenText = formatTextForSpeech(String(text), normalized.cloud) || String(text);
 
   // If health probe is still in-flight during boot, wait briefly so Sarvam priority is respected
   if (!cloud.tts && healthPending) {
@@ -412,17 +563,21 @@ export async function speak(text, lang = 'hi-IN', opts = {}) {
     if (seq !== speakSeq) return false;
   }
 
-  if (cloud.tts) {
-    try {
-      if (await speakCloud(String(text), normalized, effectiveRate, gender, seq)) return true;
-    } catch {
-      notifyVoiceLoading(false);
-      /* Fall through seamlessly to browser speechSynthesis */
-    }
-    if (seq !== speakSeq) return false;
+  try {
+    if (await speakCloud(String(text), spokenText, normalized, effectiveRate, gender, seq)) return true;
+  } catch (err) {
+    notifyVoiceLoading(false);
+    notifyTtsError(`[TTS ERROR: ${err?.message || 'playback-failed'}]`);
   }
+  if (seq !== speakSeq) return false;
 
-  return speakBrowser(String(text), normalized.speech, effectiveRate, pitch, gender, seq);
+  // Step 4: Last-resort browser speechSynthesis ONLY for English (en-IN) — NEVER Devanagari/Hindi
+  if (normalized.cloud !== 'en' || hasIndicScript(spokenText)) {
+    playChime('mic_lock');
+    notifySpeaking(false);
+    return false;
+  }
+  return speakBrowser(spokenText, 'en-IN', effectiveRate, pitch, gender, seq);
 }
 
 export function configureForSpeech(rate = 0.85) {
@@ -594,7 +749,13 @@ export async function startMeter(onLevel) {
 
 function pickAudioMime() {
   if (typeof MediaRecorder === 'undefined') return '';
-  const candidates = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4', 'audio/webm'];
+  const candidates = [
+    'audio/webm;codecs=opus',
+    'audio/webm',
+    'audio/mp4',
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/ogg;codecs=opus'
+  ];
   for (const type of candidates) {
     try {
       if (MediaRecorder.isTypeSupported(type)) return type;
@@ -603,6 +764,17 @@ function pickAudioMime() {
     }
   }
   return '';
+}
+
+function extensionForAudioMime(mime = '') {
+  const clean = String(mime || '').split(';')[0].trim().toLowerCase();
+  if (clean.includes('mp4')) return 'mp4';
+  if (clean.includes('m4a')) return 'm4a';
+  if (clean.includes('webm')) return 'webm';
+  if (clean.includes('ogg')) return 'ogg';
+  if (clean.includes('wav')) return 'wav';
+  if (clean.includes('aac')) return 'aac';
+  return 'webm';
 }
 
 export function captureSupported() {
@@ -821,15 +993,15 @@ async function asSarvamWav16k(blob) {
 
 export async function transcribe(blob, mime, language = 'en') {
   if (!blob?.size) throw new Error('empty-audio');
-  const normalized = await asSarvamWav16k(blob);
+  const rawMime = String(mime || blob.type || '').split(';')[0].trim().toLowerCase() || 'audio/webm';
+  const isSafariMp4 = rawMime.includes('mp4') || rawMime.includes('m4a') || rawMime.includes('aac');
+  const normalized = isSafariMp4 ? null : await asSarvamWav16k(blob);
   const audio = normalized || blob;
+  const uploadMime = normalized ? 'audio/wav' : rawMime;
+  const ext = extensionForAudioMime(uploadMime);
   const langHeader = {
     hi: 'hi-IN',
-    bn: 'bn-IN',
     en: 'en-IN',
-    mr: 'mr-IN',
-    ta: 'ta-IN',
-    te: 'te-IN',
     hinglish: 'hinglish'
   }[language] || 'unknown';
 
@@ -840,7 +1012,8 @@ export async function transcribe(blob, mime, language = 'en') {
     response = await fetch('/api/stt', {
       method: 'POST',
       headers: {
-        'Content-Type': normalized ? 'audio/wav' : mime || blob.type || 'application/octet-stream',
+        'Content-Type': uploadMime,
+        'X-Audio-Filename': `speech.${ext}`,
         'X-Speech-Language': langHeader
       },
       body: audio,
@@ -876,13 +1049,72 @@ export function captureFrame(video, maxWidth = 1024) {
 
 export async function warmVoice(text, lang, rate = 0.9, gender = 'female') {
   const normalized = normalizeLang(lang);
-  const url = ttsUrl(text, normalized, rate, gender);
-  const existing = await cachedResponse(url);
+  const spokenText = formatTextForSpeech(String(text), normalized.cloud) || String(text);
+  const cacheMeta = buildTtsCacheKey({ lang: normalized.cloud, gender, speed: rate, text: String(text) });
+  const url = ttsUrl(spokenText, normalized, rate, gender);
+  const existing = await cachedResponse(url, cacheMeta);
   if (existing?.ok) return { cached: true };
   const response = await fetch(url);
   if (!response.ok) return { cached: false, error: response.status };
-  putCachedResponse(url, response.clone());
+  putCachedResponse(url, response.clone(), cacheMeta);
   return { cached: false, bytes: (await response.blob()).size };
+}
+
+/* ------------------------------------------------------------------ */
+/* Hands-Free Voice Loop Parser & Offline STT Classifier               */
+/* ------------------------------------------------------------------ */
+
+const REPEAT_SLOW_RE =
+  /\b(?:dobara|dubara|dheere|dhire|repeat|slow(?:ly)?|again|abar\s*bolo|abar|phir\s*se)\b|दोबारा|धीरे|फिर\s*से|আবার\s*বলো|আস্তে\s*বলো|ধীরে/i;
+
+export function isOfflineSttError(code, online = true) {
+  if (!online) return true;
+  const norm = String(code || '').trim().toLowerCase();
+  return norm === 'network' || norm === 'service-not-allowed' || norm === 'audio-capture-offline';
+}
+
+/**
+ * Deterministic parser for hands-free voice commands on the Confirmation Gate
+ * and Dose Result Card (`confirm`, `reject`, `resize_tank`, `repeat_slow`, `tank_mix`, `utterance`).
+ */
+export function parseVoiceLoopCommand(text, { phase = 'safe', products = [], currentProduct = null } = {}) {
+  const raw = String(text || '').trim();
+  if (!raw) return { action: 'unknown', raw: '' };
+
+  if (phase === 'confirm') {
+    const yn = parseYesNo(raw);
+    if (yn === 'yes') return { action: 'confirm', raw };
+    if (yn === 'no') return { action: 'reject', raw };
+    const parsed = parseUtterance(raw, products);
+    if (parsed.tank != null && !parsed.product && parsed.candidates.length === 0) {
+      return { action: 'resize_tank', tank: parsed.tank, raw };
+    }
+    return { action: 'unknown', raw };
+  }
+
+  if (phase === 'safe') {
+    if (REPEAT_SLOW_RE.test(raw)) {
+      return { action: 'repeat_slow', raw };
+    }
+
+    const routed = routeIntent(raw, products);
+    if (routed.intent === INTENTS.TANK_MIX_CHECK && (routed.mixProducts?.length >= 2 || extractMixProducts(raw, products, true).length >= 2)) {
+      const pair = routed.mixProducts?.length >= 2 ? routed.mixProducts : extractMixProducts(raw, products, true);
+      return { action: 'tank_mix', products: pair.slice(0, 2), raw };
+    }
+
+    const parsed = routed.parsed || parseUtterance(raw, products);
+    const sameProduct = currentProduct && parsed.product?.id === currentProduct.id;
+    const bareTank = parseTank(raw, products);
+    if (bareTank != null && (!parsed.product || sameProduct) && parsed.candidates.length === 0) {
+      return { action: 'resize_tank', tank: bareTank, raw };
+    }
+    if (parsed.tank != null && sameProduct) {
+      return { action: 'resize_tank', tank: parsed.tank, raw };
+    }
+  }
+
+  return { action: 'utterance', text: raw, raw };
 }
 
 /* ------------------------------------------------------------------ */
@@ -956,27 +1188,7 @@ export function stopSiren() {
 }
 
 export function beep(kind = 'tap') {
-  const ctx = getSharedAudioContext() || (() => {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    return Ctx ? new Ctx() : null;
-  })();
-  if (!ctx) return;
-  try {
-    if (ctx.state === 'suspended') ctx.resume?.().catch(() => {});
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const freq = kind === 'ok' ? 880 : kind === 'warn' ? 320 : 620;
-    osc.frequency.value = freq;
-    osc.type = 'sine';
-    gain.gain.value = 0.0001;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    const now = ctx.currentTime;
-    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
-    osc.start(now);
-    osc.stop(now + 0.2);
-  } catch {
-    /* noop */
-  }
+  if (kind === 'ok') return playChime('success');
+  if (kind === 'warn') return playChime('danger');
+  return playChime('mic_open');
 }

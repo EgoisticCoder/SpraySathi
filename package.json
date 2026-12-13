@@ -11,7 +11,7 @@
     "start": "node server.js",
     "build:db": "node scripts/build-verified-db.js",
     "stats": "node scripts/update-safety-stats.js",
-    "warm:tts": "node scripts/warm-tts.mjs",
+    "warm:tts": "node scripts/warm-tts.js",
     "test": "node --test tests/*.test.js"
   }
 }

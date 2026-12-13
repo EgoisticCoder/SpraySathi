@@ -72,7 +72,7 @@ export const NUMBER_WORDS = {
 };
 
 const TANK_UNIT_RE =
-  /(\d{1,3}(?:\.\d+)?)\s*(?:\bl\b|\blt\b|\bltr\b|litre|liter|litres|liters|tank|pump|লিটার|লিটাৰ|লীটার|लीटर|टाकी|टंकी|டேங்க்|லிட்டர்|ట్యాంక్|లీటర్)/;
+  /(-?\d{1,3}(?:\.\d+)?)\s*(?:l\b|lt\b|ltr\b|litre|liter|litres|liters|tank|tanki|pump|লিটার|লিটাৰ|লীটার|ট্যাংক|ট্যাঙ্কি|लीटर|टाकी|टंकी|டேங்க்|லிட்டர்|ట్యాంక్|లీటర్)/;
 
 const TANK_WORD_RE = /tank|pump|litre|liter|লিটার|লীটার|लीटर|டேங்க்|லிட்டர்|ట్యాంక్|లీటర్/;
 
@@ -152,9 +152,12 @@ export function parseTank(raw, products = []) {
 
   const direct = cleaned.match(TANK_UNIT_RE);
   if (direct) {
-    const value = clampTank(Number(direct[1]));
+    const rawNum = Number(direct[1]);
+    if (!Number.isFinite(rawNum) || rawNum <= 0) return null;
+    const value = clampTank(rawNum);
     if (value) return value;
   }
+  if (/(?:^|\s)-\s*\d+(?:\.\d+)?(?:\s|$)/.test(cleaned)) return null;
 
   const hasTankWord = TANK_WORD_RE.test(cleaned);
   const tokens = cleaned.split(' ').map((t) => t.replace(/[^\p{L}\p{N}\p{M}]/gu, ''));
@@ -196,11 +199,19 @@ export function parseCrop(raw) {
 
 export function parsePest(raw) {
   const text = normalize(raw);
+  if (!text) return null;
+  const padded = ` ${text} `;
   let best = null;
   for (const [pest, terms] of Object.entries(PEST_TERMS)) {
     for (const term of terms) {
       const n = normalize(term);
-      if (text.includes(n) && (!best || n.length > best.length)) best = { pest, length: n.length };
+      if (!n) continue;
+      const wordHit = padded.includes(` ${n} `);
+      const subHit = !wordHit && n.length >= 6 && text.includes(n);
+      if (wordHit || subHit) {
+        const weight = n.length + (wordHit ? 20 : 0);
+        if (!best || weight > best.weight) best = { pest, weight };
+      }
     }
   }
   return best ? best.pest : null;
