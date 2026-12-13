@@ -126,11 +126,12 @@ export function pickBestBrowserVoice(voices = [], lang = 'en-IN', gender = 'fema
 
   const isNatural = (v) => /natural|google|online|enhanced|neural/i.test(String(v?.name || ''));
 
+  // Browser voices have no standard gender metadata. Only use a voice whose
+  // name identifies the selected gender; otherwise fail closed to avoid a
+  // male avatar speaking with a female system default (or vice versa).
   const pickFrom = (list) => (
     list.find((v) => genderMatch.test(v.name) && isNatural(v)) ||
-    list.find((v) => isNatural(v)) ||
     list.find((v) => genderMatch.test(v.name)) ||
-    list[0] ||
     null
   );
 
@@ -160,7 +161,11 @@ export function canSpeakBrowserSafely(text, speechLang = 'en-IN', voices = []) {
   const list = Array.isArray(voices) && voices.length
     ? voices
     : (cachedVoices.length ? cachedVoices : (synth?.getVoices?.() || []));
-  return Boolean(pickBestBrowserVoice(list, speechLang, 'female'));
+  return list.some((voice) => {
+    const voiceLang = String(voice?.lang || '').toLowerCase();
+    return voiceLang === String(speechLang || '').toLowerCase() ||
+      (!['hi', 'bn', 'mr', 'ta', 'te'].includes(prefix) && voiceLang.startsWith(`${prefix}-`));
+  });
 }
 
 function pickVoice(lang, gender = 'female') {
@@ -282,9 +287,7 @@ async function manifestAssetResponse(cacheMeta) {
   try {
     const manifest = await loadOfflineTtsManifest();
     const entries = Array.isArray(manifest?.entries) ? manifest.entries : [];
-    const match =
-      entries.find((e) => e.lang === cacheMeta.lang && e.gender === cacheMeta.gender && e.normalizedTextHash === cacheMeta.normalizedTextHash) ||
-      entries.find((e) => e.lang === cacheMeta.lang && e.normalizedTextHash === cacheMeta.normalizedTextHash);
+    const match = entries.find((e) => e.lang === cacheMeta.lang && e.gender === cacheMeta.gender && e.normalizedTextHash === cacheMeta.normalizedTextHash);
     if (!match?.url) return null;
     const assetHit = await caches.match(match.url) || await fetch(match.url).catch(() => null);
     return assetHit?.ok ? assetHit : null;
@@ -375,15 +378,9 @@ async function playBlob(blob, seq, timeoutMs) {
 async function speakCloud(rawText, spokenText, lang, rate, gender, seq) {
   const cacheMeta = buildTtsCacheKey({ lang: lang.cloud, gender, speed: rate, text: rawText });
   const url = ttsUrl(spokenText, lang, rate, gender);
-
-  // 1 & 2. Bundled manifest MP3 FIRST -> Runtime CacheStorage (`spray-sathi-tts-v2`)
-  let response = await cachedResponse(url, cacheMeta);
-  if (!response?.ok) {
-    // 3. Live `/api/tts` only if online
-    if (!cloud.tts) return false;
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
-    if (url.length > 7000) return false;
-
+  let response = null;
+  // Prefer a fresh Sarvam voice while online; retain bundled/runtime audio for offline or failed requests.
+  if (cloud.tts && (typeof navigator === 'undefined' || navigator.onLine !== false) && url.length <= 7000) {
     const controller = new AbortController();
     activeAbort = controller;
     // Strict 4.5s client timeout so slow field Wi-Fi fails cleanly with loud diagnostics
@@ -393,13 +390,14 @@ async function speakCloud(rawText, spokenText, lang, rate, gender, seq) {
       response = await fetch(url, { signal: controller.signal, headers: { Accept: 'audio/mpeg' } });
     } catch (err) {
       notifyTtsError(`[TTS ERROR: network ${err?.name || 'timeout'}]`);
-      return false;
     } finally {
       clearTimeout(timer);
       notifyVoiceLoading(false);
       if (activeAbort === controller) activeAbort = null;
     }
-    if (!response?.ok) {
+    if (response?.ok) {
+      putCachedResponse(url, response.clone(), cacheMeta);
+    } else if (response) {
       let diag = response?.headers?.get?.('X-TTS-Diagnostic') || '';
       if (!diag) {
         try {
@@ -410,10 +408,11 @@ async function speakCloud(rawText, spokenText, lang, rate, gender, seq) {
         }
       }
       notifyTtsError(diag || `[TTS ERROR: HTTP ${response?.status || 'unknown'}]`);
-      return false;
     }
-    putCachedResponse(url, response.clone(), cacheMeta);
   }
+
+  if (!response?.ok) response = await cachedResponse(url, cacheMeta);
+  if (!response?.ok) return false;
 
   const blob = await response.blob();
   if (!blob.size || seq !== speakSeq) return false;
@@ -446,8 +445,6 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
     let startGuard = 0;
     let watchdog = 0;
     let delayTimer = 0;
-    const isIndicText = hasIndicScript(text) || ['hi', 'bn', 'mr', 'ta', 'te'].includes(String(speechLang || '').toLowerCase().split('-')[0]);
-
     const finish = (ok = true) => {
       if (settled) return;
       settled = true;
@@ -459,7 +456,7 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
       resolve(ok && seq === speakSeq);
     };
 
-    const launch = (usePickedVoice = true) => {
+    const launch = () => {
       if (settled || seq !== speakSeq) return finish(false);
       try {
         synth.resume?.();
@@ -469,11 +466,9 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
 
       const utter = new SpeechSynthesisUtterance(String(text));
       activeUtterance = utter;
-      if (usePickedVoice) {
-        const voice = pickVoice(speechLang, gender);
-        if (voice) utter.voice = voice;
-        else if (isIndicText) return finish(false);
-      }
+      const voice = pickVoice(speechLang, gender);
+      if (!voice) return finish(false);
+      utter.voice = voice;
       utter.lang = speechLang;
       utter.rate = rate;
       utter.pitch = pitch ?? (gender === 'male' ? 0.9 : 1.02);
@@ -486,21 +481,12 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
       };
       utter.onend = () => finish(true);
       utter.onerror = () => {
-        if (!started && usePickedVoice && !isIndicText) {
-          try { synth.cancel(); } catch {}
-          setTimeout(() => launch(false), 60);
-          return;
-        }
         finish(false);
       };
 
       clearTimeout(startGuard);
       startGuard = setTimeout(() => {
-        // Retry without forcing a specific OS voice only for English utterances
-        if (!started && !settled && seq === speakSeq && usePickedVoice && !isIndicText) {
-          try { synth.cancel(); } catch {}
-          setTimeout(() => launch(false), 60);
-        }
+        if (!started && !settled) finish(false);
       }, 1300);
 
       try {
@@ -516,16 +502,16 @@ function speakBrowser(text, speechLang, rate, pitch, gender, seq) {
     if (wasActive) {
       delayTimer = setTimeout(() => launch(true), 65);
     } else {
-      launch(true);
+      launch();
     }
   });
 }
 
 /**
  * Multi-tier speech output:
- * 1. CacheStorage (`spray-sathi-tts-v1`) / pre-warmed offline Indic MP3s
- * 2. Sarvam Bulbul v4 Flash (/api/tts with gender & pace + normalized spokenText)
- * 3. Smart browser speechSynthesis fallback (with Indic voice guard)
+ * 1. Online Sarvam Bulbul v4 Flash
+ * 2. Bundled/runtime cached audio
+ * 3. Browser speechSynthesis with a matching gender voice
  */
 export async function speak(text, lang = 'hi-IN', opts = {}) {
   if (!text) return false;

@@ -14,6 +14,7 @@
   <style>
     body { background: #F7FBF8; color: #0A2E1E; }
     .pitch { max-width: 980px; margin: auto; padding: 20px 22px 72px; }
+    .pitch-wordmark { display:block; width:min(168px, 42vw); height:auto; object-fit:contain; }
     .pitch-nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; }
     .pitch a { color: #0D5638; }
     .pitch-actions { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -55,6 +56,12 @@
     .news-card { margin: 12px 0; padding: 18px; border: 1px solid #D9E3DB; border-radius: 15px; background: #fff; }
     .news-disclaimer { padding: 14px; border-radius: 12px; background: #FFF0D8; color: #633700; font-size: 14px; }
     .pitch-muted { color: #475D50; font-size: 14.5px !important; }
+    .ux-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
+    .ux-step { padding:20px; border:1px solid #D3DFD3; border-radius:18px; background:#fff; }
+    .ux-step-icon { display:grid; place-items:center; width:42px; height:42px; margin-bottom:12px; border-radius:13px; background:#E7F4EB; color:#0F7A46; }
+    .ux-step-icon svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .ux-step h3 { margin:0 0 7px; font-size:17px; color:#0A2E1E; }
+    .ux-step p { margin:0; font-size:14.5px; line-height:1.55; color:#34463A; }
   </style>
 </head>
 <body>
@@ -67,7 +74,6 @@
         <button class="pitch-link secondary about-lang-btn" data-lang="hinglish" type="button" style="padding:7px 12px;font-size:13px;">Hinglish</button>
         <button class="pitch-link secondary about-lang-btn" data-lang="en" type="button" style="padding:7px 12px;font-size:13px;">English</button>
       </div>
-      <a class="pitch-link secondary" id="navWhatsappLink" href="./whatsapp">💬 WhatsApp Bot</a>
       <a class="pitch-link secondary" id="navLabelsLink" href="./demo-labels">🖨️ Stage-Prop QR Labels</a>
       <a class="pitch-link secondary" id="navJudgeLink" href="./judge">🔬 Open Judge Split-View</a>
       <a class="pitch-link" id="navAppLink" href="./">Open Farmer App →</a>
@@ -88,7 +94,7 @@
       <article class="pitch-card">
         <span class="stat-num">1 Shared Phone</span>
         <h3>Household Device Sharing</h3>
-        <p>Often a school-going child or younger family member owns the smartphone while elders spray at dawn. Our 1-tap <strong>WhatsApp Visual Mixing Card</strong> turns any voice check into a graphical tank + bottle-cap card sent straight to the family phone.</p>
+        <p>Often a younger family member owns the smartphone while elders spray at dawn. A simple spray diary keeps the product, tank amount, and safe harvest date together for the household.</p>
       </article>
       <article class="pitch-card">
         <span class="stat-num">Zero Typing</span>
@@ -108,15 +114,43 @@
     </div>
   </section>
 
+  <section class="pitch-section" aria-labelledby="farmerUxTitle">
+    <h2 id="farmerUxTitle">How the interface is designed for field work</h2>
+    <p id="farmerUxIntro">The screen is organized around decisions a farmer needs to make in the field: identify the crop and bottle, check whether spraying is safe now, understand the amount for the chosen tank, and remember when it is safe to re-enter or harvest.</p>
+    <div class="ux-steps">
+      <article class="ux-step">
+        <span class="ux-step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 21 8v8l-9 5-9-5V8l9-5Z"/><path d="m3.5 8 8.5 5 8.5-5M12 13v8"/></svg></span>
+        <h3 id="farmerUxCropTitle">Start with what is familiar</h3>
+        <p id="farmerUxCropBody">Choose a crop and look for a medicine by its common brand name. Voice and camera options reduce the need to type or know a chemical’s technical name.</p>
+      </article>
+      <article class="ux-step">
+        <span class="ux-step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 21 7v5c0 5-3.5 8-9 9-5.5-1-9-4-9-9V7l9-4Z"/><path d="m8 12 2.5 2.5L16 9"/></svg></span>
+        <h3 id="farmerUxWeatherTitle">See the spray decision first</h3>
+        <p id="farmerUxWeatherBody">A green, amber, or red weather signal puts the immediate action up front. Red means stop; amber means wait or check a warning; green means the weather check found a suitable window.</p>
+      </article>
+      <article class="ux-step">
+        <span class="ux-step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h10M7 7h10M6 3v18h12V3M9 12h6M9 16h6"/></svg></span>
+        <h3 id="farmerUxDoseTitle">Make the amount easier to follow</h3>
+        <p id="farmerUxDoseBody">The dose card shows the product brand, active ingredient, tank size, and measured amount together. A separate optional field-size calculator estimates total mix from the selected area.</p>
+      </article>
+      <article class="ux-step">
+        <span class="ux-step-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v17l-7-4-7 4V4Z"/><path d="M9 8h6M9 12h6"/></svg></span>
+        <h3 id="farmerUxDiaryTitle">Keep the next date visible</h3>
+        <p id="farmerUxDiaryBody">The spray diary keeps the medicine and crop with scheduled re-entry and safe-harvest dates. Timed alerts include the local date and time when notifications are available.</p>
+      </article>
+    </div>
+    <p class="pitch-muted" id="farmerUxLimit">These choices aim to reduce reading and memory effort. They do not replace the product label, protective equipment, or local agricultural advice.</p>
+  </section>
+
   <section class="pitch-section">
-    <h2>2. Neuro-Symbolic Safety Architecture (Non-Negotiable Separation)</h2>
+    <h2>3. Neuro-Symbolic Safety Architecture (Non-Negotiable Separation)</h2>
     <p>LLMs never compute doses, crop clearances, or tank mixes. Every check passes through two strict stages (inspect live in <a href="./judge">Judge Split-View &amp; X-Ray</a> or triple-tap the app logo):</p>
     <div class="neuro-box">
       <div class="neuro-stage ai">
         <h3>Stage 1: Probabilistic AI (Perception Only)</h3>
         <ul>
           <li><strong>Sarvam Saaras v4 STT:</strong> Code-mixed Hindi, Hinglish &amp; English recognition with agricultural keyterms.</li>
-          <li><strong>Sarvam Bulbul v3 TTS:</strong> Natural Indian male/female voices + 0.85x slow toggle for older farmers.</li>
+          <li><strong>Sarvam Bulbul v4 Flash TTS:</strong> Natural Indian male/female voices + 0.85x slow toggle.</li>
           <li><strong>Groq Vision (<code>qwen/qwen3.8-27b</code>) + Bundled jsQR:</strong> Label OCR, offline QR decoding (SS1, GS1, manufacturer QR), and guardrailed Crop Visual Clue leaf triage (clue only — never computes a dose).</li>
           <li><strong>Intent &amp; Visual Guardrails:</strong> Strips/refuses any numerical dosage text in general agronomy Q&amp;A and visual leaf triage, routing leaf clues through KCC 1800-180-1551 or the Bottle Confirmation Gate.</li>
         </ul>
@@ -135,7 +169,7 @@
   </section>
 
   <section class="pitch-section">
-    <h2>3. Regulatory Backing (India CIBRC, Gazette Orders &amp; 2025 QR Mandate)</h2>
+    <h2>4. Regulatory Backing (India CIBRC, Gazette Orders &amp; 2025 QR Mandate)</h2>
     <div class="reg-list">
       <div class="reg-item">
         <strong>2025 Insecticides QR Labelling Rules (Ministry of Agriculture &amp; Farmers Welfare)</strong>
@@ -153,7 +187,7 @@
   </section>
 
   <section class="pitch-section">
-    <h2>4. Sustainable 3-Stream B2B / B2G Monetization (Zero Farmer Paywall)</h2>
+    <h2>5. Sustainable 3-Stream B2B / B2G Monetization (Zero Farmer Paywall)</h2>
     <div class="pitch-grid">
       <article class="pitch-card">
         <h3>Stream 1: Compliance QR SaaS</h3>

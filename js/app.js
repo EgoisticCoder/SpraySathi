@@ -21,7 +21,10 @@ import {
   isProductPcoRestricted,
   formatNumber,
   safeHarvestDate,
-  normalize
+  normalize,
+  FIELD_SCALE_AREAS,
+  FIELD_AREA_UNITS,
+  computeFieldAreaScale
 } from '../lib/matcher.js';
 import {
   INTENTS,
@@ -51,7 +54,6 @@ import { renderOnboardingModal, renderFirstOpenLanguageGate } from './welcome.js
 import { renderBottleCapCounter, renderPpeTiles } from './visuals.js';
 import { analyzeEntryResistance, renderResistanceAlert, renderDiaryView, formatPhysicalCapHeadline } from './diary.js';
 import { renderHospitalSosView } from './sos.js';
-import { shareMixCardToWhatsApp } from './share-card.js';
 import { renderShelfView, renderShelfResultsHtml, formatCatalogueBrandTitle } from './shelf.js';
 import { createXrayStore, renderXrayDrawer } from './xray.js';
 import { renderJudgeShowcase, shouldEnableSplitView } from './judge-showcase.js';
@@ -81,16 +83,6 @@ const QUICK_SAMPLES = [
   { labelKey: 'sample5', label: '⛔ Goal on Potato (Block)', utterance: 'Potato mein Goal dawa 15 liter' },
   { labelKey: 'sample11', label: '⏳ When Can I Harvest?', utterance: 'When can I harvest tomato after spraying Coragen?' },
   { labelKey: 'sample7', label: '⏰ Best time to spray?', utterance: 'What is the best time to spray and wear PPE?' }
-];
-
-const WEATHER_HUBS = [
-  { id: 'kolkata', name: 'Kolkata', lat: 22.5726, lon: 88.3639 },
-  { id: 'patna', name: 'Patna', lat: 25.5941, lon: 85.1376 },
-  { id: 'lucknow', name: 'Lucknow', lat: 26.8467, lon: 80.9462 },
-  { id: 'pune', name: 'Pune', lat: 18.5204, lon: 73.8567 },
-  { id: 'hyderabad', name: 'Hyderabad', lat: 17.3850, lon: 78.4867 },
-  { id: 'bengaluru', name: 'Bengaluru', lat: 12.9716, lon: 77.5946 },
-  { id: 'ludhiana', name: 'Ludhiana', lat: 30.9010, lon: 75.8573 }
 ];
 
 const DEMO_QRS = [
@@ -217,7 +209,7 @@ const state = {
   notifPermission: N.permission()
 };
 
-const timers = { yn: 0, followup: 0, scan: 0, qrLoop: 0, auto: 0, call: 0, think: 0, toast: 0 };
+const timers = { yn: 0, followup: 0, scan: 0, qrLoop: 0, auto: 0, call: 0, think: 0, toast: 0, reminder: 0 };
 const logoTapTimes = [];
 
 V.setVoicePreferences(state.voicePrefs);
@@ -259,7 +251,7 @@ function pack() {
 }
 
 function activeGender() {
-  return state.onboarding?.farmerGender === 'male' ? 'male' : 'female';
+  return state.voicePrefs?.gender || (state.onboarding?.farmerGender === 'male' ? 'male' : 'female');
 }
 
 function hasSecureBrowserContext() {
@@ -297,12 +289,14 @@ function shortBrandLabel(product) {
 function simpleSpokenProductName(product) {
   if (!product) return '';
   const clean = shortBrandLabel(product);
-  if (state.lang === 'en') return product.brand || clean;
-  return clean || product.brand;
+  return brandHeadline(product) || (state.lang === 'en' ? product.brand || clean : clean || product.brand);
 }
 
 function brandHeadline(product) {
-  return formatCatalogueBrandTitle(product, productLabel);
+  const known = ['Dithane M-45', 'Confidor', 'Coragen', 'Actara', 'Gramoxone'];
+  const candidates = [product?.brand, ...(product?.popular_brands || [])].map((v) => String(v || '').toLowerCase());
+  const preferred = known.find((brand) => candidates.includes(brand.toLowerCase()));
+  return preferred || formatCatalogueBrandTitle(product, productLabel);
 }
 
 function clearTimer(name) {
@@ -439,6 +433,19 @@ function dateLabel(iso) {
     });
   } catch {
     return '';
+  }
+}
+
+function dateTimeLabel(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return '';
+  try {
+    return date.toLocaleString(getLang(state.lang).locale, {
+      weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+    });
+  } catch {
+    return date.toLocaleString();
   }
 }
 
@@ -645,6 +652,7 @@ function addDiary(entry) {
   state.diary = Store.saveDiary([entry, ...state.diary.filter((e) => e.id !== entry.id)]);
   updateDiaryBadge();
   updateNotifyBadge();
+  armReminderTimer();
 }
 
 function updateDiaryBadge() {
@@ -657,7 +665,7 @@ function updateDiaryBadge() {
 function updateNotifyBadge() {
   const badge = document.getElementById('notifyCount');
   const button = document.querySelector('.notify-btn');
-  const due = N.dueReminders(state.diary).length;
+  const due = N.dueScheduledReminders(state.reminders).length;
   if (badge) {
     badge.textContent = String(due);
     badge.hidden = due === 0;
@@ -694,43 +702,57 @@ function checkDueReminders() {
   const seen = N.seenIds();
   const unseenDue = dueList.filter((item) => !seen.has(item.id));
   if (unseenDue.length) {
-    const first = unseenDue[0];
-    const bodyText = first.type === 'REI'
-      ? fmt(t.reiCompleteMsg || '{hours}-hour field re-entry wait complete for {crop}', {
-          hours: first.reiHours || 24,
-          crop: cropLabel(first.crop)
-        })
-      : fmt(t.phiCompleteMsg || 'Safe to harvest {crop} today — {days}-day waiting period complete', {
-          crop: cropLabel(first.crop),
-          days: first.phiDays ?? 7
-        });
-    N.showBanner({
-      id: `due-${first.id}`,
-      kind: 'due_reminder',
-      title: first.type === 'REI' ? (t.reiLabel || 'Field Re-Entry Ready') : (t.safeHarvest || 'Safe Harvest Ready'),
-      message: `${cropLabel(first.crop)} · ${first.product} — ${bodyText}`,
-      persistent: true
-    });
-    if (N.permission() === 'granted' && N.isEnabled()) {
-      N.markSeen(unseenDue.map((item) => item.id));
-      N.show(first.title || t.notifyTitle, {
-        body: bodyText,
-        tag: `reminder-${first.id}`
+    const notificationsEnabled = N.permission() === 'granted' && N.isEnabled();
+    const nativeNotifications = [];
+    for (const item of unseenDue) {
+      const bodyText = item.type === 'REI'
+        ? fmt(t.reiCompleteMsg || '{hours}-hour field re-entry wait complete for {crop}', {
+            hours: item.reiHours || 24,
+            crop: cropLabel(item.crop)
+          })
+        : fmt(t.phiCompleteMsg || 'Safe to harvest {crop} today — {days}-day waiting period complete', {
+            crop: cropLabel(item.crop),
+            days: item.phiDays ?? 7
+          });
+      const scheduledFor = dateTimeLabel(item.dueAtISO);
+      const title = item.type === 'REI' ? (t.reiLabel || 'Field Re-Entry Ready') : (t.safeHarvest || 'Safe Harvest Ready');
+      const message = `${cropLabel(item.crop)} · ${item.product} — ${bodyText} · ${scheduledFor}`;
+      N.showBanner({
+        id: `due-${item.id}`,
+        kind: 'due_reminder',
+        title,
+        message,
+        persistent: true
       });
+      if (notificationsEnabled) {
+        nativeNotifications.push({ id: item.id, title: item.title || t.notifyTitle, options: {
+          body: `${bodyText} · ${scheduledFor}`,
+          timestamp: new Date(item.dueAtISO).getTime(),
+          tag: `reminder-${item.id}`
+        } });
+      }
+    }
+    if (notificationsEnabled) {
+      Promise.all(nativeNotifications.map(async ({ id, title, options }) =>
+        (await N.show(title, options)) ? id : null
+      )).then((shown) => N.markSeen(shown.filter(Boolean)));
     }
     return;
   }
+}
 
-  if (N.permission() !== 'granted' || !N.isEnabled()) return;
-  const fresh = N.upcomingReminders(state.diary, new Date(), 1).filter((entry) => !seen.has(entry.id));
-  if (!fresh.length) return;
-  const first = fresh[0];
-  N.markSeen(fresh.map((entry) => entry.id));
-  N.show(t.notifyTitle, {
-    body: `${cropLabel(first.crop)} · ${first.product} — ${N.daysUntil(first.safeDateISO) === 1 ? (t.savedTomorrowMsg || 'Waiting period ends tomorrow') : t.dueToday}`,
-    tag: `harvest-${first.id}`
-  });
-  if (!document.hidden) speak(`${cropLabel(first.crop)}. ${t.savedTomorrowMsg || 'Waiting period ends tomorrow'}.`);
+function armReminderTimer() {
+  clearTimeout(timers.reminder);
+  const now = Date.now();
+  const next = (Array.isArray(state.reminders) ? state.reminders : [])
+    .map((item) => new Date(item?.dueAtISO).getTime())
+    .filter((time) => Number.isFinite(time) && time > now)
+    .sort((a, b) => a - b)[0];
+  if (!next) return;
+  timers.reminder = setTimeout(() => {
+    checkDueReminders();
+    armReminderTimer();
+  }, Math.min(next - now, 2_147_000_000));
 }
 
 /* ------------------------------------------------------------------ */
@@ -912,6 +934,7 @@ async function boot() {
   updateConnectivityUI();
   render();
   checkDueReminders();
+  armReminderTimer();
   updateNotifyBadge();
 
   setTimeout(() => {
@@ -1080,6 +1103,7 @@ function viewFor(phase) {
       strings: pack(),
       cropLabel,
       dateLabel,
+      dateTimeLabel,
       totalLabel
     });
     case 'crops': return renderShelfView({
@@ -1175,7 +1199,11 @@ function renderBinaryWeatherVerdict(adv, t) {
   const isRed = adv.light === 'RED';
   const isBeeWait = adv.light === 'AMBER' && adv.reasonCode === 'bee_pollinator_protection';
   const cls = isRed ? 'is-do-not-spray' : isBeeWait ? 'is-wait-evening' : 'is-spray-now';
-  const icon = isRed ? '🛑' : isBeeWait ? '🐝' : '✅';
+  const icon = isRed
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 20H3L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>'
+    : isBeeWait
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>';
   const title = isRed
     ? (t.weatherBinaryStopTitle || 'High Wind / Rain Risk — DO NOT SPRAY')
     : isBeeWait
@@ -1189,7 +1217,7 @@ function renderBinaryWeatherVerdict(adv, t) {
   const tag = isRed ? 'DO NOT SPRAY' : isBeeWait ? 'WAIT FOR EVENING' : 'SPRAY NOW';
   return `
     <article class="weather-binary-verdict ${cls}" role="status">
-      <span class="weather-binary-tag">${icon} ${esc(tag)}</span>
+      <span class="weather-binary-tag ${cls}">${icon}${esc(tag)}</span>
       <h3 class="weather-binary-title">${esc(title)}</h3>
       <p class="weather-binary-why">${esc(why)}</p>
     </article>
@@ -1199,7 +1227,6 @@ function renderBinaryWeatherVerdict(adv, t) {
 function renderTrafficLightCard(adv) {
   if (!adv) return '';
   const colorCls = adv.light === 'RED' ? 'is-red' : adv.light === 'AMBER' ? 'is-amber' : 'is-green';
-  const icon = adv.light === 'RED' ? '🔴' : adv.light === 'AMBER' ? '🟡' : '🟢';
   return `
     <aside class="traffic-card ${colorCls}" role="status">
       <div class="traffic-lights" aria-hidden="true">
@@ -1208,7 +1235,7 @@ function renderTrafficLightCard(adv) {
         <span class="tl green ${adv.light === 'GREEN' ? 'lit' : ''}"></span>
       </div>
       <div>
-        <strong>${icon} ${esc(adv.headline || adv.status)}</strong>
+        <strong>${esc(adv.headline || adv.status)}</strong>
         <p>${esc(adv.spokenAdvisory || adv.detail)}</p>
       </div>
     </aside>
@@ -1234,8 +1261,6 @@ function idleView() {
           <button class="home-chip" data-act="sampleUtterance" data-utterance="Chilli mein Confidor 15 liter tank" type="button">${esc(t.homeChip2 || t.sample2)}</button>
           ${state.offlineHighlight ? `<button class="home-chip" data-act="navCrops" type="button">${esc(t.offlineHighlightCrops || '🌱 Pick Crop')}</button>` : ''}
         </div>
-
-        <a class="home-wa-link" href="./whatsapp">${esc(t.whatsappBotBtn || '💬 Chat on WhatsApp Bot')}</a>
 
         ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
       </div>
@@ -1329,7 +1354,7 @@ function askView() {
                 <button class="shelf-product-card" data-act="suggestProduct" data-id="${esc(p.id)}" type="button">
                   <span class="tri-dot ${esc(p.toxicity_color || 'yellow')}" aria-hidden="true"></span>
                   <div>
-                    <strong>${esc(productLabel(p))}</strong>
+                    <strong>${esc(brandHeadline(p))}</strong>
                     <small>${esc(p.active_ingredient)} · ${esc(p.moa_group || '')}</small>
                   </div>
                   <span aria-hidden="true">→</span>
@@ -1463,7 +1488,7 @@ function safeView() {
         <div class="dose-header-copy">
           <div class="dose-title-row">
             <h2>${esc(brandHeadline(product))}</h2>
-            <span class="crop-inline-pill">🌱 ${esc(cropLabel(crop))}</span>
+            <span class="crop-inline-pill">${esc(cropLabel(crop))}</span>
           </div>
           <p class="dose-header-chem">${esc(product.active_ingredient)}</p>
         </div>
@@ -1492,10 +1517,27 @@ function safeView() {
         <div class="dose-hero-tanks">
           ${tankPickerChips(dose.tank, { compact: true })}
         </div>
+        <details class="field-scale-wrap">
+          <summary class="field-scale-toggle">${esc(t.fieldScaleToggle || 'Scale for Field Size (Optional)')}</summary>
+          <div class="field-scale-panel">
+            <div class="field-scale-custom">
+              <label for="fieldAreaQuantity">Field area</label>
+              <input id="fieldAreaQuantity" type="number" inputmode="decimal" min="0.01" step="0.01" value="1" aria-label="Field area">
+              <select id="fieldAreaUnit" aria-label="Land area unit">
+                ${FIELD_AREA_UNITS.map((areaUnit) => `<option value="${areaUnit.id}" data-hectares="${areaUnit.hectares}" ${areaUnit.id === 'acre' ? 'selected' : ''}>${esc(areaUnit.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field-scale-pills" role="group" aria-label="Field size">
+              ${FIELD_SCALE_AREAS.map((area) => `<button class="field-scale-pill" type="button" data-act="scaleField" data-area="${area.id}">${esc(t[area.labelKey] || area.defaultLabel)}</button>`).join('')}
+            </div>
+            <div class="field-scale-note">${esc(t.fieldScaleDisclaimer || 'Approx. standard spray volume — confirm with packet label')}</div>
+            <div class="field-scale-stats" id="fieldScaleResult" aria-live="polite"></div>
+          </div>
+        </details>
       </article>
 
       <div class="harvest-wait-pill">
-        <span class="hw-main">⏳ ${esc(waitText)}</span>
+        <span class="hw-main"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18m-13 5 2 2 4-4"/></svg>${esc(waitText)}</span>
       </div>
 
       ${renderPpeTiles(t)}
@@ -1506,9 +1548,8 @@ function safeView() {
       </button>
 
       <div class="dose-actions-stack">
-        <button class="btn primary whatsapp-btn full-cta" data-act="shareWhatsapp" type="button">${esc(t.safeShareWhatsapp || 'Share WhatsApp Card')}</button>
         <div class="dose-secondary-row is-2col">
-          <button class="btn ghost secondary-action-btn" data-act="enableHarvestReminder" type="button">${esc(t.setHarvestReminderBtn || '🔔 Harvest Reminder')}</button>
+          <button class="btn ghost secondary-action-btn" data-act="enableHarvestReminder" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>${esc(t.setHarvestReminderBtn || 'Harvest Reminder')}</button>
           <button class="btn ghost secondary-action-btn" data-act="new" type="button">${esc(t.newCheckBtn || '+ New Check')}</button>
         </div>
       </div>
@@ -1541,7 +1582,7 @@ function bannedView() {
       <div class="danger-alarm-banner">
         <span class="stop-headline-pill">🚨 ${esc(t.stopDoNotSpray || 'STOP — DO NOT SPRAY')}</span>
         ${headline !== (t.stopDoNotSpray || 'STOP — DO NOT SPRAY') ? `<h2>${esc(headline)}</h2>` : ''}
-        ${product ? `<p class="danger-product-name"><strong>${esc(productLabel(product))}</strong> · ${esc(product.active_ingredient || product.chemical || '')}</p>` : ''}
+        ${product ? `<p class="danger-product-name"><strong>${esc(brandHeadline(product))}</strong><span class="danger-product-chem">${esc(product.active_ingredient || product.chemical || '')}</span></p>` : ''}
       </div>
 
       ${product ? renderToxicityTriangle(product.toxicity_color || 'red', state.lang, product.toxicity_triangle) : ''}
@@ -1587,7 +1628,6 @@ function refusalView() {
       <div class="row-actions">
         <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
         <button class="btn ghost" data-act="scanFromHome" type="button">📷 ${esc(t.scanBtn)}</button>
-        <a class="btn ghost call-btn-link" href="./whatsapp">${esc(t.whatsappBotBtn || '💬 WhatsApp Bot')}</a>
         <button class="btn primary" data-act="new" type="button">🏠 ${esc(t.newSpray)}</button>
       </div>
     </section>`;
@@ -1676,23 +1716,6 @@ function weatherView() {
         <div class="row-actions">
           <button class="btn primary" data-act="refreshWeather" type="button">${esc(t.weatherRefreshBtn || '🔄 Check Forecast')}</button>
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
-        </div>
-        <div class="weather-hubs">
-          <small>${esc(t.weatherHubLabel || 'Or pick a nearby farming hub:')}</small>
-          <div class="sample-chips">
-            ${WEATHER_HUBS.map((h) => `
-              <button class="sample-chip" data-act="weatherHub" data-hub="${h.id}" type="button">📍 ${esc(h.name)}</button>
-            `).join('')}
-          </div>
-        </div>
-        <div class="weather-sim-row">
-          <small>${esc(t.weatherSimLabel || 'Test Offline Weather Scenarios:')}</small>
-          <div class="sample-chips">
-            <button class="sample-chip" data-act="simWeather" data-scenario="calm" type="button">🟢 8% / 6 km/h</button>
-            <button class="sample-chip" data-act="simWeather" data-scenario="rain" type="button">🔴 45% Rain</button>
-            <button class="sample-chip" data-act="simWeather" data-scenario="wind" type="button">🔴 20 km/h Wind</button>
-            <button class="sample-chip" data-act="simWeather" data-scenario="bee" type="button">🟡 Bee-Toxic 11 AM</button>
-          </div>
         </div>
       </div>
     </section>`;
@@ -2032,7 +2055,7 @@ async function fetchForecastForCoords(latitude, longitude, locationLabel = '') {
   }
 }
 
-function weatherCheck({ hubId = null } = {}) {
+function weatherCheck() {
   const t = pack();
   invalidate();
   stopAllSpeech();
@@ -2040,20 +2063,9 @@ function weatherCheck({ hubId = null } = {}) {
   state.activeTab = 'weather';
   state.phase = 'weather';
 
-  if (hubId) {
-    const hub = WEATHER_HUBS.find((h) => h.id === hubId);
-    if (hub) {
-      state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: hub.name, advisory: null, error: '' };
-      render();
-      fetchForecastForCoords(hub.lat, hub.lon, hub.name);
-      return;
-    }
-  }
-
   if (!navigator.geolocation) {
-    state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: 'Kolkata', advisory: null, error: '' };
+    state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: t.weatherLocationRequired || 'Location access is needed for a local spray forecast.' };
     render();
-    fetchForecastForCoords(WEATHER_HUBS[0].lat, WEATHER_HUBS[0].lon, WEATHER_HUBS[0].name);
     return;
   }
   state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: '' };
@@ -2063,12 +2075,32 @@ function weatherCheck({ hubId = null } = {}) {
       fetchForecastForCoords(coords.latitude, coords.longitude, 'GPS Location');
     },
     () => {
-      // Automatically fall back to live regional farm forecast if GPS permission is denied indoors
-      const fallbackHub = WEATHER_HUBS[0];
-      fetchForecastForCoords(fallbackHub.lat, fallbackHub.lon, `${fallbackHub.name} (Default)`);
+      state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: t.weatherLocationRequired || 'Allow location access to check your local spray window.' };
+      render();
     },
     { enableHighAccuracy: false, timeout: 7000, maximumAge: 900000 }
   );
+}
+
+function updateFieldScaleResult(areaId = null) {
+  const result = document.getElementById('fieldScaleResult');
+  const dose = state.result?.dose;
+  if (!result || !dose) return;
+  let areaHectares = null;
+  if (!areaId) {
+    const quantity = Number(document.getElementById('fieldAreaQuantity')?.value);
+    const unitSelect = document.getElementById('fieldAreaUnit');
+    const hectaresPerUnit = Number(unitSelect?.selectedOptions?.[0]?.dataset.hectares);
+    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(hectaresPerUnit) || hectaresPerUnit <= 0) {
+      result.replaceChildren();
+      return;
+    }
+    areaHectares = quantity * hectaresPerUnit;
+  }
+  const scaled = computeFieldAreaScale({ dosePerLiter: dose.perLiter, unit: dose.unit, tankLiters: dose.tank, areaId: areaId || undefined, areaHectares });
+  if (!scaled) return;
+  const t = pack();
+  result.innerHTML = `<div class="field-scale-stat"><small>${esc(t.fieldScaleTanksLabel || 'Estimated Tanks Needed')}</small><strong>${esc(scaled.tanksText)} ${esc(fmt(t.fieldScaleOfTank || '{tanks} tanks of {tank}L (~{spray}L water)', { tanks: scaled.tanksText, tank: formatNumber(scaled.tankLiters), spray: formatNumber(scaled.sprayLiters) }))}</strong></div><div class="field-scale-stat"><small>${esc(t.fieldScaleMedLabel || 'Total Medicine Needed')}</small><strong>${formatNumber(scaled.totalMedicine)} ${esc(unitLabel(scaled.unit))}${scaled.altLargeText ? ` (${esc(scaled.altLargeText)})` : ''}</strong></div>`;
 }
 
 function runMixCheck() {
@@ -4113,7 +4145,7 @@ function reminderCard(entry) {
       <span class="reminder-date"><strong>${esc(day)}</strong>${esc(month)}</span>
       <div>
         <strong>${esc(cropLabel(entry.crop))} · ${esc(entry.product)}</strong>
-        <span>${esc(when)} · ${esc(dateLabel(entry.safeDateISO))}</span>
+        <span>${esc(when)} · ${esc(dateTimeLabel(entry.safeDateISO))}</span>
       </div>
       <button class="spk" data-act="replayEntry" data-id="${esc(entry.id)}" aria-label="${esc(t.replay)}" type="button">🔊</button>
     </div>`;
@@ -4145,7 +4177,7 @@ function settingsSheet() {
   const isSlow = state.voicePrefs.slow;
   const gender = state.voicePrefs.gender;
   const farmerGender = activeGender();
-  const dueCount = N.dueReminders(state.diary).length;
+  const dueCount = N.dueScheduledReminders(state.reminders).length;
 
   let note = t.notifyHint;
   if (permission === 'insecure') note = t.secureContextHint;
@@ -4205,11 +4237,11 @@ function settingsSheet() {
           <div><strong>🔔 ${esc(t.notifyTitle)}</strong><p>${esc(note)}</p></div>
           <button class="switch" data-act="toggleNotify" role="switch" aria-checked="${enabled}" aria-label="${esc(t.notifyTitle)}" type="button"><span></span></button>
         </div>
+        <p class="notify-timing-note">${esc(t.notifyTimingNote || 'Timed alerts run while the app is open. If it is closed, the reminder appears when you reopen it.')}</p>
 
         <button class="btn ghost" data-act="notifyPanel" type="button">🔔 ${esc(t.reminders)}${dueCount ? ` (${dueCount})` : ''}</button>
         <button class="btn ghost" data-act="openOnboarding" type="button">🌾 ${esc(t.editProfile)}</button>
         <button class="btn ghost" data-act="demoToggleFromSheet" type="button">⚡ ${esc(t.demoTitle)}</button>
-        <a class="btn ghost call-btn-link" href="./whatsapp">${esc(t.whatsappBotBtn || '💬 Chat on WhatsApp Bot')}</a>
         <a class="btn ghost call-btn-link" href="./demo-labels">${esc(t.printQrLabelsBtn || '🖨️ Print Stage-Prop QR Labels')}</a>
         <a class="btn ghost call-btn-link" href="./about.html">${esc(t.judgeBriefBtn || 'ℹ️ Judge Brief & Architecture')}</a>
 
@@ -4268,6 +4300,7 @@ async function toggleNotifications() {
   }
   if (permission === 'granted') {
     N.setEnabled(!N.isEnabled());
+    if (N.isEnabled()) checkDueReminders();
     renderSheet();
     updateNotifyBadge();
     return;
@@ -4276,6 +4309,7 @@ async function toggleNotifications() {
   state.notifPermission = N.permission();
   if (result === 'granted') {
     await N.show(t.notifyTitle, { body: t.notifyGranted, tag: 'spray-sathi-welcome' });
+    checkDueReminders();
     showToast(t.notifyGranted, 5000);
   }
   renderSheet();
@@ -4396,6 +4430,10 @@ function bindEvents() {
   document.getElementById('netPill')?.addEventListener('click', onSecretXrayTap);
 
   document.addEventListener('change', async (event) => {
+    if (event.target?.id === 'fieldAreaUnit') {
+      updateFieldScaleResult();
+      return;
+    }
     if (event.target?.id === 'leafFileInput') {
       const file = event.target.files?.[0];
       event.target.value = '';
@@ -4451,6 +4489,10 @@ function bindEvents() {
   });
 
   document.addEventListener('input', (event) => {
+    if (event.target?.id === 'fieldAreaQuantity') {
+      updateFieldScaleResult();
+      return;
+    }
     if (event.target?.id === 'shelfSearchInput') {
       state.shelfSearch = String(event.target.value || '');
       const clearBtn = document.getElementById('shelfClearBtn');
@@ -4591,9 +4633,6 @@ function bindEvents() {
       case 'refreshWeather':
         weatherCheck();
         break;
-      case 'weatherHub':
-        weatherCheck({ hubId: target.dataset.hub });
-        break;
       case 'simWeather': {
         const scenario = target.dataset.scenario;
         const presets = {
@@ -4633,13 +4672,6 @@ function bindEvents() {
         break;
       case 'speakSos':
         speak(`${pack().sosSpeechMsg || 'Poison emergency. Show this Hospital Card to the doctor.'} ${latestChemical()}.`, { slow: true });
-        break;
-      case 'shareWhatsapp':
-        if (state.result) {
-          const t = pack();
-          showToast(t.generatingMixCard || 'Generating visual mix card…', 2000);
-          await shareMixCardToWhatsApp(state.result, { cropLabel, productLabel, dateLabel, unitLabel, strings: t });
-        }
         break;
       case 'switchAlternative': {
         const alt = state.products.find((p) => p.id === target.dataset.id);
@@ -4746,6 +4778,10 @@ function bindEvents() {
         }
         break;
       }
+      case 'scaleField': {
+        updateFieldScaleResult(target.dataset.area);
+        break;
+      }
       case 'stepTank': {
         const delta = Number(target.dataset.delta) || 0;
         const cur = Number(state.slots.tank || state.onboarding.defaultTankLiters || 15);
@@ -4811,12 +4847,17 @@ function bindEvents() {
         speak(pack().tap);
         break;
       }
-      case 'setVoiceGender':
-        state.voicePrefs = Store.saveVoicePrefs({ ...state.voicePrefs, gender: target.dataset.gender });
+      case 'setVoiceGender': {
+        const gender = target.dataset.gender === 'male' ? 'male' : 'female';
+        state.voicePrefs = Store.saveVoicePrefs({ ...state.voicePrefs, gender });
+        state.onboarding = Store.saveOnboarding({ ...state.onboarding, farmerGender: gender });
         V.setVoicePreferences(state.voicePrefs);
+        preloadAvatarSet(gender);
         renderSheet();
+        render();
         speak(pack().tap);
         break;
+      }
       case 'toggleSlowVoice':
         state.voicePrefs = Store.saveVoicePrefs({ ...state.voicePrefs, slow: !state.voicePrefs.slow });
         V.setVoicePreferences(state.voicePrefs);

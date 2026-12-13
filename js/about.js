@@ -67,28 +67,46 @@ const newsText = {
 
 const pageText = {
   hi: {
-    navWhatsapp: '💬 WhatsApp बॉट',
     navLabels: '🖨️ QR लेबल प्रिंट करें',
     navJudge: '🔬 जज ऑडिट खोलें',
     navApp: 'किसान ऐप खोलें →',
     heroTitle: 'भारत के 14 करोड़ छोटे किसानों के लिए बिना टाइपिंग, सुरक्षित छिड़काव सहायक।',
-    heroSub: 'खेत की धूप और गीले हाथों में अंग्रेज़ी टाइप करना मुश्किल है — और गलत अंदाज़ा फसल या जान दोनों खतरे में डाल सकता है। स्प्रे साथी आवाज़ समझता है पर दवा की मात्रा हमेशा सत्यापित नियम से निकालता है।'
+    heroSub: 'खेत की धूप और गीले हाथों में अंग्रेज़ी टाइप करना मुश्किल है — और गलत अंदाज़ा फसल या जान दोनों खतरे में डाल सकता है। स्प्रे साथी आवाज़ समझता है पर दवा की मात्रा हमेशा सत्यापित नियम से निकालता है।',
+    uxTitle: 'खेत में काम आसान बनाने के लिए बना इंटरफ़ेस',
+    uxIntro: 'स्क्रीन उन फैसलों के क्रम में रखी गई है जिनकी किसान को खेत में ज़रूरत होती है: फसल और बोतल पहचानना, छिड़काव का सही समय देखना, टंकी के हिसाब से मात्रा समझना और सुरक्षित वापसी या कटाई की तारीख याद रखना।',
+    uxCropTitle: 'पहचान के आसान नाम से शुरू करें', uxCropBody: 'फसल चुनें और दवा को उसके प्रचलित ब्रांड नाम से खोजें। आवाज़ और कैमरे के विकल्प टाइपिंग और रासायनिक नाम जानने की ज़रूरत घटाते हैं।',
+    uxWeatherTitle: 'पहले छिड़काव का संकेत देखें', uxWeatherBody: 'हरा, पीला या लाल मौसम संकेत तुरंत कार्रवाई दिखाता है। लाल का मतलब रुकें; पीला का मतलब रुकें या चेतावनी जाँचें; हरा का मतलब मौसम जाँच में समय ठीक मिला।',
+    uxDoseTitle: 'मात्रा को समझना आसान रखें', uxDoseBody: 'डोज़ कार्ड पर ब्रांड, सक्रिय तत्व, टंकी का आकार और मापी हुई मात्रा साथ दिखती है। अलग वैकल्पिक खेत-माप कैलकुलेटर चुने हुए क्षेत्र के लिए कुल घोल का अनुमान देता है।',
+    uxDiaryTitle: 'अगली तारीख याद रखें', uxDiaryBody: 'स्प्रे डायरी में दवा और फसल के साथ खेत में लौटने और सुरक्षित कटाई की तारीख रहती है। नोटिफिकेशन उपलब्ध हों तो अलर्ट स्थानीय तारीख और समय दिखाता है।',
+    uxLimit: 'ये सुविधाएँ पढ़ने और याद रखने का बोझ घटाने के लिए हैं। ये उत्पाद के लेबल, सुरक्षा उपकरण या स्थानीय कृषि सलाह की जगह नहीं लेतीं।'
   },
   hinglish: {
-    navWhatsapp: '💬 WhatsApp Bot',
     navLabels: '🖨️ QR Labels Print',
     navJudge: '🔬 Judge Audit Kholein',
     navApp: 'Farmer App Kholein →',
     heroTitle: 'Bharat ke 14 Crore Kisanon ke liye Zero-Typing Safe Spray Assistant.',
-    heroSub: 'Khet ki dhoop aur geele haathon mein typing fail hoti hai — aur galat andaaza fasal ya jaan dono ko khatre mein daal sakta hai. Spray Sathi awaaz samajhta hai par dawa ki maatra hamesha verified code se nikalta hai.'
+    heroSub: 'Khet ki dhoop aur geele haathon mein typing fail hoti hai — aur galat andaaza fasal ya jaan dono ko khatre mein daal sakta hai. Spray Sathi awaaz samajhta hai par dawa ki maatra hamesha verified code se nikalta hai.',
+    uxTitle: 'Khet ke kaam ke liye banaya gaya interface',
+    uxIntro: 'Screen par kisan ke field wale faisle isi order mein hain: fasal aur bottle pehchanein, spray ka sahi waqt dekhein, tank ke hisaab se quantity samjhein, phir re-entry ya harvest date yaad rakhein.',
+    uxCropTitle: 'Pehchaan wale naam se shuru karein', uxCropBody: 'Fasal chunein aur dawa ko uske aam brand name se dhoondhein. Voice aur camera se typing aur technical chemical naam ki zaroorat kam hoti hai.',
+    uxWeatherTitle: 'Pehle spray ka signal dekhein', uxWeatherBody: 'Green, amber ya red weather signal seedha agla step batata hai. Red par ruk jaayein; amber par wait karein ya warning padhein; green ka matlab weather check mein waqt theek mila.',
+    uxDoseTitle: 'Quantity aasani se samjhein', uxDoseBody: 'Dose card par brand, active ingredient, tank size aur maapi hui quantity saath dikhte hain. Optional field-size calculator chune hue area ke liye total mix ka estimate deta hai.',
+    uxDiaryTitle: 'Agli date yaad rakhein', uxDiaryBody: 'Spray diary dawa aur fasal ke saath re-entry aur safe-harvest date rakhti hai. Notifications mil sakein to alert local date aur time dikhata hai.',
+    uxLimit: 'Ye choices padhna aur yaad rakhna aasaan karne ke liye hain. Ye product label, safety gear ya local agriculture advice ki jagah nahi leti.'
   },
   en: {
-    navWhatsapp: '💬 WhatsApp Bot',
     navLabels: '🖨️ Stage-Prop QR Labels',
     navJudge: '🔬 Open Judge Split-View',
     navApp: 'Open Farmer App →',
     heroTitle: 'Zero-Typing, Neuro-Symbolic Pesticide Safety for India’s 14 Crore Smallholders.',
-    heroSub: 'When a farmer holds a pesticide sachet in wet, gloved hands under field sunlight, typing English search queries fails — and hallucinating an LLM dose can destroy a harvest or take a life. Spray Sathi separates vernacular AI comprehension from 100% deterministic CIBRC safety math.'
+    heroSub: 'When a farmer holds a pesticide sachet in wet, gloved hands under field sunlight, typing English search queries fails — and hallucinating an LLM dose can destroy a harvest or take a life. Spray Sathi separates vernacular AI comprehension from 100% deterministic CIBRC safety math.',
+    uxTitle: 'How the interface is designed for field work',
+    uxIntro: 'The screen follows the decisions a farmer needs to make in the field: identify the crop and bottle, check whether spraying is safe now, understand the amount for the chosen tank, and remember when it is safe to re-enter or harvest.',
+    uxCropTitle: 'Start with familiar names', uxCropBody: 'Choose a crop and look for a medicine by its common brand name. Voice and camera options reduce the need to type or know a chemical’s technical name.',
+    uxWeatherTitle: 'See the spray decision first', uxWeatherBody: 'A green, amber, or red weather signal puts the immediate action up front. Red means stop; amber means wait or check a warning; green means the weather check found a suitable window.',
+    uxDoseTitle: 'Make the amount easier to follow', uxDoseBody: 'The dose card shows the brand, active ingredient, tank size, and measured amount together. A separate optional field-size calculator estimates total mix from the selected area.',
+    uxDiaryTitle: 'Keep the next date visible', uxDiaryBody: 'The spray diary keeps the medicine and crop with scheduled re-entry and safe-harvest dates. Timed alerts include the local date and time when notifications are available.',
+    uxLimit: 'These choices aim to reduce reading and memory effort. They do not replace the product label, protective equipment, or local agricultural advice.'
   }
 };
 
@@ -98,12 +116,22 @@ function applyAboutLanguage(lang) {
   const p = pageText[safe] || pageText.en;
   document.documentElement.lang = safe === 'hinglish' ? 'en' : safe;
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-  setTxt('navWhatsappLink', p.navWhatsapp);
   setTxt('navLabelsLink', p.navLabels);
   setTxt('navJudgeLink', p.navJudge);
   setTxt('navAppLink', p.navApp);
   setTxt('aboutHeroTitle', p.heroTitle);
   setTxt('aboutHeroSub', p.heroSub);
+  setTxt('farmerUxTitle', p.uxTitle);
+  setTxt('farmerUxIntro', p.uxIntro);
+  setTxt('farmerUxCropTitle', p.uxCropTitle);
+  setTxt('farmerUxCropBody', p.uxCropBody);
+  setTxt('farmerUxWeatherTitle', p.uxWeatherTitle);
+  setTxt('farmerUxWeatherBody', p.uxWeatherBody);
+  setTxt('farmerUxDoseTitle', p.uxDoseTitle);
+  setTxt('farmerUxDoseBody', p.uxDoseBody);
+  setTxt('farmerUxDiaryTitle', p.uxDiaryTitle);
+  setTxt('farmerUxDiaryBody', p.uxDiaryBody);
+  setTxt('farmerUxLimit', p.uxLimit);
   setTxt('newsTitle', words.title);
   setTxt('newsIntro', words.intro);
   setTxt('refreshNews', words.refresh);

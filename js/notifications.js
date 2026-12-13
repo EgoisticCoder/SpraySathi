@@ -254,11 +254,7 @@ export function dueScheduledReminders(reminders, now = new Date()) {
   return list
     .filter((item) => {
       if (!item || !validDate(item.dueAtISO)) return false;
-      if (item.type === 'REI') {
-        return new Date(item.dueAtISO).getTime() <= nowMs;
-      }
-      const days = daysUntil(item.dueAtISO, now);
-      return days != null && days <= 0;
+      return new Date(item.dueAtISO).getTime() <= nowMs;
     })
     .sort((a, b) => new Date(a.dueAtISO) - new Date(b.dueAtISO));
 }

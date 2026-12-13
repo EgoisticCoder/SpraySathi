@@ -85,15 +85,16 @@ export function renderDiaryEntryCard(entry, { strings, cropLabel, dateLabel, tot
 
   return `
     <article class="diary-entry ${isBanned ? 'is-banned' : ''}">
-      <button class="spk" data-act="replayEntry" data-id="${esc(entry.id)}" aria-label="${esc(t.replay)}" type="button">🔊</button>
+      <button class="spk" data-act="replayEntry" data-id="${esc(entry.id)}" aria-label="${esc(t.replay)}" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4Zm12.5-1.5a6 6 0 0 1 0 9m2.5-11.5a10 10 0 0 1 0 14"/></svg></button>
       <div>
         <small>${esc(dateLabel(entry.createdAt))}</small>
-        <strong class="diary-brand-title">${isBanned ? esc(entry.product) : `${esc(cropLabel(entry.crop))} · ${esc(entry.product)}`}</strong>
+        <strong class="diary-brand-title">${esc(entry.product)}</strong>
+        ${!isBanned ? `<small>${esc(cropLabel(entry.crop))}</small>` : ''}
         ${entry.chemical ? `<small class="diary-chem-sub">${esc(entry.chemical)}</small>` : ''}
         ${physical ? `<span class="diary-cap-primary">🥄 ${esc(physical)}</span>` : ''}
         <span class="diary-metric-sub">${esc(detail)}</span>
       </div>
-      <button class="btn ghost diary-sos-mini" data-act="openSosEntry" data-id="${esc(entry.id)}" title="${esc(t.showDoctorTitle || 'Show Doctor SOS')}" aria-label="${esc(t.showDoctorTitle || 'Show Doctor SOS')}" type="button">🏥</button>
+      <button class="btn ghost diary-sos-mini" data-act="openSosEntry" data-id="${esc(entry.id)}" title="${esc(t.showDoctorTitle || 'Show Doctor SOS')}" aria-label="${esc(t.showDoctorTitle || 'Show Doctor SOS')}" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11Z"/><path d="M12 9v6M9 12h6"/></svg></button>
     </article>`;
 }
 
@@ -104,6 +105,7 @@ export function renderDiaryRemindersSection({
   strings = {},
   cropLabel = (c) => c,
   dateLabel = (d) => d,
+  dateTimeLabel = dateLabel,
   now = new Date()
 } = {}) {
   const t = strings;
@@ -116,15 +118,7 @@ export function renderDiaryRemindersSection({
     if (!item?.dueAtISO) continue;
     const dueMs = new Date(item.dueAtISO).getTime();
     if (!Number.isFinite(dueMs)) continue;
-    const isDue = item.type === 'REI'
-      ? dueMs <= nowMs
-      : (() => {
-          const d0 = new Date(item.dueAtISO);
-          d0.setHours(0, 0, 0, 0);
-          const n0 = new Date(now);
-          n0.setHours(0, 0, 0, 0);
-          return d0.getTime() <= n0.getTime();
-        })();
+    const isDue = dueMs <= nowMs;
     if (isDue) dueItems.push(item);
     else upcomingItems.push(item);
   }
@@ -135,7 +129,7 @@ export function renderDiaryRemindersSection({
   return `
     <aside class="diary-reminders-box" aria-label="${esc(t.reminders || 'Harvest & Re-Entry Reminders')}">
       <div class="diary-rem-head">
-        <strong>🔔 ${esc(t.reminders || 'Harvest & Re-Entry Reminders')}</strong>
+        <strong>${esc(t.reminders || 'Harvest & Re-Entry Reminders')}</strong>
         ${!notifEnabled && canPrompt ? `
           <button class="btn ghost diary-rem-btn" data-act="enableHarvestReminder" type="button">
             ${esc(t.setHarvestReminderBtn || '🔔 Set Harvest Reminder')}
@@ -150,10 +144,10 @@ export function renderDiaryRemindersSection({
             const msg = r.type === 'REI'
               ? (isDue
                 ? (t.reiCompleteMsg || '{hours}-hour field re-entry wait complete for {crop}').replace('{hours}', r.reiHours || 24).replace('{crop}', cropLabel(r.crop))
-                : `${t.reiLabel || 'Field Re-Entry (REI)'}: ${r.reiHours || 24}h · ${dateLabel(r.dueAtISO)}`)
+                : `${t.reiLabel || 'Field Re-Entry (REI)'}: ${r.reiHours || 24}h · ${dateTimeLabel(r.dueAtISO)}`)
               : (isDue
                 ? (t.phiCompleteMsg || 'Safe to harvest {crop} today — {days}-day waiting period complete').replace('{crop}', cropLabel(r.crop)).replace('{days}', r.phiDays ?? 7)
-                : `${t.safeHarvest || 'Safe Harvest'}: ${dateLabel(r.dueAtISO)}`);
+                : `${t.safeHarvest || 'Safe Harvest'}: ${dateTimeLabel(r.dueAtISO)}`);
             return `
               <div class="reminder-pill-card ${isDue ? 'is-due' : ''}">
                 <span class="rem-tag">${esc(tag)}</span>
@@ -178,6 +172,7 @@ export function renderDiaryView({
   strings,
   cropLabel,
   dateLabel,
+  dateTimeLabel = dateLabel,
   totalLabel,
   now = new Date()
 }) {
@@ -185,8 +180,8 @@ export function renderDiaryView({
   return `
     <section class="diary-page">
       <div class="diary-head">
-        <h2>📒 ${esc(t.diaryTitle)}</h2>
-        <button class="icon-btn" data-act="notifyPanel" aria-label="${esc(t.reminders)}" title="${esc(t.reminders)}" type="button">🔔</button>
+        <h2>${esc(t.diaryTitle)}</h2>
+        <button class="icon-btn" data-act="notifyPanel" aria-label="${esc(t.reminders)}" title="${esc(t.reminders)}" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg></button>
         <button class="icon-btn" data-act="new" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
       ${(reminders.length || diary.length) ? renderDiaryRemindersSection({
@@ -196,13 +191,14 @@ export function renderDiaryView({
         strings: t,
         cropLabel,
         dateLabel,
+        dateTimeLabel,
         now
       }) : ''}
       ${diary.length
         ? `<div class="diary-list">${diary.map((e) => renderDiaryEntryCard(e, { strings: t, cropLabel, dateLabel, totalLabel })).join('')}</div>`
-        : `<div class="empty"><span aria-hidden="true">📭</span><p>${esc(t.diaryEmpty)}</p></div>`}
+        : `<div class="empty"><p>${esc(t.diaryEmpty)}</p></div>`}
       <div class="row-actions">
-        <button class="btn primary" data-act="new" type="button">🎤 ${esc(t.newSpray)}</button>
+        <button class="btn primary" data-act="new" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>${esc(t.newSpray)}</button>
       </div>
     </section>`;
 }

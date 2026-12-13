@@ -160,7 +160,7 @@ export function loadVoicePrefsSync() {
       slow: Boolean(stored.slow)
     };
   }
-  return { gender: 'female', slow: false };
+  return { gender: loadOnboardingSync().farmerGender || 'female', slow: false };
 }
 
 export function saveVoicePrefs(prefs) {

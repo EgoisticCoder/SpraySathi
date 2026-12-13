@@ -577,31 +577,31 @@ const PRODUCT_LOCAL_NAMES = {
     ta: 'ஆக்டாரா'
   },
   monocrotophos_36_sl: {
-    en: 'Monocrotophos 36% SL (BANNED)',
-    hi: 'मोनोक्रोटोफॉस 36% (प्रतिबंधित)',
-    bn: 'মোনোক্রোটোফস ৩৬% (নিষিদ্ধ)',
-    hinglish: 'Monocrotophos 36 (BANNED)',
-    mr: 'मोनोक्रोटोफॉस ३६% (बंदी)',
-    te: 'మోనోక్రోటోఫాస్ 36% (నిషేధం)',
-    ta: 'மோனோகுரோட்டோபாஸ் (தடை)'
+    en: 'Monocil (Monocrotophos 36% SL — BANNED)',
+    hi: 'मोनोसिल / लाल दवा (प्रतिबंधित)',
+    bn: 'মোনোসিল / লাল ওষুধ (নিষিদ্ধ)',
+    hinglish: 'Monocil / Lal Dawa (BANNED)',
+    mr: 'मोनोसिल / लाल औषध (बंदी)',
+    te: 'మోనోసిల్ (నిషేధం)',
+    ta: 'மோனோசில் (தடை)'
   },
   paraquat_dichloride_24_sl: {
-    en: 'Paraquat 24% SL (BANNED)',
-    hi: 'पैराक्वाट 24% (प्रतिबंधित)',
-    bn: 'প্যারাকোয়াট ২৪% (নিষিদ্ধ)',
-    hinglish: 'Paraquat / Gramoxone (BANNED)',
-    mr: 'पॅराक्वाट २४% (बंदी)',
-    te: 'పారాక్వాట్ 24% (నిషేధం)',
-    ta: 'பாராகுவாட் (தடை)'
+    en: 'Gramoxone (Paraquat 24% SL — BANNED)',
+    hi: 'ग्रैमोक्सोन (पैराक्वाट 24% — प्रतिबंधित)',
+    bn: 'গ্রামোক্সোন (প্যারাকোয়াট ২৪% — নিষিদ্ধ)',
+    hinglish: 'Gramoxone (Paraquat — BANNED)',
+    mr: 'ग्रॅमोक्सोन (पॅराक्वाट २४% — बंदी)',
+    te: 'గ్రామోక్సోన్ (పారాక్వాట్ 24% — నిషేధం)',
+    ta: 'கிராமாக்சோன் (பாராகுவாட் — தடை)'
   },
   phorate_10_cg: {
-    en: 'Phorate 10% CG (Thimet - BANNED)',
-    hi: 'फोरेट 10% / थिमेट (प्रतिबंधित)',
-    bn: 'ফোরেট ১০% / থিমেট (নিষিদ্ধ)',
-    hinglish: 'Phorate / Thimet (BANNED)',
-    mr: 'फोरेट / थिमेट (बंदी)',
-    te: 'ఫోరేట్ / థిమెట్ (నిషేధం)',
-    ta: 'போரேட் / திமெட் (தடை)'
+    en: 'Thimet (Phorate 10% CG — BANNED)',
+    hi: 'थिमेट (फोरेट 10% — प्रतिबंधित)',
+    bn: 'থিমেট (ফোরেট ১০% — নিষিদ্ধ)',
+    hinglish: 'Thimet (Phorate — BANNED)',
+    mr: 'थिमेट (फोरेट — बंदी)',
+    te: 'థిమెట్ (ఫోరేట్ — నిషేధం)',
+    ta: 'திமெட் (போரேட் — தடை)'
   },
   oxyfluorfen_23_5_ec: {
     en: 'Goal (Oxyfluorfen 23.5% EC)',

@@ -304,7 +304,7 @@ test('Mentor Stress 7: Audio FX specs, Smart speechSynthesis Indic guard, CacheS
   assert.equal(isOfflineSttError('no-speech', false), true);
   assert.equal(isOfflineSttError('no-speech', true), false);
 
-  // CacheStorage key check BEFORE /api/tts
+  // CacheStorage fallback after the preferred online /api/tts request
   const meta = buildTtsCacheKey({ lang: 'hi', gender: 'female', speed: 0.96, text: 'Dithane M-45 30g 15L' });
   assert.equal(TTS_CACHE_NAME, 'spray-sathi-tts-v2');
   assert.match(meta.key, /^hi:female:0\.96:[0-9a-f]{16}$/);
@@ -339,7 +339,7 @@ test('Mentor Stress 7: Audio FX specs, Smart speechSynthesis Indic guard, CacheS
     };
     setCloudCapabilities({ tts: true, stt: true });
     await speak('Dithane M-45 30g 15L', { speech: 'hi-IN', sarvam: 'hi' });
-    assert.equal(fetchCalled, false, 'Cached TTS response must play without hitting /api/tts');
+    assert.equal(fetchCalled, true, 'Online Sarvam TTS must be preferred before cached audio fallback');
   } finally {
     globalThis.caches = prevCaches;
     globalThis.fetch = prevFetch;
@@ -377,6 +377,9 @@ test('Mentor Stress 8: Banners, PHI & REI scheduled reminders, and Diary reminde
 
   const due = dueScheduledReminders(scheduled, now);
   assert.equal(due.length, 2);
+  const laterToday = [{ id: 'phi-later', type: 'PHI', dueAtISO: '2026-12-10T13:00:00Z' }];
+  assert.equal(dueScheduledReminders(laterToday, now).length, 0, 'PHI alert should wait until its saved time');
+  assert.equal(dueScheduledReminders(laterToday, new Date('2026-12-10T13:01:00Z')).length, 1);
 
   const diaryHtml = renderDiaryView({
     diary: [entry],
@@ -395,12 +398,14 @@ test('Mentor Stress 8: Banners, PHI & REI scheduled reminders, and Diary reminde
     },
     cropLabel: (c) => c,
     dateLabel: (d) => String(d).slice(0, 10),
+    dateTimeLabel: (d) => `${String(d).slice(0, 10)} 07:00 AM`,
     totalLabel: () => '30 g',
-    now
+    now: new Date('2026-12-09T12:00:00Z')
   });
   assert.match(diaryHtml, /Set Harvest Reminder/);
-  assert.match(diaryHtml, /Safe to harvest Potato today/);
+  assert.match(diaryHtml, /Safe Harvest: 2026-12-10 07:00 AM/);
   assert.match(diaryHtml, /12-hour field re-entry wait complete/);
+  assert.match(diaryHtml, /07:00 AM/);
 });
 
 test('Mentor Stress 9: Offline 3-language TTS manifest (< 1.2 MB), sw.js pre-cache & server.js public route parity', async () => {
@@ -612,9 +617,37 @@ test('Mentor Stress 13: Brand-first visual catalogue search/sort & zero chemical
   const html = renderShelfView({ products, activeCrop: 'Potato', strings: STRINGS.en, cropLabel: (c) => c, productLabel: (p) => p.brand });
   assert.ok(html.indexOf('Dithane M-45 / Indofil M-45') < html.indexOf('Mancozeb 75% WP'));
 
+  // Brand-first Banned Product Label leads with Gramoxone before Paraquat Dichloride chemical
+  const paraquat = byId('paraquat_dichloride_24_sl');
+  assert.match(paraquat.localNames.en, /^Gramoxone/i);
+
   const diaryCard = renderDiaryEntryCard(
     { id: 'd2', createdAt: '2026-12-10T06:00:00Z', crop: 'Chilli', product: 'Confidor / Tatamida', chemical: 'Imidacloprid 17.8% SL', total: 7.5, unit: 'ml', safeDateISO: '2026-12-30T06:00:00Z', status: 'safe' },
     { strings: STRINGS.en, cropLabel: (c) => c, dateLabel: (d) => String(d).slice(0, 10), totalLabel: (e) => `${e.total} ${e.unit}` }
   );
   assert.ok(diaryCard.indexOf('Confidor / Tatamida') < diaryCard.indexOf('Imidacloprid 17.8% SL'));
+
+  // Deterministic Field-Size Area Scaler (1/2 Bigha, 1 Bigha ~65L ≈ 4-5 tanks of 15L, 1/2 Acre, 1 Acre ~200L ≈ 13 tanks of 15L)
+  const { FIELD_SCALE_AREAS, FIELD_AREA_UNITS, computeFieldAreaScale } = await import('../lib/matcher.js');
+  assert.equal(FIELD_SCALE_AREAS.length, 4);
+  const bigha = computeFieldAreaScale({ dosePerLiter: 2, unit: 'g', tankLiters: 15, areaId: 'one_bigha' });
+  assert.equal(bigha.sprayLiters, 65);
+  assert.equal(bigha.tanksText, '~4–5');
+  assert.equal(bigha.totalMedicine, 130);
+  const acre = computeFieldAreaScale({ dosePerLiter: 2, unit: 'g', tankLiters: 15, areaId: 'one_acre' });
+  assert.equal(acre.sprayLiters, 200);
+  assert.equal(acre.tanksText, '~13');
+  assert.equal(acre.totalMedicine, 400);
+  const halfBigha = computeFieldAreaScale({ dosePerLiter: 5, unit: 'g', tankLiters: 15, areaId: 'half_bigha' });
+  assert.equal(halfBigha.sprayLiters, 32.5);
+  assert.equal(halfBigha.totalMedicine, 162.5);
+  const halfAcre = computeFieldAreaScale({ dosePerLiter: 12, unit: 'g', tankLiters: 15, areaId: 'half_acre' });
+  assert.equal(halfAcre.sprayLiters, 100);
+  assert.equal(halfAcre.totalMedicine, 1200);
+  assert.equal(halfAcre.altLargeText, '1.2 kg');
+  const assamBighaHa = FIELD_AREA_UNITS.find((unit) => unit.id === 'bigha_assam').hectares;
+  const rajasthanBighaHa = FIELD_AREA_UNITS.find((unit) => unit.id === 'bigha_rajasthan').hectares;
+  assert.notEqual(assamBighaHa, rajasthanBighaHa, 'Bigha conversion must be state-specific');
+  const assamBigha = computeFieldAreaScale({ dosePerLiter: 2, unit: 'g', tankLiters: 15, areaHectares: assamBighaHa });
+  assert.ok(Math.abs(assamBigha.sprayLiters - 66.1) < 0.1);
 });

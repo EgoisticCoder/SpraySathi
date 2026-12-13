@@ -8,6 +8,7 @@ export const LANGS = [
 
 export const STRINGS = {
   bn: {
+    notifyTimingNote: 'অ্যাপ খোলা থাকলে নির্দিষ্ট সময়ে সতর্কবার্তা আসবে। বন্ধ থাকলে আবার খুললে দেখাবে।',
     tagline: 'কণ্ঠেই ওষুধ, সঠিক মাত্রায়',
     greeting: 'নমস্কার, আমি স্প্রে সাথী। যেকোনো জায়গায় ট্যাপ করুন এবং ওষুধের নাম, আপনার ফসল, পোকার সমস্যা আর স্প্রেয়ার ট্যাংকের মাপ বলুন।',
     tap: 'ট্যাপ করুন ও বলুন',
@@ -68,6 +69,7 @@ export const STRINGS = {
   },
 
   hi: {
+    notifyTimingNote: 'सही समय का अलर्ट पाने के लिए ऐप खुला रखें। ऐप बंद हो तो खोलने पर रिमाइंडर दिखेगा।',
     tagline: 'आवाज़ से दवा, सही मात्रा',
     greeting: 'नमस्कार, मैं स्प्रे साथी हूँ। कहीं भी टैप करें और दवा का नाम, अपनी फसल, कीट की समस्या और स्प्रेयर टंकी का साइज़ बताएं।',
     tap: 'टैप करें और बोलें',
@@ -128,6 +130,7 @@ export const STRINGS = {
   },
 
   hinglish: {
+    notifyTimingNote: 'Exact time alert ke liye app open rakhein. Band ho to dobara kholne par reminder aayega.',
     tagline: 'Bolo se dawa, sahi dose',
     greeting: 'Namaskar, main Spray Sathi hoon. Kahin bhi tap karo aur dawa ka naam, apni fasal, keeda aur tank ka size bolo.',
     tap: 'TAP KARO AUR BOLO',
@@ -365,6 +368,7 @@ export const STRINGS = {
   },
 
   en: {
+    notifyTimingNote: 'Timed alerts run while the app is open. If it is closed, the reminder appears when you reopen it.',
     tagline: 'Voice-first dosing that keeps you safe',
     greeting: 'Namaskar, I am Spray Sathi. Tap anywhere and speak the medicine name, your crop, the pest problem, and your sprayer tank size.',
     tap: 'TAP ANYWHERE & SPEAK',
@@ -2193,7 +2197,16 @@ const FIELD_HARDENING_UI = {
     shelfSortAlpha: 'A–Z',
     shelfNoMatches: 'इस खोज के लिए कोई सत्यापित दवा नहीं मिली।',
     shelfClearSearch: 'खोज साफ करें',
-    verifiedCatalogueCount: 'सत्यापित दवाइयाँ ({count})'
+    verifiedCatalogueCount: 'सत्यापित दवाइयाँ ({count})',
+    fieldScaleToggle: 'खेत के क्षेत्रफल के अनुसार माप देखें (वैकल्पिक)',
+    fieldAreaHalfBigha: '½ बीघा',
+    fieldAreaOneBigha: '1 बीघा',
+    fieldAreaHalfAcre: '½ एकड़',
+    fieldAreaOneAcre: '1 एकड़',
+    fieldScaleTanksLabel: 'अनुमानित टंकियाँ',
+    fieldScaleMedLabel: 'कुल अनुमानित दवा',
+    fieldScaleOfTank: '{tank}L टंकी की {tanks} टंकी (~{spray}L पानी)',
+    fieldScaleDisclaimer: 'लगभग मानक छिड़काव मात्रा — कृपया पैकेट लेबल से पुष्टि करें'
   },
   hinglish: {
     voiceLoadingLabel: 'Awaaz taiyaar ho rahi hai…',
@@ -2231,7 +2244,16 @@ const FIELD_HARDENING_UI = {
     shelfSortAlpha: 'A–Z',
     shelfNoMatches: 'Is khoj mein koi verified dawa nahi mili.',
     shelfClearSearch: 'Clear',
-    verifiedCatalogueCount: 'Verified Dawaiyan ({count})'
+    verifiedCatalogueCount: 'Verified Dawaiyan ({count})',
+    fieldScaleToggle: 'Khet ke hisab se dose dekhein (Optional)',
+    fieldAreaHalfBigha: '½ Bigha',
+    fieldAreaOneBigha: '1 Bigha',
+    fieldAreaHalfAcre: '½ Acre',
+    fieldAreaOneAcre: '1 Acre',
+    fieldScaleTanksLabel: 'Estimated Tanks',
+    fieldScaleMedLabel: 'Total Medicine Needed',
+    fieldScaleOfTank: '{tank}L ki {tanks} tanki (~{spray}L paani)',
+    fieldScaleDisclaimer: 'Approx. standard spray volume — packet label se confirm karein'
   },
   mr: {
     voiceLoadingLabel: 'आवाज तयार होत आहे…',
@@ -2340,7 +2362,16 @@ const FIELD_HARDENING_UI = {
     shelfSortAlpha: 'A–Z Brand',
     shelfNoMatches: 'No verified medicines match your search.',
     shelfClearSearch: 'Clear Search',
-    verifiedCatalogueCount: 'Verified Medicines ({count})'
+    verifiedCatalogueCount: 'Verified Medicines ({count})',
+    fieldScaleToggle: 'Scale for Field Size (Optional)',
+    fieldAreaHalfBigha: '½ Bigha',
+    fieldAreaOneBigha: '1 Bigha',
+    fieldAreaHalfAcre: '½ Acre',
+    fieldAreaOneAcre: '1 Acre',
+    fieldScaleTanksLabel: 'Estimated Tanks Needed',
+    fieldScaleMedLabel: 'Total Medicine Needed',
+    fieldScaleOfTank: '{tanks} tanks of {tank}L (~{spray}L water)',
+    fieldScaleDisclaimer: 'Approx. standard spray volume — confirm with packet label'
   }
 };
 
