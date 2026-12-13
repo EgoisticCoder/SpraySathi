@@ -1656,6 +1656,17 @@ p {
   cursor: pointer;
 }
 
+.scan-ask-banner {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #E3F3EA;
+  color: #0F6D3F;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
 .dose-header-chem {
   margin: 2px 0 0;
   font-size: 14px;

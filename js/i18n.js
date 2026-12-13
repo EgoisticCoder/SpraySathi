@@ -2206,7 +2206,9 @@ const FIELD_HARDENING_UI = {
     fieldScaleTanksLabel: 'अनुमानित टंकियाँ',
     fieldScaleMedLabel: 'कुल अनुमानित दवा',
     fieldScaleOfTank: '{tank}L टंकी की {tanks} टंकी (~{spray}L पानी)',
-    fieldScaleDisclaimer: 'लगभग मानक छिड़काव मात्रा — कृपया पैकेट लेबल से पुष्टि करें'
+    fieldScaleDisclaimer: 'लगभग मानक छिड़काव मात्रा — कृपया पैकेट लेबल से पुष्टि करें',
+    scanAskCropTank: 'मैंने {product} स्कैन किया है। कृपया अपनी फसल का नाम और टंकी की क्षमता बताएं, या नीचे चुनें।',
+    scanPromptBanner: '🗣️ अपनी फसल का नाम और टंकी की क्षमता बोलें या नीचे चुनें'
   },
   hinglish: {
     voiceLoadingLabel: 'Awaaz taiyaar ho rahi hai…',
@@ -2253,7 +2255,9 @@ const FIELD_HARDENING_UI = {
     fieldScaleTanksLabel: 'Estimated Tanks',
     fieldScaleMedLabel: 'Total Medicine Needed',
     fieldScaleOfTank: '{tank}L ki {tanks} tanki (~{spray}L paani)',
-    fieldScaleDisclaimer: 'Approx. standard spray volume — packet label se confirm karein'
+    fieldScaleDisclaimer: 'Approx. standard spray volume — packet label se confirm karein',
+    scanAskCropTank: 'Maine {product} scan kiya hai. Kripya apni fasal ka naam aur tank ki capacity bolein, ya neeche chunein.',
+    scanPromptBanner: '🗣️ Apni fasal ka naam aur tank capacity bolein ya neeche chunein'
   },
   mr: {
     voiceLoadingLabel: 'आवाज तयार होत आहे…',
@@ -2371,7 +2375,9 @@ const FIELD_HARDENING_UI = {
     fieldScaleTanksLabel: 'Estimated Tanks Needed',
     fieldScaleMedLabel: 'Total Medicine Needed',
     fieldScaleOfTank: '{tanks} tanks of {tank}L (~{spray}L water)',
-    fieldScaleDisclaimer: 'Approx. standard spray volume — confirm with packet label'
+    fieldScaleDisclaimer: 'Approx. standard spray volume — confirm with packet label',
+    scanAskCropTank: 'I scanned {product}. Please tell me your crop name and tank capacity, or pick below.',
+    scanPromptBanner: '🗣️ Say or select your crop name and tank capacity'
   }
 };
 

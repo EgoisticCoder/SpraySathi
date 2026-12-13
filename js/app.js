@@ -189,6 +189,7 @@ const state = {
   scanState: 'idle',
   scanSource: '',
   scanConfirm: false,
+  scanNeedsCropAndTank: false,
   scanInspection: null,
   leafTriage: null,
   leafBusy: false,
@@ -557,6 +558,12 @@ function doseSpeech(dose, product, tank, { weatherAdvisory = null, resistance = 
 
 function confirmSentence(product, { scanned = state.scanConfirm } = {}) {
   const t = pack();
+  if (scanned && state.scanNeedsCropAndTank) {
+    return fmt(
+      t.scanAskCropTank || 'I scanned {product}. Please tell me your crop name and tank capacity, or pick below.',
+      { product: simpleSpokenProductName(product) }
+    );
+  }
   const crop = cropLabel(state.slots.crop);
   const tank = formatNumber(state.slots.tank);
   const toxMeta = getToxicityMeta(product.toxicity_color || product.toxicity_triangle);
@@ -1457,6 +1464,8 @@ function confirmView() {
           </select>
         </label>
 
+        ${state.scanNeedsCropAndTank ? `<p class="scan-ask-banner">${esc(t.scanPromptBanner || '🗣️ Say or select your crop name and tank capacity')}</p>` : ''}
+
         ${inspectionCard(state.scanInspection)}
         ${tankPickerChips(activeTank, { compact: true })}
       </article>
@@ -1697,15 +1706,6 @@ function mixView() {
         <button class="btn primary" data-act="mixCheck" type="button">🧪 ${esc(t.mixCheckBtn)}</button>
       </div>
 
-      <div class="sample-chips">
-        <button class="sample-chip" data-act="mixQuick" data-a="mancozeb_75_wp" data-b="chlorantraniliprole_18_5_sc" type="button">✅ ${esc(byId('mancozeb_75_wp'))} + ${esc(byId('chlorantraniliprole_18_5_sc'))}</button>
-        <button class="sample-chip" data-act="mixQuick" data-a="mancozeb_75_wp" data-b="imidacloprid_17_8_sl" type="button">⚠️ ${esc(byId('mancozeb_75_wp'))} + ${esc(byId('imidacloprid_17_8_sl'))}</button>
-        <button class="sample-chip" data-act="mixQuick" data-a="metalaxyl_m_4_mancozeb_64_wp" data-b="cymoxanil_8_mancozeb_64_wp" type="button">⛔ ${esc(byId('metalaxyl_m_4_mancozeb_64_wp'))} + ${esc(byId('cymoxanil_8_mancozeb_64_wp'))}</button>
-        <button class="sample-chip" data-act="mixQuick" data-a="copper_oxychloride_50_wp" data-b="mancozeb_75_wp" type="button">⛔ ${esc(byId('copper_oxychloride_50_wp'))} + ${esc(byId('mancozeb_75_wp'))}</button>
-        <button class="sample-chip" data-act="mixQuick" data-a="imidacloprid_17_8_sl" data-b="thiamethoxam_25_wg" type="button">⛔ ${esc(byId('imidacloprid_17_8_sl'))} + ${esc(byId('thiamethoxam_25_wg'))}</button>
-        <button class="sample-chip" data-act="mixQuick" data-a="monocrotophos_36_sl" data-b="chlorantraniliprole_18_5_sc" type="button">🚨 ${esc(byId('monocrotophos_36_sl'))} + ${esc(byId('chlorantraniliprole_18_5_sc'))}</button>
-      </div>
-
       ${r ? `
         <article class="mix-verdict ${verdictClass}" role="status">
           <div class="mix-verdict-head">
@@ -1853,7 +1853,6 @@ function renderLeafTriagePanel() {
         <span class="pill amber">🍃 ${esc(r.headline || t.leafClueHeader || 'Visual Clue Only — Not a Confirmed Diagnosis')}</span>
         <button class="icon-btn leaf-dismiss-btn" data-act="dismissLeafResult" aria-label="${esc(t.close || 'Close')}" type="button">✕</button>
       </div>
-      <span class="leaf-zone-tag">ZONE_2_VISUAL_TRIAGE_CLUE</span>
 
       <div class="leaf-obs-grid">
         <div><small>${esc(t.leafCropGuessLbl || 'Crop guess')}</small><strong>${esc(cropLabel(r.matchedCrop))}</strong></div>
@@ -1912,8 +1911,8 @@ function cameraHudContent() {
           <div class="cam-prompt-actions">
             <button class="btn primary" id="openCamBtn" data-act="openCam" type="button">📷 ${esc(t.openCamera)}</button>
             <label class="btn ghost upload-chip">
-              ${esc(t.photoQrChip || '🖼️ Upload Photo')}
-              <input id="qrFileInput" type="file" accept="image/*" capture="environment" hidden>
+              ${esc(isLeaf ? (t.leafUploadBtn || '🌿 Upload Leaf Photo') : (t.photoQrChip || '🖼️ Upload Photo'))}
+              <input id="${isLeaf ? 'leafFileInput' : 'qrFileInput'}" type="file" accept="image/*" capture="environment" hidden>
             </label>
           </div>
           <small class="cam-prompt-sub">${esc(t.scanTapMenuHint || 'Tap Options in bottom right for uploads, demos, or manual list')}</small>
@@ -2764,8 +2763,14 @@ async function askQuestion(question, { listen = true } = {}) {
 }
 
 async function applyVoiceSlotChanges(cmd, { fromConfirm = false } = {}) {
-  if (cmd.crop) state.slots.crop = cmd.crop;
-  if (cmd.tank) state.slots.tank = cmd.tank;
+  if (cmd.crop) {
+    state.slots.crop = cmd.crop;
+    state.scanNeedsCropAndTank = false;
+  }
+  if (cmd.tank) {
+    state.slots.tank = cmd.tank;
+    state.scanNeedsCropAndTank = false;
+  }
   if (cmd.product) state.slots.product = cmd.product;
 
   const activeProduct = state.slots.product;
@@ -2977,6 +2982,7 @@ async function showConfirm(product, { scanned = false, demo = false, demoAuto = 
   closeCamera();
   state.phase = 'confirm';
   state.scanConfirm = Boolean(scanned);
+  state.scanNeedsCropAndTank = Boolean(scanned && !demo && !demoAuto);
   state.slots.product = product;
   state.ambiguous = [];
   state.question = null;
@@ -3831,7 +3837,7 @@ async function identifyWithAI(videoOrImage = null, mode = state.scanMode || 'aut
   const reqMode = mode === 'bottle' ? 'bottle' : 'auto';
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 7500);
+    const timer = setTimeout(() => controller.abort(), 18000);
     let response;
     try {
       response = await fetch('./api/vision', {
@@ -4558,6 +4564,11 @@ function bindEvents() {
       if (!file) return;
       state.scanState = 'scanning';
       syncVision();
+      if (state.scanMode === 'leaf') {
+        const { image } = await inspectImageFile(file, { decodeQr: false });
+        await runLeafTriage({ image });
+        return;
+      }
       const { image, qrText } = await inspectImageFile(file);
       if (qrText) {
         handleDecodedQr(qrText, 'jsQR Photo');
@@ -4590,7 +4601,7 @@ function bindEvents() {
       }
       state.scanState = 'fallback';
       syncVision();
-      showToast(pack().scanPhotoFailed || 'Could not read QR from photo. Tap a packet below.', 4500);
+      showToast(pack().scanPhotoFailed || 'Could not read bottle or leaf clearly. Switch to Leaf Clue or tap a packet below.', 4500);
     }
   });
 
