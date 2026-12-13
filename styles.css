@@ -2864,6 +2864,49 @@ p {
 
 .weather-summary { margin: 0; font-size: 16px; font-weight: 700; }
 
+.weather-place-lookup {
+  display: grid;
+  gap: 7px;
+  padding-top: 2px;
+}
+.weather-place-lookup > label {
+  color: var(--ink-secondary);
+  font-size: 14px;
+  font-weight: 800;
+}
+.weather-place-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.weather-place-row input {
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font: inherit;
+}
+.weather-place-results { display: grid; gap: 6px; }
+.weather-place-option {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  text-align: left;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+.weather-place-option small,
+.weather-place-error { color: var(--ink-secondary); font-size: 13px; }
+.weather-place-error { margin: 0; }
+
 .traffic-card {
   display: grid;
   grid-template-columns: auto 1fr;

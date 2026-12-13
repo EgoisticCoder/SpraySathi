@@ -165,6 +165,10 @@ const state = {
   reminders: Store.loadRemindersSync(),
   offlineHighlight: false,
   weatherState: { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: '' },
+  weatherPlaceQuery: '',
+  weatherPlaceResults: [],
+  weatherPlaceError: '',
+  weatherPlaceSearching: false,
   xray: createXrayStore(),
   safetyStats: null,
   fullscreenFarmer: false,
@@ -1752,6 +1756,25 @@ function weatherView() {
           <button class="btn primary" data-act="refreshWeather" type="button">${esc(t.weatherRefreshBtn || '🔄 Check Forecast')}</button>
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
         </div>
+        <form class="weather-place-lookup" data-weather-place-form>
+          <label for="weatherPlaceInput">${esc(t.weatherPlaceLabel || 'Or enter a nearby town or PIN code')}</label>
+          <div class="weather-place-row">
+            <input id="weatherPlaceInput" type="search" inputmode="search" autocomplete="off" maxlength="80"
+              value="${esc(state.weatherPlaceQuery)}" placeholder="${esc(t.weatherPlacePlaceholder || 'Town, district or PIN code')}" />
+            <button class="btn ghost" type="submit" ${state.weatherPlaceSearching ? 'disabled' : ''}>
+              ${esc(state.weatherPlaceSearching ? (t.weatherPlaceSearching || 'Searching…') : (t.weatherPlaceFind || 'Find'))}
+            </button>
+          </div>
+          ${state.weatherPlaceError ? `<p class="weather-place-error" role="status">${esc(state.weatherPlaceError)}</p>` : ''}
+          ${state.weatherPlaceResults.length ? `<div class="weather-place-results" role="group" aria-label="${esc(t.weatherPlaceResults || 'Choose a location')}">
+            ${state.weatherPlaceResults.map((place, index) => `
+              <button class="weather-place-option" data-act="selectWeatherPlace" data-index="${index}" type="button">
+                <strong>${esc(place.name)}</strong>
+                <small>${esc(place.detail)}</small>
+              </button>
+            `).join('')}
+          </div>` : ''}
+        </form>
       </div>
     </section>`;
 }
@@ -2104,9 +2127,74 @@ function loadSavedCoords() {
   return null;
 }
 
+async function searchWeatherPlace() {
+  const query = document.getElementById('weatherPlaceInput')?.value?.trim() || '';
+  state.weatherPlaceQuery = query;
+  state.weatherPlaceResults = [];
+  state.weatherPlaceError = '';
+  if (query.length < 2) {
+    state.weatherPlaceError = pack().weatherPlaceTooShort || 'Enter at least 2 characters.';
+    render();
+    return;
+  }
+
+  const searchId = ++weatherRequestSeq;
+  state.weatherPlaceSearching = true;
+  render();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 7000);
+  try {
+    const language = ({ hinglish: 'en', hi: 'hi', bn: 'bn', mr: 'mr', te: 'te', ta: 'ta' })[state.lang] || 'en';
+    const params = new URLSearchParams({ name: query, count: '5', language, countryCode: 'IN' });
+    const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, { signal: controller.signal });
+    if (!response.ok) throw new Error('geocoding');
+    const data = await response.json();
+    if (searchId !== weatherRequestSeq || state.phase !== 'weather') return;
+    state.weatherPlaceResults = (data.results || [])
+      .filter((place) => place.country_code === 'IN' && Number.isFinite(place.latitude) && Number.isFinite(place.longitude))
+      .slice(0, 5)
+      .map((place) => {
+        const detail = [place.admin2, place.admin1, place.country].filter(Boolean).join(', ');
+        return { name: place.name, detail, latitude: place.latitude, longitude: place.longitude };
+      });
+    if (!state.weatherPlaceResults.length) {
+      state.weatherPlaceError = pack().weatherPlaceNoResults || 'No match found. Try a nearby town or PIN code.';
+    }
+  } catch {
+    if (searchId !== weatherRequestSeq || state.phase !== 'weather') return;
+    state.weatherPlaceError = pack().weatherPlaceFailed || 'Could not search locations. Check your connection and try again.';
+  } finally {
+    clearTimeout(timer);
+    if (searchId === weatherRequestSeq && state.phase === 'weather') {
+      state.weatherPlaceSearching = false;
+      render();
+    }
+  }
+}
+
+function selectWeatherPlace(index) {
+  const place = state.weatherPlaceResults[Number(index)];
+  if (!place) return;
+  const label = [place.name, place.detail].filter(Boolean).join(', ');
+  const requestId = ++weatherRequestSeq;
+  state.weatherPlaceQuery = place.name;
+  state.weatherPlaceResults = [];
+  state.weatherPlaceError = '';
+  state.weatherPlaceSearching = false;
+  state.weatherState = { loading: true, temp: null, rainProb: 0, rain: null, wind: null, locationName: label, advisory: null, error: '' };
+  try {
+    localStorage.setItem('spraysathi.coords.v1', JSON.stringify({ latitude: place.latitude, longitude: place.longitude, label }));
+  } catch { /* ignore */ }
+  render();
+  fetchForecastForCoords(place.latitude, place.longitude, label, requestId);
+}
+
 function weatherCheck() {
   const t = pack();
   const requestId = ++weatherRequestSeq;
+  state.weatherPlaceSearching = false;
+  state.weatherPlaceResults = [];
+  state.weatherPlaceError = '';
   invalidate();
   stopAllSpeech();
   closeCamera();
@@ -4645,6 +4733,12 @@ function bindEvents() {
     }
   });
 
+  document.addEventListener('submit', (event) => {
+    if (!event.target?.matches('[data-weather-place-form]')) return;
+    event.preventDefault();
+    searchWeatherPlace();
+  });
+
   document.addEventListener('input', (event) => {
     if (event.target?.id === 'fieldAreaQuantity') {
       updateFieldScaleResult();
@@ -4789,6 +4883,9 @@ function bindEvents() {
       case 'weatherCheck':
       case 'refreshWeather':
         weatherCheck();
+        break;
+      case 'selectWeatherPlace':
+        selectWeatherPlace(target.dataset.index);
         break;
       case 'simWeather': {
         const scenario = target.dataset.scenario;
