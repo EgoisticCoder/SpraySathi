@@ -1751,10 +1751,10 @@ function weatherView() {
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
         </div>
         <form class="weather-place-lookup" data-weather-place-form>
-          <label for="weatherPlaceInput">${esc(t.weatherPlaceLabel || 'Or enter a nearby town or PIN code')}</label>
+          <label for="weatherPlaceInput">${esc(t.weatherPlaceLabel || 'Search town or district')}</label>
           <div class="weather-place-row">
-            <input id="weatherPlaceInput" type="search" inputmode="search" autocomplete="off" maxlength="80"
-              value="${esc(state.weatherPlaceQuery)}" placeholder="${esc(t.weatherPlacePlaceholder || 'Town, district or PIN code')}" />
+            <input id="weatherPlaceInput" type="search" inputmode="text" autocomplete="off" maxlength="80"
+              value="${esc(state.weatherPlaceQuery)}" placeholder="${esc(t.weatherPlacePlaceholder || 'Village, town or district')}" />
             <button class="btn ghost" type="submit" ${state.weatherPlaceSearching ? 'disabled' : ''}>
               ${esc(state.weatherPlaceSearching ? (t.weatherPlaceSearching || 'Searching…') : (t.weatherPlaceFind || 'Find'))}
             </button>
@@ -2128,6 +2128,11 @@ async function searchWeatherPlace() {
   state.weatherPlaceError = '';
   if (query.length < 2) {
     state.weatherPlaceError = pack().weatherPlaceTooShort || 'Enter at least 2 characters.';
+    render();
+    return;
+  }
+  if (/^\d{6}$/.test(normalize(query).replace(/\s/g, ''))) {
+    state.weatherPlaceError = pack().weatherPlacePinUnsupported || 'Search by town or district name.';
     render();
     return;
   }
