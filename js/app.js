@@ -996,12 +996,6 @@ function syncBottomNav() {
     const el = document.getElementById(id);
     if (el) el.textContent = text;
   }
-  const slowBtn = document.getElementById('topSlowBtn');
-  if (slowBtn) {
-    slowBtn.setAttribute('aria-pressed', String(Boolean(state.voicePrefs.slow)));
-    slowBtn.classList.toggle('is-active', Boolean(state.voicePrefs.slow));
-    slowBtn.title = t.speakSlowly || '0.85x';
-  }
   document.querySelectorAll('.bnav-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tab === state.activeTab);
     if (btn.dataset.act === 'navCrops') {
@@ -4420,25 +4414,14 @@ function settingsSheet() {
   else if (permission === 'denied') note = t.notifyBlocked;
   else if (permission === 'unsupported') note = t.notifyUnsupported;
 
-  const langGrid = LANGS.map((l) => `
-    <button class="sheet-lang-btn ${l.code === state.lang ? 'active' : ''}" data-act="pickLangAndClose" data-lang="${l.code}" type="button">
-      <strong>${esc(l.name)}</strong>
-      <span>${esc(l.english)}</span>
-    </button>
-  `).join('');
-
   return `
     <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
     <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
       <div class="sheet-head">
-        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.langSelectTitle || t.settingsTitle)}</h2></div>
+        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.settingsTitle || 'Settings')}</h2></div>
         <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
       <div class="sheet-body">
-        <div class="sheet-lang-grid" role="group" aria-label="${esc(t.chooseLangAria || 'Choose language')}">
-          ${langGrid}
-        </div>
-
         <div class="notify-card">
           <div>
             <strong>🐢 ${esc(t.speakSlowly)}</strong>
@@ -4494,6 +4477,29 @@ function settingsSheet() {
     </section>`;
 }
 
+function languageSheet() {
+  const t = pack();
+  const langGrid = LANGS.map((l) => `
+    <button class="sheet-lang-btn ${l.code === state.lang ? 'active' : ''}" data-act="pickLangAndClose" data-lang="${l.code}" type="button">
+      <strong>${esc(l.name)}</strong>
+      <span>${esc(l.english)}</span>
+    </button>
+  `).join('');
+  return `
+    <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
+    <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+      <div class="sheet-head">
+        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">${esc(t.chooseLangAria || 'Choose language')}</h2></div>
+        <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}" type="button">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="sheet-lang-grid" role="group" aria-label="${esc(t.chooseLangAria || 'Choose language')}">
+          ${langGrid}
+        </div>
+      </div>
+    </section>`;
+}
+
 function renderSheet() {
   const host = document.getElementById('sheet');
   if (!host) return;
@@ -4503,7 +4509,11 @@ function renderSheet() {
     return;
   }
   host.hidden = false;
-  host.innerHTML = state.sheet === 'settings' ? settingsSheet() : notificationsSheet();
+  host.innerHTML = state.sheet === 'settings'
+    ? settingsSheet()
+    : state.sheet === 'language'
+      ? languageSheet()
+      : notificationsSheet();
 }
 
 function openSheet(kind = 'notifications') {
@@ -5047,8 +5057,10 @@ function bindEvents() {
       case 'notifyPanel':
         openSheet('notifications');
         break;
-      case 'settingsPanel':
       case 'openLangSheet':
+        openSheet('language');
+        break;
+      case 'settingsPanel':
         openSheet('settings');
         break;
       case 'pickLangAndClose':

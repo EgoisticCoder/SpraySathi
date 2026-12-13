@@ -307,6 +307,7 @@ p {
 }
 
 .util-lang-pill,
+.util-settings-btn,
 .util-slow-btn,
 .util-sos-btn {
   min-height: 36px;
@@ -332,6 +333,19 @@ p {
   color: var(--ink-primary);
   max-width: 96px;
 }
+
+.util-settings-btn {
+  flex: 0 0 36px;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+}
+.util-settings-btn:active { transform: scale(0.94); }
+.util-settings-btn:focus-visible { outline: 3px solid var(--action-primary); outline-offset: 2px; }
 
 .util-lang-pill span:first-child {
   overflow: hidden;
@@ -361,6 +375,7 @@ p {
 }
 
 .util-lang-pill:active,
+.util-settings-btn:active,
 .util-slow-btn:active,
 .util-sos-btn:active {
   transform: scale(0.96);
@@ -4690,6 +4705,7 @@ body.sheet-open { overflow: hidden; }
   .utility-bar { padding: 0 8px; gap: 4px; }
   .net-pill { padding: 4px 7px; font-size: 12.5px; }
   .util-lang-pill, .util-slow-btn, .util-sos-btn { padding: 4px 7px; font-size: 12.5px; }
+  .util-settings-btn { flex-basis: 34px; width: 34px; min-height: 34px; }
   .stage { padding-left: 10px; padding-right: 10px; padding-top: 6px; }
   .dose-cap-headline { font-size: 21px; }
 }
