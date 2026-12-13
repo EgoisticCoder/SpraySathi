@@ -1068,13 +1068,26 @@ export function parseVoiceLoopCommand(text, { phase = 'safe', products = [], cur
   if (!raw) return { action: 'unknown', raw: '' };
 
   if (phase === 'confirm') {
+    const parsed = parseUtterance(raw, products);
+    const bareTank = parseTank(raw, products);
+    const nextTank = parsed.tank ?? bareTank ?? null;
+    const hasSlotChange = Boolean(parsed.crop || parsed.product || parsed.candidates.length > 0 || nextTank != null);
+    if (hasSlotChange) {
+      if (nextTank != null && !parsed.crop && !parsed.product && parsed.candidates.length === 0) {
+        return { action: 'resize_tank', tank: nextTank, raw };
+      }
+      return {
+        action: 'update_slots',
+        crop: parsed.crop || null,
+        tank: nextTank,
+        product: parsed.product || null,
+        candidates: parsed.candidates || [],
+        raw
+      };
+    }
     const yn = parseYesNo(raw);
     if (yn === 'yes') return { action: 'confirm', raw };
     if (yn === 'no') return { action: 'reject', raw };
-    const parsed = parseUtterance(raw, products);
-    if (parsed.tank != null && !parsed.product && parsed.candidates.length === 0) {
-      return { action: 'resize_tank', tank: parsed.tank, raw };
-    }
     return { action: 'unknown', raw };
   }
 
@@ -1092,11 +1105,19 @@ export function parseVoiceLoopCommand(text, { phase = 'safe', products = [], cur
     const parsed = routed.parsed || parseUtterance(raw, products);
     const sameProduct = currentProduct && parsed.product?.id === currentProduct.id;
     const bareTank = parseTank(raw, products);
-    if (bareTank != null && (!parsed.product || sameProduct) && parsed.candidates.length === 0) {
-      return { action: 'resize_tank', tank: bareTank, raw };
+    const nextTank = parsed.tank ?? bareTank ?? null;
+    if (nextTank != null && !parsed.crop && (!parsed.product || sameProduct) && parsed.candidates.length === 0) {
+      return { action: 'resize_tank', tank: nextTank, raw };
     }
-    if (parsed.tank != null && sameProduct) {
-      return { action: 'resize_tank', tank: parsed.tank, raw };
+    if (parsed.crop || (parsed.product && !sameProduct) || parsed.candidates.length > 0 || nextTank != null) {
+      return {
+        action: 'update_slots',
+        crop: parsed.crop || null,
+        tank: nextTank,
+        product: parsed.product && !sameProduct ? parsed.product : null,
+        candidates: parsed.candidates || [],
+        raw
+      };
     }
   }
 

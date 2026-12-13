@@ -650,4 +650,28 @@ test('Mentor Stress 13: Brand-first visual catalogue search/sort & zero chemical
   assert.notEqual(assamBighaHa, rajasthanBighaHa, 'Bigha conversion must be state-specific');
   const assamBigha = computeFieldAreaScale({ dosePerLiter: 2, unit: 'g', tankLiters: 15, areaHectares: assamBighaHa });
   assert.ok(Math.abs(assamBigha.sprayLiters - 66.1) < 0.1);
+
+  // Dynamic Voice/AI Slot Changes: crop, tank capacity & medicine name across confirm + safe phases
+  const { parseVoiceLoopCommand } = await import('../js/voice.js');
+  const { parseTank } = await import('../lib/matcher.js');
+  const dithane = byId('mancozeb_75_wp');
+  assert.equal(parseTank('change capacity to 25', products), 25);
+
+  const confirmCropChange = parseVoiceLoopCommand('change crop to tomato', { phase: 'confirm', products, currentProduct: dithane });
+  assert.equal(confirmCropChange.action, 'update_slots');
+  assert.equal(confirmCropChange.crop, 'Tomato');
+
+  const confirmMedChange = parseVoiceLoopCommand('no change medicine to Confidor', { phase: 'confirm', products, currentProduct: dithane });
+  assert.equal(confirmMedChange.action, 'update_slots');
+  assert.equal(confirmMedChange.product?.id, 'imidacloprid_17_8_sl');
+
+  const safeCapChange = parseVoiceLoopCommand('change capacity to 20 liter', { phase: 'safe', products, currentProduct: dithane });
+  assert.equal(safeCapChange.action, 'resize_tank');
+  assert.equal(safeCapChange.tank, 20);
+
+  const safeMedAndCrop = parseVoiceLoopCommand('Confidor on chilli 16L', { phase: 'safe', products, currentProduct: dithane });
+  assert.equal(safeMedAndCrop.action, 'update_slots');
+  assert.equal(safeMedAndCrop.product?.id, 'imidacloprid_17_8_sl');
+  assert.equal(safeMedAndCrop.crop, 'Chilli');
+  assert.equal(safeMedAndCrop.tank, 16);
 });

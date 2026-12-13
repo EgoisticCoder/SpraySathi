@@ -1591,16 +1591,69 @@ p {
   line-height: 1.4;
 }
 
-.crop-inline-pill {
+.crop-inline-pill,
+.crop-inline-select {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
+  border: 1px solid #B7DEC8;
   background: #E3F3EA;
   color: #0F6D3F;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.dose-chem-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.dose-change-med-select {
+  max-width: 170px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid #DCD6C8;
+  background: #F6F4EE;
+  color: #141A16;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.slot-inline-select {
+  border: 0;
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.slot-change-row {
+  display: block;
+}
+
+.slot-change-select {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #DCD6C8;
+  background: #F6F4EE;
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
 }
 
 .dose-header-chem {

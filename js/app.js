@@ -1398,6 +1398,22 @@ function tankPickerChips(currentTank, { compact = false } = {}) {
   `;
 }
 
+const ALL_SLOT_CROPS = ['Potato', 'Tomato', 'Chilli', 'Brinjal', 'Okra', 'Cabbage', 'Onion', 'Paddy', 'Wheat', 'Cotton', 'Mustard'];
+
+function slotCropOptionsHtml(selectedCrop) {
+  return ALL_SLOT_CROPS.map((c) => `
+    <option value="${esc(c)}" ${c === selectedCrop ? 'selected' : ''}>${esc(cropLabel(c))}</option>
+  `).join('');
+}
+
+function slotProductOptionsHtml(selectedProduct) {
+  const list = state.products.filter((p) => !isProductBannedGlobally(p) && !isProductPcoRestricted(p));
+  const cur = selectedProduct && !list.some((p) => p.id === selectedProduct.id) ? [selectedProduct, ...list] : list;
+  return cur.map((p) => `
+    <option value="${esc(p.id)}" ${selectedProduct?.id === p.id ? 'selected' : ''}>${esc(brandHeadline(p))}</option>
+  `).join('');
+}
+
 function confirmView() {
   const t = pack();
   const { product, crop, tank, pest } = state.slots;
@@ -1426,9 +1442,20 @@ function confirmView() {
         </div>
 
         <div class="confirm-crop-row">
-          <span class="crop-badge-pill">🌱 ${esc(t.crop)}: <strong>${esc(cropLabel(activeCrop))}</strong></span>
+          <label class="crop-badge-pill">
+            <span>🌱 ${esc(t.crop)}:</span>
+            <select id="confirmCropSelect" class="slot-inline-select" data-change-act="changeSlotCrop" aria-label="${esc(t.crop)}">
+              ${slotCropOptionsHtml(activeCrop)}
+            </select>
+          </label>
           <span class="crop-badge-pill">🛢️ <strong>${formatNumber(activeTank)} ${esc(t.literShort || 'L')}</strong></span>
         </div>
+
+        <label class="slot-change-row">
+          <select id="confirmProductSelect" class="slot-change-select" data-change-act="changeSlotProduct" aria-label="${esc(t.chemical)}">
+            ${slotProductOptionsHtml(product)}
+          </select>
+        </label>
 
         ${inspectionCard(state.scanInspection)}
         ${tankPickerChips(activeTank, { compact: true })}
@@ -1488,9 +1515,16 @@ function safeView() {
         <div class="dose-header-copy">
           <div class="dose-title-row">
             <h2>${esc(brandHeadline(product))}</h2>
-            <span class="crop-inline-pill">${esc(cropLabel(crop))}</span>
+            <select id="doseCropSelect" class="crop-inline-select" data-change-act="changeSlotCrop" aria-label="${esc(t.crop)}">
+              ${slotCropOptionsHtml(crop)}
+            </select>
           </div>
-          <p class="dose-header-chem">${esc(product.active_ingredient)}</p>
+          <div class="dose-chem-row">
+            <p class="dose-header-chem">${esc(product.active_ingredient)}</p>
+            <select id="doseProductSelect" class="dose-change-med-select" data-change-act="changeSlotProduct" aria-label="${esc(t.chemical)}">
+              ${slotProductOptionsHtml(product)}
+            </select>
+          </div>
         </div>
         <div class="dose-header-right">
           <button class="verdict-audio-pill" id="verdictAudioBtn" data-act="toggleVerdictAudio" aria-pressed="${state.isSpeaking}" type="button">
@@ -2729,9 +2763,57 @@ async function askQuestion(question, { listen = true } = {}) {
   if (listen && state.micSupported) startListening({ question });
 }
 
+async function applyVoiceSlotChanges(cmd, { fromConfirm = false } = {}) {
+  if (cmd.crop) state.slots.crop = cmd.crop;
+  if (cmd.tank) state.slots.tank = cmd.tank;
+  if (cmd.product) state.slots.product = cmd.product;
+
+  const activeProduct = state.slots.product;
+  const activeCrop = state.slots.crop || state.onboarding.primaryCrops?.[0] || activeProduct?.approved_crops?.[0]?.crop || 'Potato';
+
+  if (cmd.candidates?.length > 1 && !cmd.product) {
+    showAmbiguous(cmd.candidates);
+    return;
+  }
+  if (!activeProduct) {
+    await askQuestion(pack().missingMed ? fmt(pack().missingMed, { crop: cropLabel(activeCrop), tank: formatNumber(state.slots.tank || 15) }) : pack().askAgain, { listen: !state.isDemo && state.online });
+    return;
+  }
+
+  const gate = validateExpiryAndBan(cmd.product ? null : state.scanInspection, activeProduct, new Date(), activeCrop);
+  if (gate.blocked) {
+    showDangerStop({
+      product: activeProduct,
+      crop: activeCrop,
+      tank: state.slots.tank || 15,
+      reason: gate.reason,
+      order: gate.order,
+      message: gate.message
+    });
+    return;
+  }
+
+  if (fromConfirm) {
+    showConfirm(activeProduct, { scanned: cmd.product ? false : state.scanConfirm });
+    return;
+  }
+
+  const restriction = checkCropRestriction(activeProduct, activeCrop);
+  if (restriction.blocked && restriction.reason === 'unregistered_crop') {
+    showHardRefusal({
+      query: `${activeProduct.brand} on ${activeCrop}`,
+      reason: 'unregistered_crop',
+      parsed: { product: activeProduct, crop: activeCrop }
+    });
+    return;
+  }
+
+  showResult({ preserveEntryId: (!cmd.product && !cmd.crop) ? state.entry?.id : null });
+}
+
 async function handleYesNoText(text) {
   const t = pack();
-  const cmd = V.parseVoiceLoopCommand(text, { phase: 'confirm', products: state.products });
+  const cmd = V.parseVoiceLoopCommand(text, { phase: 'confirm', products: state.products, currentProduct: state.slots.product });
   if (cmd.action === 'confirm') {
     playChime('mic_lock');
     triggerHaptic('confirm');
@@ -2745,6 +2827,10 @@ async function handleYesNoText(text) {
     triggerHaptic('tap');
     state.slots.tank = cmd.tank;
     showConfirm(state.slots.product, { scanned: state.scanConfirm });
+  } else if (cmd.action === 'update_slots') {
+    playChime('mic_lock');
+    triggerHaptic('tap');
+    await applyVoiceSlotChanges(cmd, { fromConfirm: true });
   } else {
     const session = state.session;
     state.youSaid = String(text || '').trim();
@@ -2993,6 +3079,10 @@ async function handleDoseFollowUpText(text) {
   if (cmd.action === 'resize_tank' && cmd.tank) {
     state.slots.tank = cmd.tank;
     showResult({ preserveEntryId: state.entry?.id });
+    return;
+  }
+  if (cmd.action === 'update_slots') {
+    await applyVoiceSlotChanges(cmd, { fromConfirm: false });
     return;
   }
   if (cmd.action === 'repeat_slow') {
@@ -4432,6 +4522,22 @@ function bindEvents() {
   document.addEventListener('change', async (event) => {
     if (event.target?.id === 'fieldAreaUnit') {
       updateFieldScaleResult();
+      return;
+    }
+    if (event.target?.dataset?.changeAct === 'changeSlotCrop') {
+      const nextCrop = event.target.value;
+      if (nextCrop) {
+        stopAllSpeech();
+        await applyVoiceSlotChanges({ crop: nextCrop }, { fromConfirm: state.phase === 'confirm' });
+      }
+      return;
+    }
+    if (event.target?.dataset?.changeAct === 'changeSlotProduct') {
+      const nextProd = state.products.find((p) => p.id === event.target.value);
+      if (nextProd) {
+        stopAllSpeech();
+        await applyVoiceSlotChanges({ product: nextProd }, { fromConfirm: state.phase === 'confirm' });
+      }
       return;
     }
     if (event.target?.id === 'leafFileInput') {
