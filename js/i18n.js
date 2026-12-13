@@ -2210,7 +2210,9 @@ const FIELD_HARDENING_UI = {
     scanAskCropTank: 'मैंने {product} स्कैन किया है। कृपया अपनी फसल का नाम और टंकी की क्षमता बताएं, या नीचे चुनें।',
     scanPromptBanner: '🗣️ अपनी फसल का नाम और टंकी की क्षमता बोलें या नीचे चुनें',
     uploadShort: 'अपलोड',
-    weatherWeakGps: 'GPS सिग्नल कमजोर है — नीचे अपना नज़दीकी शहर चुनें।'
+    weatherWeakGps: 'डिवाइस लोकेशन नहीं बता पाया। लोकेशन सेवाएँ जाँचकर फिर कोशिश करें।',
+    weatherLocationUnavailable: 'डिवाइस आपकी लोकेशन नहीं बता पाया। लोकेशन सेवाएँ चालू करके फिर कोशिश करें।',
+    weatherLocationTimeout: 'लोकेशन मिलने में समय लगा। लोकेशन सेवाएँ जाँचें या बाहर जाकर फिर कोशिश करें।'
   },
   hinglish: {
     voiceLoadingLabel: 'Awaaz taiyaar ho rahi hai…',
@@ -2261,7 +2263,9 @@ const FIELD_HARDENING_UI = {
     scanAskCropTank: 'Maine {product} scan kiya hai. Kripya apni fasal ka naam aur tank ki capacity bolein, ya neeche chunein.',
     scanPromptBanner: '🗣️ Apni fasal ka naam aur tank capacity bolein ya neeche chunein',
     uploadShort: 'Upload',
-    weatherWeakGps: 'GPS signal weak hai — neeche apna nazdeeki shehar chunein.'
+    weatherWeakGps: 'Device location nahi bata paya. Location Services check karke phir koshish karein.',
+    weatherLocationUnavailable: 'Device aapki location nahi dhoondh paya. Location Services check karke phir koshish karein.',
+    weatherLocationTimeout: 'Location milne mein der hui. Location Services check karein ya bahar jaakar phir koshish karein.'
   },
   mr: {
     voiceLoadingLabel: 'आवाज तयार होत आहे…',
@@ -2383,7 +2387,9 @@ const FIELD_HARDENING_UI = {
     scanAskCropTank: 'I scanned {product}. Please tell me your crop name and tank capacity, or pick below.',
     scanPromptBanner: '🗣️ Say or select your crop name and tank capacity',
     uploadShort: 'Upload',
-    weatherWeakGps: 'GPS signal timed out — pick a nearby hub below.'
+    weatherWeakGps: 'Your device could not get a location fix. Check Location Services and try again.',
+    weatherLocationUnavailable: 'Your device could not determine your location. Check Location Services and try again.',
+    weatherLocationTimeout: 'Location lookup timed out. Check Location Services or try again outdoors.'
   }
 };
 

@@ -2133,7 +2133,7 @@ function weatherCheck() {
     return;
   }
 
-  navigator.geolocation.getCurrentPosition(
+  const locate = (attempt = 0) => navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
       if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
       try {
@@ -2143,20 +2143,28 @@ function weatherCheck() {
     },
     (err) => {
       if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
-      // A browser can report a transient permission/GPS error even after the user
-      // has previously granted access. Reuse the last consented coordinates first.
+      // CoreLocation can briefly return kCLErrorLocationUnknown (web code 2).
+      // Retry transient provider/timeout failures once before showing an error.
+      if (attempt === 0 && (err?.code === 2 || err?.code === 3)) {
+        locate(1);
+        return;
+      }
+      // Reuse coordinates the farmer previously consented to if a fresh fix fails.
       if (savedCoords) {
         fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'Saved location', requestId);
         return;
       }
       const errMsg = err?.code === 1
-        ? (t.weatherLocationRequired || t.weatherGeoDenied || 'Allow location access to check your local spray window.')
-        : (t.weatherWeakGps || 'GPS signal timed out — pick a nearby hub below.');
+        ? (t.weatherLocationRequired || t.weatherGeoDenied || 'Location permission is off. Allow location access in your browser settings.')
+        : err?.code === 2
+          ? (t.weatherLocationUnavailable || 'Your device could not determine your location. Check Location Services and try again.')
+          : (t.weatherLocationTimeout || 'Location lookup timed out. Check Location Services or try again outdoors.');
       state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: errMsg };
       render();
     },
-    { enableHighAccuracy: false, timeout: 10000, maximumAge: 900000 }
+    { enableHighAccuracy: false, timeout: attempt ? 15000 : 10000, maximumAge: attempt ? 300000 : 900000 }
   );
+  locate();
 }
 
 function updateFieldScaleResult(areaId = null) {
