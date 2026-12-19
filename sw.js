@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v32-geniffy-weather';
+const VERSION = 'spray-sathi-v33-no-twilio';
 const TTS_CACHE = 'spray-sathi-tts-v2';
 const SHELL = [
   './',

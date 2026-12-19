@@ -183,7 +183,6 @@ const state = {
   mentorStep: 1,
   mentorGuideHidden: false,
   xrayPulse: false,
-  whatsappEvents: [],
   farmerId: Store.getOrCreateFarmerId(),
   memoryBriefing: null,
   memoryLogs: [],
@@ -618,7 +617,6 @@ function renderJudgePanel() {
     mentorStep: state.mentorStep,
     mentorGuideHidden: state.mentorGuideHidden,
     xrayPulse: state.xrayPulse,
-    whatsappEvents: state.whatsappEvents,
     memoryLogs: state.memoryLogs,
     memoryConfigured: state.memoryConfigured,
     farmerSpaceId: `spray_sathi_farmer_${state.farmerId}`
@@ -815,25 +813,6 @@ async function loadSafetyStats() {
   }
 }
 
-async function loadWhatsAppFeed() {
-  if (!navigator.onLine || !shouldEnableSplitView(state.fullscreenFarmer)) return;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3000);
-  try {
-    const response = await fetch('./api/whatsapp/recent', { cache: 'no-store', signal: controller.signal });
-    if (!response.ok) return;
-    const data = await response.json();
-    if (Array.isArray(data?.events)) {
-      state.whatsappEvents = data.events.slice(0, 5);
-      renderJudgePanel();
-    }
-  } catch {
-    /* Fail-safe: WhatsApp feed is optional telemetry on /judge */
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function loadHealth() {
   if (!navigator.onLine) {
     state.server = { tts: false, stt: false, vision: false };
@@ -959,7 +938,6 @@ async function boot() {
   const healthTask = loadHealth();
   V.setHealthPromise(healthTask);
   await Promise.all([loadProducts(), loadSafetyStats(), healthTask]);
-  if (shouldEnableSplitView(state.fullscreenFarmer)) loadWhatsAppFeed();
   loadFarmMemoryBriefing();
   refreshWeatherQuietly();
   updateConnectivityUI();

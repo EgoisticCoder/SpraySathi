@@ -89,7 +89,6 @@ export function renderJudgeShowcase({
   mentorStep = 1,
   mentorGuideHidden = false,
   xrayPulse = false,
-  whatsappEvents = [],
   memoryLogs = [],
   memoryConfigured = false,
   farmerSpaceId = ''
@@ -117,7 +116,6 @@ export function renderJudgeShowcase({
   const currentMentor = MENTOR_AUDIT_STEPS.find((s) => s.step === Number(mentorStep)) || MENTOR_AUDIT_STEPS[0];
   const walkthroughTargetDemo = !mentorGuideHidden ? currentMentor.demoId : null;
   const events = Array.isArray(xray.events) ? xray.events : [];
-  const waEvents = Array.isArray(whatsappEvents) ? whatsappEvents.slice(0, 5) : [];
   const memLogs = Array.isArray(memoryLogs) ? memoryLogs.slice(0, 6) : [];
   const scalePanel = activeScaleNote && SCALE_NOTES[activeScaleNote] ? SCALE_NOTES[activeScaleNote] : null;
 
@@ -333,24 +331,6 @@ export function renderJudgeShowcase({
           <div class="j-scale-detail">
             <strong>${esc(scalePanel.title)}</strong>
             <p>${esc(scalePanel.body)}</p>
-          </div>
-        ` : ''}
-
-        ${waEvents.length ? `
-          <div class="j-wa-feed">
-            <div class="j-wa-head">
-              <strong>Live Twilio WhatsApp Inbound Log</strong>
-              <span>Deterministic Bot Feed</span>
-            </div>
-            <ul>
-              ${waEvents.map((ev) => `
-                <li>
-                  <span class="j-wa-from">${esc(ev.fromMasked)}</span>
-                  <span class="j-wa-query">“${esc(ev.query)}”</span>
-                  <span class="j-wa-zone">${esc(ev.zone)}</span>
-                </li>
-              `).join('')}
-            </ul>
           </div>
         ` : ''}
 

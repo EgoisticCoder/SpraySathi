@@ -11,7 +11,7 @@ Spray Sathi is a voice-first crop-spraying decision-support app for smallholder 
 - **QR scanning, bottle-label OCR & leaf triage:** Reads offline `SS1|` prop QRs and parses supported manufacturer URL tokens, extracts printed active-ingredient lines from uploaded or captured bottle photos into the deterministic matcher, and provides optional leaf-photo clues.
 - **Server-backed spray-window weather:** Uses Open-Meteo via `GET /api/weather` (no API key required) to compute a `SPRAY NOW` / `CAUTION` / `DO NOT SPRAY` verdict with rain, wind, daytime pollinator warnings, district fallback chips, and offline caching.
 - **Spray Diary & optional long-term farm memory:** Stores spray logs, waiting-period (PHI) dates, and reminders locally, with optional **Geniffy** long-term memory sync (`POST /api/memory/save`, `/briefing`, `/correct`) per anonymous farmer ID to remember plots, tank sizes, past sprays, and corrections across sessions.
-- **WhatsApp bot parity (optional Twilio):** Routes incoming WhatsApp text, voice notes, and bottle photos through the same deterministic matcher, ban guards, and tank-mix checker via `POST /api/whatsapp/webhook` (zero heavy Twilio SDK required; app runs cleanly if Twilio is unset).
+- **Deterministic WhatsApp simulator:** Routes queries through the same deterministic matcher, ban guards, and tank-mix checker on `/whatsapp` and `POST /api/whatsapp/simulate`, alongside 1-tap `wa.me` share cards.
 
 The reference dataset is intentionally bounded. If a crop, pest, or product is not supported, Spray Sathi refuses to guess and directs the user to the printed label and the **Kisan Call Centre (`1800-180-1551`)**.
 
@@ -47,14 +47,14 @@ cp .env.example .env
 npm start
 ```
 
-Open <http://localhost:4173>. Microphone and camera APIs require `localhost` or HTTPS. Core dosing, safety guards, QR decoding, Spray Diary, and Open-Meteo weather work without paid API keys; voice, vision, news, long-term memory, and WhatsApp features activate automatically when their optional keys are set in `.env`.
+Open <http://localhost:4173>. Microphone and camera APIs require `localhost` or HTTPS. Core dosing, safety guards, QR decoding, Spray Diary, Open-Meteo weather, and the local WhatsApp-style simulator work without paid API keys; voice, vision, news, and long-term memory features activate automatically when their optional keys are set in `.env`.
 
 ### Pages
 
 - `/` — Farmer app (pure mobile-first interface)
 - `/about` — Product approach, verified data summary, and Indian agriculture updates
-- `/judge` — Desktop split-view demo, 4-step mentor audit guide, and live X-Ray console (with Geniffy memory session controls and recent WhatsApp log)
-- `/whatsapp` — WhatsApp bot simulator and setup/testing view
+- `/judge` — Desktop split-view demo, 4-step mentor audit guide, and live X-Ray console (with Geniffy memory session controls)
+- `/whatsapp` — Interactive deterministic WhatsApp-style bot simulator
 - `/demo-labels` — Printable sample QR labels for testing
 
 ### Scripts
@@ -80,10 +80,8 @@ Open <http://localhost:4173>. Microphone and camera APIs require `localhost` or 
 | `GET /api/tts` / `POST /api/stt` | Sarvam TTS (`bulbul:v4-flash`) and STT (`saaras:v4`) proxies with diagnostics |
 | `POST /api/vision` / `POST /api/vision/leaf-triage` | Groq Vision bottle-label OCR and optional leaf-photo clues |
 | `GET /api/news` / `GET /api/search` | India-filtered agriculture updates via Tavily |
-| `POST /api/whatsapp/webhook` | Twilio WhatsApp webhook (text, audio voice notes, and bottle images) |
-| `POST /api/whatsapp/simulate` | Local deterministic WhatsApp simulator (no Twilio required) |
-| `GET /api/whatsapp/info` / `GET /api/whatsapp/recent` | Bot configuration status and redacted recent webhook events |
-| `POST /api/whatsapp/send-test` | Outbound Twilio test helper using `.env` credentials |
+| `POST /api/whatsapp/simulate` | Local deterministic WhatsApp-style simulator |
+| `GET /api/whatsapp/info` | Simulator launcher status |
 
 Note: `/lib/geniffy-memory.js` is strictly server-side and returns `404` if requested directly. The Service Worker (`sw.js`) bypasses caching for `/api/weather` and `/api/memory/*`.
 
@@ -100,11 +98,6 @@ Copy `.env.example` to `.env` and fill only the integrations you need:
 | `GROQ_VISION_MODEL` | Defaults to `qwen/qwen3.8-27b` |
 | `TAVILY_API_KEY` | Indian agriculture search and headlines |
 | `GENIFFY_API_KEY` | Optional long-term farm memory (falls back cleanly to local Spray Diary) |
-| `TWILIO_ACCOUNT_SID` | Optional Twilio WhatsApp account SID |
-| `TWILIO_AUTH_TOKEN` | Optional Twilio WhatsApp auth token |
-| `TWILIO_WHATSAPP_FROM` | Optional Twilio WhatsApp sender (e.g. `whatsapp:+...`) |
-| `TWILIO_CONTENT_SID` | Optional approved trial template SID fallback |
-| `TWILIO_REPLY_MODE` | `rest` (default, for Twilio REST replies) or `twiml` |
 | `PORT` | Local HTTP port (default `4173`) |
 
 Keep `.env` private. Never place API keys in browser code or commit `.env` to GitHub. When deploying on Vercel (`vercel.json`), configure the same variables in your project settings.

@@ -244,7 +244,7 @@ test('Weather 2: Open-Meteo parser + Diary memory UI + Judge Geniffy log + sw.js
   assert.match(judgeHtml, /142ms/);
 
   const swJs = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.match(swJs, /spray-sathi-v32-geniffy-weather/);
+  assert.match(swJs, /spray-sathi-v3[2-9]-/);
   assert.match(swJs, /\/api\/weather/);
   assert.match(swJs, /\/api\/memory/);
 });

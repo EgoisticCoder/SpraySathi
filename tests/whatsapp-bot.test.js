@@ -8,8 +8,6 @@ import {
   handleWhatsAppQuery,
   handleWhatsAppQueryAsync,
   buildOcrQueryFromVision,
-  sendTwilioWhatsAppReply,
-  isTwilioConfigured,
   redactPhone,
   recordWhatsAppEvent,
   getRecentWhatsAppEvents,
@@ -71,59 +69,7 @@ test('WhatsApp Bot 5: Greeting ("hi") returns bilingual guide with example queri
   assert.match(res.replyText, /Mix Dithane Confidor/);
 });
 
-test('WhatsApp Bot 6: Twilio fail-safe behavior when unconfigured, trial-blocked (HTTP 400), or network offline', async () => {
-  assert.equal(isTwilioConfigured({}), false);
-
-  // Unconfigured Twilio env skips cleanly without throwing
-  const skipped = await sendTwilioWhatsAppReply({
-    to: 'whatsapp:+15550001234',
-    body: 'Test dose',
-    env: {}
-  });
-  assert.equal(skipped.ok, false);
-  assert.equal(skipped.delivery, 'skipped_unconfigured');
-
-  // 2026 Trial HTTP 400 body block falls back to pre-approved ContentSid template cleanly
-  let callIndex = 0;
-  const bodies = [];
-  const trialFallback = await sendTwilioWhatsAppReply({
-    to: 'whatsapp:+15550001234',
-    body: 'Freeform reply',
-    env: {
-      TWILIO_ACCOUNT_SID: 'AC00000000000000000000000000000000',
-      TWILIO_AUTH_TOKEN: 'test-token',
-      TWILIO_WHATSAPP_FROM: 'whatsapp:+15550009999',
-      TWILIO_CONTENT_SID: 'HX00000000000000000000000000000000'
-    },
-    fetchImpl: async (_url, init) => {
-      callIndex += 1;
-      bodies.push(String(init.body || ''));
-      if (callIndex === 1) {
-        return new Response(JSON.stringify({ code: 63016 }), { status: 400 });
-      }
-      return new Response(JSON.stringify({ sid: 'SM123' }), { status: 201 });
-    }
-  });
-  assert.equal(trialFallback.ok, true);
-  assert.equal(trialFallback.delivery, 'template_fallback');
-  assert.match(bodies[1], /ContentSid=HX00000000000000000000000000000000/);
-
-  // Network error never rejects/throws
-  const offlineRes = await sendTwilioWhatsAppReply({
-    to: 'whatsapp:+15550001234',
-    body: 'Hello',
-    env: {
-      TWILIO_ACCOUNT_SID: 'AC00000000000000000000000000000000',
-      TWILIO_AUTH_TOKEN: 'test-token',
-      TWILIO_WHATSAPP_FROM: 'whatsapp:+15550009999'
-    },
-    fetchImpl: async () => {
-      throw new Error('ECONNREFUSED');
-    }
-  });
-  assert.equal(offlineRes.ok, false);
-  assert.equal(offlineRes.delivery, 'provider_network_error');
-
+test('WhatsApp Bot 6: Phone redaction, bounded event log, and OCR chemical query helper', () => {
   // Redaction + bounded recent log (max 5)
   assert.equal(redactPhone('whatsapp:+919999997010'), '****7010');
   clearRecentWhatsAppEvents();
@@ -167,16 +113,13 @@ test('Judge /judge 4-Step Mentor Audit Walkthrough renders strictly on /judge de
     safetyStats: { verified_records: 35, tank_mix_rules: 42, safety_tests_passing: 87, safety_tests_total: 87 },
     mentorStep: 3,
     mentorGuideHidden: false,
-    xrayPulse: true,
-    whatsappEvents: [{ fromMasked: '****7010', query: 'aalu dithane 15L', zone: 'ZONE_1_DETERMINISTIC' }]
+    xrayPulse: true
   });
   assert.match(step3Html, /Mentor 2-Min Audit Guide/);
   assert.match(step3Html, /3\. Resistance Rotation, WALES Mix &amp; Speech Normalizer/);
   assert.match(step3Html, /data-act="mentorRunStep"[^>]*data-demo="resistance"/);
   assert.match(step3Html, /data-demo="resistance"[^>]*is-walkthrough-target|is-walkthrough-target[^>]*data-demo="resistance"/);
   assert.match(step3Html, /class="judge-xray-console is-xray-pulse"/);
-  assert.match(step3Html, /Live Twilio WhatsApp Inbound Log/);
-  assert.match(step3Html, /\*\*\*\*7010/);
 
   const step4Html = renderJudgeShowcase({ mentorStep: 4, mentorGuideHidden: false });
   assert.match(step4Html, /4\. Red-Team Refusal &amp; API Failure Fallback/);
