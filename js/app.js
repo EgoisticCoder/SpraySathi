@@ -58,6 +58,12 @@ import { renderShelfView, renderShelfResultsHtml, formatCatalogueBrandTitle } fr
 import { createXrayStore, renderXrayDrawer } from './xray.js';
 import { renderJudgeShowcase, shouldEnableSplitView } from './judge-showcase.js';
 import * as N from './notifications.js';
+import {
+  WEATHER_DISTRICTS,
+  loadSprayWeather,
+  readSelectedDistrict,
+  toAdvisoryFromServerWeather
+} from './weather.js';
 
 const KCC_DIAL = '18001801551';
 const KCC_DISPLAY = '1800-180-1551';
@@ -178,6 +184,12 @@ const state = {
   mentorGuideHidden: false,
   xrayPulse: false,
   whatsappEvents: [],
+  farmerId: Store.getOrCreateFarmerId(),
+  memoryBriefing: null,
+  memoryLogs: [],
+  memoryConfigured: false,
+  weatherDistrictId: readSelectedDistrict()?.id || 'gps',
+  weatherOfflineTag: '',
   isDemo: false,
   demoVision: false,
   demoAutoPending: false,
@@ -606,7 +618,10 @@ function renderJudgePanel() {
     mentorStep: state.mentorStep,
     mentorGuideHidden: state.mentorGuideHidden,
     xrayPulse: state.xrayPulse,
-    whatsappEvents: state.whatsappEvents
+    whatsappEvents: state.whatsappEvents,
+    memoryLogs: state.memoryLogs,
+    memoryConfigured: state.memoryConfigured,
+    farmerSpaceId: `spray_sathi_farmer_${state.farmerId}`
   });
 }
 
@@ -834,8 +849,10 @@ async function loadHealth() {
     state.server = {
       tts: Boolean(data?.providers?.tts),
       stt: Boolean(data?.providers?.stt),
-      vision: Boolean(data?.providers?.vision)
+      vision: Boolean(data?.providers?.vision),
+      memory: Boolean(data?.providers?.memory)
     };
+    state.memoryConfigured = Boolean(data?.providers?.memory);
     V.setCloudCapabilities(state.server);
     return data;
   } catch {
@@ -943,6 +960,8 @@ async function boot() {
   V.setHealthPromise(healthTask);
   await Promise.all([loadProducts(), loadSafetyStats(), healthTask]);
   if (shouldEnableSplitView(state.fullscreenFarmer)) loadWhatsAppFeed();
+  loadFarmMemoryBriefing();
+  refreshWeatherQuietly();
   updateConnectivityUI();
   render();
   checkDueReminders();
@@ -1106,6 +1125,8 @@ function viewFor(phase) {
       reminders: state.reminders,
       notifPermission: N.permission(),
       notifEnabled: N.isEnabled(),
+      memoryConfigured: state.memoryConfigured,
+      memoryOnline: state.online,
       strings: pack(),
       cropLabel,
       dateLabel,
@@ -1248,6 +1269,22 @@ function renderTrafficLightCard(adv) {
   `;
 }
 
+function renderFarmMemoryCard() {
+  const b = state.memoryBriefing;
+  if (!b || b.empty) return '';
+  const summary = b.summaryLine || b.briefingText || '';
+  if (!summary) return '';
+  return `
+    <aside class="farm-memory-card" aria-label="From Your Farm Memory">
+      <div class="farm-memory-head">
+        <strong>From Your Farm Memory</strong>
+        <button class="farm-memory-dismiss" data-act="dismissMemoryCard" type="button" aria-label="Dismiss">✕</button>
+      </div>
+      <p>${esc(summary)}</p>
+    </aside>
+  `;
+}
+
 function idleView() {
   const t = pack();
   const avState = currentAvatarState();
@@ -1261,6 +1298,8 @@ function idleView() {
           <h2 class="voice-prompt-title">${esc(t.homePrompt || t.tap)}</h2>
           <p class="voice-prompt-sub">${esc(t.homeSubtitle || t.example)}</p>
         </div>
+
+        ${renderFarmMemoryCard()}
 
         <div class="home-example-chips ${state.offlineHighlight ? 'is-offline-highlighted' : ''}" role="group" aria-label="${esc(t.quickSamplesTitle || 'Example phrases')}">
           <button class="home-chip" data-act="sampleUtterance" data-utterance="Aalu mein jhulsa ke liye Dithane 15 liter tank" type="button">${esc(t.homeChip1 || t.sample1)}</button>
@@ -1750,6 +1789,12 @@ function weatherView() {
           <button class="btn primary" data-act="refreshWeather" type="button">${esc(t.weatherRefreshBtn || '🔄 Check Forecast')}</button>
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
         </div>
+        <div class="weather-district-picker" role="group" aria-label="Choose district">
+          <button class="sample-chip ${state.weatherDistrictId === 'gps' ? 'is-selected' : ''}" data-act="pickWeatherDistrict" data-district="gps" type="button">Use My GPS</button>
+          ${WEATHER_DISTRICTS.map((d) => `
+            <button class="sample-chip ${state.weatherDistrictId === d.id ? 'is-selected' : ''}" data-act="pickWeatherDistrict" data-district="${esc(d.id)}" type="button">${esc(d.label)}</button>
+          `).join('')}
+        </div>
         <form class="weather-place-lookup" data-weather-place-form>
           <label for="weatherPlaceInput">${esc(t.weatherPlaceLabel || 'Search town, district or PIN code')}</label>
           <div class="weather-place-row">
@@ -2215,8 +2260,165 @@ function selectWeatherPlace(index) {
   fetchForecastForCoords(place.latitude, place.longitude, label, requestId);
 }
 
-function weatherCheck() {
-  const t = pack();
+function pushMemoryLog(op, res) {
+  const time = new Date().toLocaleTimeString('en-IN', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const entry = {
+    time,
+    op,
+    spaceId: res?.spaceId || `spray_sathi_farmer_${state.farmerId}`,
+    status: res?.ok ? 'OK' : 'LOCAL_FALLBACK',
+    latencyMs: Number(res?.latencyMs || 0)
+  };
+  state.memoryLogs = [entry, ...(state.memoryLogs || [])].slice(0, 6);
+  renderJudgePanel();
+}
+
+function buildLocalMemorySummary() {
+  const latest = state.diary.find((e) => e.status === 'safe');
+  if (!latest) return '';
+  let waitNote = '';
+  if (latest.safeDateISO) {
+    const daysLeft = Math.ceil((new Date(latest.safeDateISO).getTime() - Date.now()) / 86400000);
+    if (daysLeft > 0) waitNote = ` — ${daysLeft} day${daysLeft === 1 ? '' : 's'} left until safe harvest`;
+    else waitNote = ' — safe to harvest now';
+  }
+  const tankText = latest.tank ? ` (${formatNumber(latest.tank)}L tank)` : '';
+  return `Last spray: ${latest.product} on ${cropLabel(latest.crop)}${tankText}${waitNote}. Using ${formatNumber(latest.tank || 15)}L tank again?`;
+}
+
+async function syncSprayToMemory(entry, product, dose, weatherAdvisory) {
+  if (!entry || entry.status !== 'safe') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  try {
+    const res = await fetch('./api/memory/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        farmerId: state.farmerId,
+        entryId: entry.id,
+        crop: entry.crop,
+        plotSize: '',
+        tankLiters: entry.tank,
+        brandName: product?.brand || entry.product,
+        activeIngredient: product?.active_ingredient || entry.chemical,
+        moaGroup: product?.moa_group || entry.moaGroup,
+        doseSummary: `${formatNumber(dose?.total ?? entry.total)} ${entry.unit}`,
+        phiDays: entry.phiDays,
+        safeHarvestDate: entry.safeDateISO || '',
+        weatherVerdict: weatherAdvisory?.status || '',
+        date: entry.createdAt
+      }),
+      signal: AbortSignal.timeout(4500)
+    });
+    const json = await res.json();
+    pushMemoryLog('[GENIFFY SAVE]', json);
+    if (json?.ok) {
+      const updated = state.diary.map((e) => (e.id === entry.id ? { ...e, memorySynced: true, memorySourceId: json.sourceId || null } : e));
+      state.diary = Store.saveDiary(updated);
+      if (state.phase === 'diary') render();
+    }
+  } catch {
+    pushMemoryLog('[GENIFFY SAVE]', { ok: false, latencyMs: 0 });
+  }
+}
+
+async function loadFarmMemoryBriefing({ currentQuery = '', crop = '' } = {}) {
+  const localSummary = buildLocalMemorySummary();
+  if (typeof navigator === 'undefined' || navigator.onLine === false) {
+    state.memoryBriefing = localSummary ? { empty: false, summaryLine: localSummary, briefingText: '' } : null;
+    return;
+  }
+  try {
+    const res = await fetch('./api/memory/briefing', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        farmerId: state.farmerId,
+        currentQuery,
+        crop: crop || state.slots.crop || state.selectedCropShelf || ''
+      }),
+      signal: AbortSignal.timeout(4500)
+    });
+    const json = await res.json();
+    pushMemoryLog('[GENIFFY BRIEFING]', json);
+    if (json?.ok && !json.empty && json.briefingText) {
+      state.memoryBriefing = {
+        empty: false,
+        summaryLine: localSummary || json.briefingText.slice(0, 220),
+        briefingText: json.briefingText
+      };
+    } else if (localSummary) {
+      state.memoryBriefing = { empty: false, summaryLine: localSummary, briefingText: '' };
+    } else {
+      state.memoryBriefing = null;
+    }
+    if (state.phase === 'idle') render();
+  } catch {
+    pushMemoryLog('[GENIFFY BRIEFING]', { ok: false, latencyMs: 0 });
+    if (localSummary) state.memoryBriefing = { empty: false, summaryLine: localSummary, briefingText: '' };
+  }
+}
+
+async function correctDiaryEntryMemory(entry, { newFact, reason, updatedPatch }) {
+  if (!entry) return;
+  const nextDiary = state.diary.map((e) => (e.id === entry.id ? { ...e, ...updatedPatch, memorySynced: false } : e));
+  state.diary = Store.saveDiary(nextDiary);
+  render();
+
+  const oldFact = `${entry.product} sprayed on ${entry.crop} (${entry.tank || 15}L tank) on ${String(entry.createdAt || '').slice(0, 10)}`;
+  try {
+    const res = await fetch('./api/memory/correct', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        farmerId: state.farmerId,
+        oldFact,
+        newFact,
+        reason,
+        date: new Date().toISOString()
+      }),
+      signal: AbortSignal.timeout(4500)
+    });
+    const json = await res.json();
+    pushMemoryLog('[GENIFFY CORRECT]', json);
+    if (json?.ok) {
+      state.diary = Store.saveDiary(
+        state.diary.map((e) => (e.id === entry.id ? { ...e, memorySynced: true } : e))
+      );
+      if (state.phase === 'diary') render();
+    }
+  } catch {
+    pushMemoryLog('[GENIFFY CORRECT]', { ok: false, latencyMs: 0 });
+  }
+}
+
+function applyServerWeatherPayload(payload) {
+  if (!payload || !payload.ok) return false;
+  const advisory = toAdvisoryFromServerWeather(payload, payload.offlineTag || '');
+  const cur = payload.current || {};
+  state.weatherOfflineTag = payload.offlineTag || '';
+  state.weatherState = {
+    loading: false,
+    temp: cur.tempC ?? null,
+    rainProb: Number(cur.rainProbNext4h || 0),
+    rain: cur.rainProbNext4h >= 40 ? 1 : 0,
+    wind: Math.round(Number(cur.windKmh || 0)),
+    humidity: cur.humidity ?? null,
+    locationName: `${payload.locationLabel || 'Hooghly, West Bengal'}${payload.offlineTag ? ` · ${payload.offlineTag}` : ''}`,
+    advisory,
+    error: ''
+  };
+  return true;
+}
+
+async function refreshWeatherQuietly() {
+  const payload = await loadSprayWeather();
+  if (applyServerWeatherPayload(payload)) {
+    if (state.phase === 'weather' || state.phase === 'safe') render();
+  }
+}
+
+async function weatherCheck({ forceGps = false, districtId = null } = {}) {
   const requestId = ++weatherRequestSeq;
   state.weatherPlaceSearching = false;
   state.weatherPlaceResults = [];
@@ -2226,59 +2428,30 @@ function weatherCheck() {
   closeCamera();
   state.activeTab = 'weather';
   state.phase = 'weather';
+  if (districtId) state.weatherDistrictId = districtId;
+  else if (forceGps) state.weatherDistrictId = 'gps';
 
-  const savedCoords = loadSavedCoords();
-  const prevAdvisory = state.weatherState?.advisory;
-
-  state.weatherState = {
-    ...(state.weatherState || {}),
-    loading: true,
-    error: ''
-  };
+  if (!state.weatherState?.advisory) {
+    state.weatherState = { ...(state.weatherState || {}), loading: true, error: '' };
+  }
   render();
 
-  if (!navigator.geolocation) {
-    if (savedCoords) {
-      fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'Saved location', requestId);
-      return;
-    }
-    state.weatherState = { loading: false, temp: state.weatherState?.temp ?? null, rainProb: state.weatherState?.rainProb ?? 0, rain: state.weatherState?.rain ?? null, wind: state.weatherState?.wind ?? null, locationName: state.weatherState?.locationName || '', advisory: prevAdvisory || null, error: prevAdvisory ? '' : (t.weatherLocationRequired || 'Location access is needed for a local spray forecast.') };
+  const payload = await loadSprayWeather({ forceGps, districtId });
+  if (requestId !== weatherRequestSeq) return;
+  if (applyServerWeatherPayload(payload)) {
     render();
+    if (state.phase === 'weather' && state.weatherState.advisory?.spokenAdvisory) {
+      const prefix = state.weatherState.temp != null ? `${state.weatherState.temp}°C. ` : '';
+      speak(`${prefix}${state.weatherState.advisory.spokenAdvisory}`);
+    }
     return;
   }
-
-  const locate = (attempt = 0) => navigator.geolocation.getCurrentPosition(
-    ({ coords }) => {
-      if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
-      try {
-        localStorage.setItem('spraysathi.coords.v1', JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude, label: 'GPS Location' }));
-      } catch { /* ignore */ }
-      fetchForecastForCoords(coords.latitude, coords.longitude, 'GPS Location', requestId);
-    },
-    (err) => {
-      if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
-      // CoreLocation can briefly return kCLErrorLocationUnknown (web code 2).
-      // Retry transient provider/timeout failures once before showing an error.
-      if (attempt === 0 && (err?.code === 2 || err?.code === 3)) {
-        locate(1);
-        return;
-      }
-      // Reuse coordinates the farmer previously consented to if a fresh fix fails.
-      if (savedCoords) {
-        fetchForecastForCoords(savedCoords.latitude, savedCoords.longitude, savedCoords.label || 'Saved location', requestId);
-        return;
-      }
-      const errMsg = err?.code === 1
-        ? (t.weatherLocationRequired || t.weatherGeoDenied || 'Location permission is off. Allow location access in your browser settings.')
-        : err?.code === 2
-          ? (t.weatherLocationUnavailable || 'Your device could not determine your location. Check Location Services and try again.')
-          : (t.weatherLocationTimeout || 'Location lookup timed out. Check Location Services or try again outdoors.');
-      state.weatherState = { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: errMsg };
-      render();
-    },
-    { enableHighAccuracy: false, timeout: attempt ? 15000 : 10000, maximumAge: attempt ? 300000 : 900000 }
-  );
-  locate();
+  state.weatherState = {
+    ...(state.weatherState || {}),
+    loading: false,
+    error: 'Offline — connect once to cache local spray weather.'
+  };
+  render();
 }
 
 function updateFieldScaleResult(areaId = null) {
@@ -2701,6 +2874,11 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
   const routed = routeIntent(text, state.products);
   const topScore = routed.parsed?.scores?.[0]?.score ?? null;
   const activeZone = routed.zone || ZONES.ZONE_1_DETERMINISTIC;
+
+  // Non-blocking long-term memory briefing lookup (0% dosage math impact).
+  if (!demo && state.online) {
+    loadFarmMemoryBriefing({ currentQuery: text, crop: routed.parsed?.crop || '' });
+  }
 
   updateXray({
     zone: activeZone,
@@ -3470,6 +3648,7 @@ async function showResult({ preserveEntryId = null } = {}) {
   });
 
   addDiary(entry);
+  syncSprayToMemory(entry, product, dose, weatherAdvisory);
   state.reminders = N.scheduleSprayReminders(entry, { cropName: cropLabel(dose.crop) });
   state.entry = entry;
   state.resistance = resistance;
@@ -4953,6 +5132,57 @@ function bindEvents() {
       case 'refreshWeather':
         weatherCheck();
         break;
+      case 'pickWeatherDistrict': {
+        const dist = target.dataset.district;
+        if (dist === 'gps') weatherCheck({ forceGps: true });
+        else if (dist) weatherCheck({ districtId: dist });
+        break;
+      }
+      case 'dismissMemoryCard':
+        state.memoryBriefing = null;
+        render();
+        break;
+      case 'cancelDiaryEntry': {
+        const targetEntry = state.diary.find((e) => e.id === target.dataset.id);
+        if (targetEntry) {
+          correctDiaryEntryMemory(targetEntry, {
+            newFact: `Spray cancelled due to rain for ${targetEntry.product} on ${targetEntry.crop}`,
+            reason: 'Farmer marked cancelled due to rain',
+            updatedPatch: { status: 'cancelled', cancelReason: 'Cancelled — rain / plan changed' }
+          });
+          showToast('Updated & synced correction to Farm Memory.');
+        }
+        break;
+      }
+      case 'changeDiaryCrop': {
+        const targetEntry = state.diary.find((e) => e.id === target.dataset.id);
+        if (targetEntry) {
+          const nextCrop = targetEntry.crop === 'Potato' ? 'Tomato' : targetEntry.crop === 'Tomato' ? 'Chilli' : 'Potato';
+          correctDiaryEntryMemory(targetEntry, {
+            newFact: `Updated plot crop from ${targetEntry.crop} to ${nextCrop} for ${targetEntry.product}`,
+            reason: 'Farmer changed crop/season',
+            updatedPatch: { crop: nextCrop }
+          });
+          showToast(`Updated crop to ${cropLabel(nextCrop)}.`);
+        }
+        break;
+      }
+      case 'judgeSwitchFarmer': {
+        state.farmerId = Store.rotateFarmerId('demo');
+        state.memoryBriefing = null;
+        state.memoryLogs = [];
+        renderJudgePanel();
+        showToast(`Switched demo farmer: ${state.farmerId}`);
+        break;
+      }
+      case 'judgeMemoryDemo': {
+        await loadFarmMemoryBriefing({ currentQuery: 'last spray tank size crop harvest wait' });
+        state.activeTab = 'home';
+        state.phase = 'idle';
+        render();
+        pulseAndScrollJudgeXray();
+        break;
+      }
       case 'selectWeatherPlace':
         selectWeatherPlace(target.dataset.index);
         break;

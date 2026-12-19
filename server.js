@@ -35,6 +35,13 @@ import {
   redactPhone,
   sendTwilioWhatsAppReply
 } from './lib/whatsapp-bot.js';
+import {
+  correctFarmMemory,
+  getFarmerBriefing,
+  isGeniffyConfigured,
+  saveSprayMemory
+} from './lib/geniffy-memory.js';
+import { fetchOpenMeteoWeather } from './lib/weather-service.js';
 
 const gzipAsync = promisify(gzip);
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -211,6 +218,7 @@ const PUBLIC_LIB_FILES = new Set([
   '/lib/tank-mix.js',
   '/lib/resistance.js',
   '/lib/weather-advisory.js',
+  '/lib/weather-service.js',
   '/lib/tts-normalizer.js'
 ]);
 const PUBLIC_DATA_FILES = new Set([
@@ -302,10 +310,91 @@ async function handleApi(req, res, url) {
       ok: true,
       version,
       uptime: Math.round(process.uptime()),
-      providers: { tts: providers.tts, stt: providers.stt, vision: providers.vision },
+      providers: { tts: providers.tts, stt: providers.stt, vision: providers.vision, memory: isGeniffyConfigured() },
       models: providers.models,
       cache
     });
+    return true;
+  }
+
+  if (url.pathname === '/api/weather' && req.method === 'GET') {
+    if (limited(req, res, 'weather', 60, 60_000)) return true;
+    const lat = url.searchParams.get('lat');
+    const lon = url.searchParams.get('lon');
+    const label = url.searchParams.get('label') || '';
+    try {
+      const payload = await fetchOpenMeteoWeather({ lat, lon, locationLabel: label, timeoutMs: 5000 });
+      sendJson(res, 200, payload);
+    } catch (err) {
+      console.warn(`[weather] Open-Meteo failed: ${err?.message || 'error'}`);
+      sendJson(res, 502, { ok: false, error: 'weather_unavailable', message: 'Could not reach live weather right now.' });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/memory/status' && req.method === 'GET') {
+    sendJson(res, 200, { configured: isGeniffyConfigured() });
+    return true;
+  }
+
+  if (url.pathname === '/api/memory/save' && req.method === 'POST') {
+    if (limited(req, res, 'memory_save', 40, 60_000)) return true;
+    try {
+      const body = await readJson(req, 32 * 1024);
+      const outcome = await saveSprayMemory({
+        farmerId: body?.farmerId,
+        entryId: body?.entryId,
+        crop: body?.crop,
+        plotSize: body?.plotSize,
+        tankLiters: body?.tankLiters,
+        brandName: body?.brandName,
+        activeIngredient: body?.activeIngredient,
+        moaGroup: body?.moaGroup,
+        doseSummary: body?.doseSummary,
+        phiDays: body?.phiDays,
+        safeHarvestDate: body?.safeHarvestDate,
+        weatherVerdict: body?.weatherVerdict,
+        date: body?.date
+      });
+      sendJson(res, 200, outcome);
+    } catch {
+      sendJson(res, 200, { ok: false, fallback: 'local', reason: 'invalid_payload' });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/memory/briefing' && req.method === 'POST') {
+    if (limited(req, res, 'memory_briefing', 60, 60_000)) return true;
+    try {
+      const body = await readJson(req, 16 * 1024);
+      const outcome = await getFarmerBriefing({
+        farmerId: body?.farmerId,
+        currentQuery: body?.currentQuery,
+        crop: body?.crop
+      });
+      sendJson(res, 200, outcome);
+    } catch {
+      sendJson(res, 200, { ok: false, fallback: 'local', empty: true, briefingText: '', memories: [] });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/memory/correct' && req.method === 'POST') {
+    if (limited(req, res, 'memory_correct', 40, 60_000)) return true;
+    try {
+      const body = await readJson(req, 32 * 1024);
+      const outcome = await correctFarmMemory({
+        farmerId: body?.farmerId,
+        memoryId: body?.memoryId,
+        oldFact: body?.oldFact,
+        newFact: body?.newFact,
+        reason: body?.reason,
+        date: body?.date
+      });
+      sendJson(res, 200, outcome);
+    } catch {
+      sendJson(res, 200, { ok: false, fallback: 'local', reason: 'invalid_payload' });
+    }
     return true;
   }
 
@@ -707,7 +796,7 @@ if (!process.env.VERCEL) {
   server.listen(port, host, () => {
     const status = providerStatus();
     console.log(`Spray Sathi ${version} running at http://localhost:${port}`);
-    console.log(`Providers — Sarvam TTS:${status.tts ? 'on' : 'off'}, STT:${status.stt ? 'on' : 'off'}, Groq vision:${status.vision ? 'on' : 'off'}`);
+    console.log(`Providers — Sarvam TTS:${status.tts ? 'on' : 'off'}, STT:${status.stt ? 'on' : 'off'}, Groq vision:${status.vision ? 'on' : 'off'}, Geniffy memory:${isGeniffyConfigured() ? 'on' : 'off'}`);
     if (!status.tts || !status.vision) {
       console.warn('Missing provider keys: the app will use browser speech and packet-button fallbacks.');
     }

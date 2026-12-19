@@ -4973,6 +4973,129 @@ body.sheet-open { overflow: hidden; }
 .shelf-meta-pill,
 .rem-copy span { font-variant-numeric: tabular-nums; }
 
+.farm-memory-card {
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #B7DEC8;
+  background: #F0F8F2;
+  color: #141A16;
+  text-align: left;
+  box-shadow: 0 2px 8px rgba(15, 109, 63, 0.08);
+}
+
+.farm-memory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.farm-memory-head strong {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0F6D3F;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.farm-memory-dismiss {
+  border: 0;
+  background: transparent;
+  color: #2D3730;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.farm-memory-card p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: #141A16;
+}
+
+.diary-entry-meta-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.memory-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.memory-sync-pill.is-synced {
+  background: #E3F3EA;
+  color: #0F6D3F;
+}
+
+.memory-sync-pill.is-local {
+  background: #F0EDE4;
+  color: #2D3730;
+}
+
+.diary-entry.is-cancelled {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
+.diary-correct-details {
+  margin-top: 6px;
+}
+
+.diary-correct-toggle {
+  display: inline-block;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0F6D3F;
+  cursor: pointer;
+}
+
+.diary-correct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.diary-mini-action {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid #DCD6C8;
+  background: #F6F4EE;
+  color: #141A16;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.weather-district-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.weather-district-picker .sample-chip.is-selected {
+  background: #0F6D3F;
+  border-color: #0F6D3F;
+  color: #FFFFFF;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -89,7 +89,10 @@ export function renderJudgeShowcase({
   mentorStep = 1,
   mentorGuideHidden = false,
   xrayPulse = false,
-  whatsappEvents = []
+  whatsappEvents = [],
+  memoryLogs = [],
+  memoryConfigured = false,
+  farmerSpaceId = ''
 } = {}) {
   const dbCount = safetyStats?.verified_records ?? products.length ?? 0;
   const mixCount = safetyStats?.tank_mix_rules ?? 42;
@@ -115,6 +118,7 @@ export function renderJudgeShowcase({
   const walkthroughTargetDemo = !mentorGuideHidden ? currentMentor.demoId : null;
   const events = Array.isArray(xray.events) ? xray.events : [];
   const waEvents = Array.isArray(whatsappEvents) ? whatsappEvents.slice(0, 5) : [];
+  const memLogs = Array.isArray(memoryLogs) ? memoryLogs.slice(0, 6) : [];
   const scalePanel = activeScaleNote && SCALE_NOTES[activeScaleNote] ? SCALE_NOTES[activeScaleNote] : null;
 
   return `
@@ -244,6 +248,12 @@ export function renderJudgeShowcase({
           <button class="j-mini-btn" data-act="judgeZone2Sample" data-q="What does the yellow triangle mean?" type="button">🟡 Yellow diamond</button>
           <button class="j-mini-btn" data-act="judgeZone2Sample" data-q="How do I clean my sprayer nozzle?" type="button">🧼 Clean nozzle</button>
         </div>
+
+        <div class="judge-z2-row">
+          <span>Geniffy Memory:</span>
+          <button class="j-mini-btn" data-act="judgeMemoryDemo" type="button">↺ Simulate Returning Session</button>
+          <button class="j-mini-btn" data-act="judgeSwitchFarmer" type="button">Switch Demo Farmer</button>
+        </div>
       </section>
 
       <section class="judge-xray-console ${xrayPulse ? 'is-xray-pulse' : ''}" id="judgeXrayConsole" aria-label="Live Neuro-Symbolic X-Ray Console">
@@ -288,6 +298,19 @@ export function renderJudgeShowcase({
             </ul>
           </div>
         ` : ''}
+
+        <div class="j-stream-log">
+          <small>GENIFFY LONG-TERM MEMORY ${memoryConfigured ? '(LIVE)' : '(LOCAL FALLBACK)'}${farmerSpaceId ? ` · ${esc(farmerSpaceId)}` : ''}</small>
+          <ul>
+            ${memLogs.length ? memLogs.map((log) => `
+              <li>
+                <span class="j-trace-time">${esc(log.time)}</span>
+                <span class="j-trace-zone">${esc(log.op)}</span>
+                <span>${esc(log.spaceId)} · <b>${esc(log.status)}</b> · <code>${esc(log.latencyMs)}ms</code></span>
+              </li>
+            `).join('') : `<li><span>No Geniffy events yet — save a spray or click <b>Simulate Returning Session</b>.</span></li>`}
+          </ul>
+        </div>
       </section>
 
       <footer class="judge-footer-strip">

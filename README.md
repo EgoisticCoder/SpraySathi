@@ -12,7 +12,7 @@ Spray Sathi is a voice-first crop-spraying decision-support app for farmers in I
 
 The product list is limited. If the crop, pest, or product is not supported, the app should not guess. Always check the actual product label and ask a qualified local agriculture adviser if unsure.
 
-The current reference set contains **35** pesticide products, **119** crop-product entries, and **42** tank-mix rules. The automated test suite currently passes **89/89** tests. These counts describe the project data and tests; they do not mean every product or field condition is covered.
+The current reference set contains **35** pesticide products, **119** crop-product entries, and **42** tank-mix rules. The automated test suite currently passes **93/93** tests. These counts describe the project data and tests; they do not mean every product or field condition is covered.
 
 ## Important limits
 

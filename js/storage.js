@@ -17,8 +17,33 @@ export const KEYS = {
   VOICE_PREFS: 'spraysathi.voice.v2',
   DIARY: 'spraysathi.diary.v2',
   REMINDERS: 'spraysathi.reminders.v1',
-  NOTIFY_PROMPTED: 'spraysathi.notify.prompted.v1'
+  NOTIFY_PROMPTED: 'spraysathi.notify.prompted.v1',
+  FARMER_ID: 'spraysathi.farmer.id.v1'
 };
+
+function generateAnonId() {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch { /* fallback below */ }
+  return `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function getOrCreateFarmerId() {
+  const existing = readLocal(KEYS.FARMER_ID, null);
+  if (typeof existing === 'string' && existing.trim().length >= 4) return existing.trim();
+  const id = generateAnonId();
+  writeLocal(KEYS.FARMER_ID, id);
+  return id;
+}
+
+export function rotateFarmerId(customPrefix = 'demo') {
+  const suffix = `${Date.now().toString(36).slice(-4)}${Math.random().toString(36).slice(2, 5)}`;
+  const next = `${customPrefix}-${suffix}`;
+  writeLocal(KEYS.FARMER_ID, next);
+  return next;
+}
 
 let dbPromise = null;
 

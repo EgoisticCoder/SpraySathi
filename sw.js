@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v31-tts-v2';
+const VERSION = 'spray-sathi-v32-geniffy-weather';
 const TTS_CACHE = 'spray-sathi-tts-v2';
 const SHELL = [
   './',
@@ -44,6 +44,7 @@ const SHELL = [
   './js/i18n.js',
   './js/nlu.js',
   './js/voice.js',
+  './js/weather.js',
   './js/speech.js',
   './js/scanner.js',
   './js/storage.js',
@@ -56,6 +57,7 @@ const SHELL = [
   './lib/tank-mix.js',
   './lib/resistance.js',
   './lib/weather-advisory.js',
+  './lib/weather-service.js',
   './lib/tts-normalizer.js',
   './data/verified-pesticides.json',
   './data/safety-stats.json',
@@ -123,7 +125,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/stt') || url.pathname.startsWith('/api/vision') || url.pathname.startsWith('/api/health')) return;
+  if (url.pathname.startsWith('/api/stt') || url.pathname.startsWith('/api/vision') || url.pathname.startsWith('/api/health') || url.pathname.startsWith('/api/weather') || url.pathname.startsWith('/api/memory')) return;
 
   // Voice clips are immutable and content-addressed. Reuse them forever from spray-sathi-tts-v1.
   if (url.pathname === '/api/tts' || url.pathname.startsWith('/__tts_cache__/') || url.pathname.startsWith('/assets/offline-tts/')) {
