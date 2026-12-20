@@ -2448,7 +2448,7 @@ for (const [code, uiMap] of Object.entries(FIELD_HARDENING_UI)) {
 
 const PS04_UI = {
   bn: {
-    consentLabel: 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)',
+    consentLabel: 'আমার জমি ও স্প্রে মনে রাখু',
     consentShort: 'স্মৃতি অনুমতি',
     consentOnNote: 'চালু — শুধু আপনার দেওয়া জমি ও স্প্রে তথ্য সংরক্ষিত হবে।',
     consentOffNote: 'বন্ধ — সার্ভারে কোনো তথ্য পাঠানো হবে না।',
@@ -2532,11 +2532,11 @@ const PS04_UI = {
     defaultWeatherLocation: 'হুগলি, পশ্চিমবঙ্গ'
   },
   hi: {
-    consentLabel: 'मेरा खेत और स्प्रे याद रखें (केवल टेस्ट डेटा)',
+    consentLabel: 'मेरा खेत और स्प्रे याद रखें',
     consentShort: 'स्मृति अनुमति',
     consentOnNote: 'चालू — केवल आपके दिए खेत व स्प्रे तथ्य सहेजे जाएंगे।',
     consentOffNote: 'बंद — सर्वर पर कुछ भी नहीं भेजा जाएगा।',
-    consentToggleOnToast: 'स्मृति अनुमति चालू है (केवल टेस्ट डेटा)।',
+    consentToggleOnToast: 'स्मृति अनुमति चालू है।',
     consentToggleOffToast: 'स्मृति अनुमति बंद — सर्वर पर कुछ नहीं भेजा जाएगा।',
     consentOnPill: 'चालू',
     consentOffPill: 'बंद',
@@ -2620,7 +2620,7 @@ const PS04_UI = {
     consentShort: 'Memory Consent',
     consentOnNote: 'ON — sirf user facts save honge.',
     consentOffNote: 'OFF — kuch bhi server par nahi bheja jayega.',
-    consentToggleOnToast: 'Memory consent ON (test data only).',
+    consentToggleOnToast: 'Memory consent.',
     consentToggleOffToast: 'Memory consent OFF — kuch bhi send nahi hoga.',
     consentOnPill: 'ON',
     consentOffPill: 'OFF',
@@ -2704,7 +2704,7 @@ const PS04_UI = {
     consentShort: 'Memory Consent',
     consentOnNote: 'ON — only user-reported plot and spray facts are saved.',
     consentOffNote: 'OFF — nothing is sent to the server.',
-    consentToggleOnToast: 'Memory consent ON (test data only).',
+    consentToggleOnToast: 'Memory consent.',
     consentToggleOffToast: 'Memory consent OFF — nothing will be sent.',
     consentOnPill: 'ON',
     consentOffPill: 'OFF',
@@ -2740,7 +2740,7 @@ const PS04_UI = {
     rememberTitle: 'What do you remember? (Live Profile)',
     memoryCardTitle: 'From Your Farm Memory',
     memorySyncedBadge: 'Synced to Farm Memory',
-    memorySavedLocalBadge: 'Saved Locally',
+    memorySavedLocalBadge: 'Sav',
     memoryDaysLeftPattern: ' — {days} days left until safe harvest',
     memorySafeHarvestNow: ' — safe to harvest now',
     memoryLastSprayPattern: 'Last spray: {product} on {crop}{tank}{wait}. Using {nextTank}L tank again?',
