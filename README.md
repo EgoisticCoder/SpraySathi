@@ -7,10 +7,10 @@ Spray Sathi is a voice-first, climate-resilient crop-spraying decision-support a
 - **Brand-first lookup & tank dosing:** Find supported crops and pesticides by familiar brand name (including Paddy Leaf Spot / Blast options `Dithane M-45`, `Beam / Baan`, and `Tilt`), calculate label-based doses for standard tank sizes (`10L`, `15L`, `16L`, `20L`), and show physical bottle-cap / syringe measures alongside exact metric values.
 - **Optional field-size scaler:** Estimate total tanks and product quantity for common local areas (`½ Bigha`, `1 Bigha`, `½ Acre`, `1 Acre`).
 - **Deterministic safety & tank-mix rules:** Enforces Gazette ban hard-stops (`Paraquat S.O. 5234(E)`, `Monocrotophos S.O. 4294(E)`), crop-conditional restrictions, bilingual `108` ER antidote card, 21-day resistance rotation, and 2-chemical compatibility with WALES mixing order.
-- **Bengali-first voice & offline PWA audio:** Uses Sarvam STT (`saaras` with `bn-IN` / codemix + paddy/crop keyterms) and TTS (`bulbul:v3` / `bulbul:v4-flash` with `tts-normalizer.js` Bengali digit/unit expansion) online, with pre-cached offline MP3 cues (`bn-*.mp3` in `data/offline-audio-manifest.json` + `sw.js`). *Note:* Run `npm run warm:tts` with `SARVAM_API_KEY` to upgrade the bundled offline Bengali prompts to Sarvam cloud voices.
+- **Single-language UI & voice (`bn-IN` default, `hi-IN`, `en-IN`):** Displays one chosen language at a time across every section — Home, My Plot defaults/sheet, Crop Shelf, Spray Diary, About page, weather verdicts, and timed Next Step cards — with zero mixed-script UI fallbacks. Uses Sarvam STT (`saaras` with `bn-IN` / codemix + paddy/crop keyterms) and TTS (`bulbul:v3` / `bulbul:v4-flash` with `tts-normalizer.js` Bengali digit/unit expansion) online, plus pre-cached offline MP3 cues (`bn-*.mp3` in `data/offline-audio-manifest.json` + `sw.js`). *Note:* Run `npm run warm:tts` with `SARVAM_API_KEY` to upgrade the bundled offline Bengali prompts to Sarvam cloud voices.
 - **QR scanning, bottle-label OCR & leaf triage:** Reads offline `SS1|` prop QRs via bundled `jsQR`, parses supported manufacturer URL tokens, extracts printed active-ingredient lines from bottle photos, and provides optional leaf-photo clues with Bottle Gate confirmation.
-- **Cyclone & storm-aware weather:** Uses Open-Meteo via `GET /api/weather` (defaulting to Hooghly, WB, plus Sundarbans/Medinipur/Bardhaman and district switcher). Wind gusts `>= 35 km/h` or rain `>= 20 mm` / `>= 70%` probability override spray guidance with a Bengali Cyclone/Storm Warning (*"ঘূর্ণিঝড়/ভারী বৃষ্টির সতর্কতা — এখন স্প্রে করবেন না। আজ বিকেলের মধ্যে জমির নিকাশি নালা পরিষ্কার করুন।"*) while keeping normal rain, wind, and daytime honeybee warnings intact.
-- **Mandatory "One Timed Next Step" closing block:** Every visual and spoken advisory concludes with 1 concrete action (**পরবর্তী ধাপ**) and 1 explicit time window (**কখন করবেন**).
+- **Cyclone & storm-aware weather:** Uses Open-Meteo via `GET /api/weather?lat=...&lon=...&lang=...` (defaulting to Hooghly, WB, plus Sundarbans/Medinipur/Bardhaman and district switcher). Wind gusts `>= 35 km/h` or rain `>= 20 mm` / `>= 70%` probability override spray guidance with a localized Cyclone/Storm Warning (e.g., Bengali: *"ঘূর্ণিঝড়/ভারী বৃষ্টির সতর্কতা — এখন স্প্রে করবেন না। আজ বিকেলের মধ্যে জমির নিকাশি নালা পরিষ্কার করুন।"*) while keeping normal rain, wind, and daytime honeybee warnings intact.
+- **Mandatory "One Timed Next Step" closing block:** Every visual and spoken advisory concludes with 1 concrete action and 1 explicit time window in the active language (`Next Step` / `When`, `পরবর্তী ধাপ` / `কখন করবেন`, `अगला कदम` / `कब करें`).
 - **Deterministic WhatsApp simulator:** Routes queries through the same deterministic matcher, ban guards, and tank-mix checker on `/whatsapp` and `POST /api/whatsapp/simulate`, alongside 1-tap `wa.me` share cards.
 
 The reference dataset is intentionally bounded. If a crop, pest, or product is not supported, Spray Sathi refuses to guess and directs the user to the printed label and the **Kisan Call Centre (`1800-180-1551`)**.
@@ -83,7 +83,7 @@ GENIFFY_API_KEY=your_key_here node --test tests/geniffy-ps04.test.js
 
 ### Pages
 
-- `/` — Farmer app (Bengali-first mobile UI with **আমার জমি** plot bar, consent toggle, cyclone weather, and Day-10 banner)
+- `/` — Farmer app (mobile-first single-language UI across `বাংলা`, `हिन्दी`, `English` with My Plot bar, consent toggle, cyclone weather, and Day-10 banner)
 - `/about` — Product approach, verified data summary, and Indian agriculture updates
 - `/judge` — Desktop split-view demo, 4-step mentor audit guide, PS-04 Day-1 / Day-10 loop controls, and live X-Ray console with `X-Request-ID`
 - `/whatsapp` — Interactive deterministic WhatsApp-style bot simulator
@@ -104,7 +104,7 @@ GENIFFY_API_KEY=your_key_here node --test tests/geniffy-ps04.test.js
 | Route | Purpose |
 | --- | --- |
 | `GET /api/health` | Server version, uptime, provider status, and active model names |
-| `GET /api/weather?lat=...&lon=...` | Live Open-Meteo forecast with Cyclone/Storm override and spray-window verdict (defaults to Hooghly, WB) |
+| `GET /api/weather?lat=...&lon=...&lang=...` | Live Open-Meteo forecast with Cyclone/Storm override, spray-window verdict, and localized `nextStep` (defaults to Hooghly, WB, `lang=bn`) |
 | `GET /api/memory/status` | Reports `{ configured: Boolean(process.env.GENIFFY_API_KEY) }` without exposing the API key |
 | `POST /api/memory/remember` | Consent-gated write of dated user-reported plot/crop/spray/cyclone facts via `remember()` |
 | `POST /api/memory/recall` | Calls `recall(userId, cue)` before advisory generation |
@@ -117,7 +117,7 @@ GENIFFY_API_KEY=your_key_here node --test tests/geniffy-ps04.test.js
 | `POST /api/whatsapp/simulate` | Local deterministic WhatsApp-style simulator |
 | `GET /api/whatsapp/info` | Simulator launcher status |
 
-Note: `/lib/memory.js` is strictly server-side and returns `404` if requested directly. The Service Worker (`sw.js`, cache `spray-sathi-v36-i18n-netfirst`) bypasses caching for `/api/weather` and `/api/memory/*`.
+Note: `/lib/memory.js` is strictly server-side and returns `404` if requested directly. The Service Worker (`sw.js`, cache `spray-sathi-v36-i18n-netfirst`) uses network-first with offline cache fallback for app code (`.js`/`.css`/`.html`/`.json`), keeps static media and offline MP3 cues cache-first, auto-updates via `controllerchange`, and bypasses caching for `/api/weather` and `/api/memory/*`.
 
 ## Optional server-side environment variables
 
@@ -143,7 +143,7 @@ Keep `.env` private. Never place API keys in browser code or commit `.env` to Gi
 - `lib/next-step.js` — Mandatory "One Timed Next Step" closing generator shared across UI, server weather, and tests
 - `lib/matcher.js`, `lib/safety-guard.js`, `lib/tank-mix.js`, `lib/resistance.js` — Deterministic matching, ban checks, WALES mixing order, and class-rotation logic
 - `lib/weather-service.js`, `lib/weather-advisory.js`, `js/weather.js` — Open-Meteo integration, cyclone/storm override, and offline caching
-- `lib/tts-normalizer.js`, `js/voice.js`, `js/audio-fx.js`, `sw.js` — Bengali/Hindi/English speech normalization, hands-free voice loop, and offline caching
+- `lib/tts-normalizer.js`, `js/voice.js`, `js/audio-fx.js`, `sw.js` — Bengali/Hindi/English speech normalization, hands-free voice loop, network-first app-code updates, and offline media/audio caching
 - `lib/whatsapp-bot.js` — Deterministic WhatsApp query router and message formatter
 - `tests/` — 15 test suites covering PS-04 Geniffy isolation, paddy leaf-spot math, cyclone verdicts, dosage math, safety red-teaming, mentor stress cases, localization, QR scanning, tank mixing, and WhatsApp parity
 
