@@ -57,8 +57,6 @@ All Geniffy SDK calls live in one strictly server-side module ([lib/memory.js](l
 - **Spaces:** One isolated space per farmer (`user_<sanitizedUserId>`) via `space_for(userId)` in [lib/memory.js](lib/memory.js); sessions never mix.
 - **Data:** Test or explicitly consented data only (consent toggle defaults to **OFF** on fresh sessions), visible memory inspection via `context()`, live `memories.correct()` updates, and full **"সব মুছে ফেলুন (Forget me)"** erasure via `forgetSpace()` (`POST /api/memory/forget`). Verified end-to-end in [tests/geniffy-ps04.test.js](tests/geniffy-ps04.test.js) (`remember` -> `sources.wait` -> `recall` -> `correct_memory` -> `forget`).
 
-> **Geniffy MCP Proof:** Add your MCP verification screenshot at `docs/geniffy-mcp-screenshot.png` and uncomment below if using Path 2 MCP verification:
-> `![Geniffy MCP Verification](docs/geniffy-mcp-screenshot.png)`
 
 ## Impact
 
