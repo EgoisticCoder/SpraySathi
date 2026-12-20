@@ -229,4 +229,5 @@ Never commit `.env`. Keep `GENIFFY_API_KEY` in server code and Vercel Environmen
 
 > **Safety & Limits:** Spray Sathi is decision-support software, not a pesticide label or diagnostic tool. Field-size estimates vary by regional unit (e.g., bigha), QR scans cannot authenticate genuine stock, and automated tests do not replace agronomy review. Always verify the printed label and call the **Kisan Call Centre (`1800-180-1551`)** or **`108`** in emergencies. Licensed under [MIT](LICENSE).
 
+Proofs are given as a screenshot in docs folder and it was previously made in scaler x wispr flow hackathon in this event I integrated geniffy enhanced voice and leaf disease detection added weather and finally increase the data and the stt and tts accuracy and made it as a pwa app and real human voices with the help of sarvam
 <p align="center">Built at <a href="https://www.buildathon.studio1hq.com">Buildathon 2026</a> by Studio1 · Memory by <a href="https://geniffy.com">Geniffy</a></p>
