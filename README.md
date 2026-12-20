@@ -26,7 +26,7 @@
 
 | | |
 | --- | --- |
-| Video (3 minutes) | `<Add your 3-minute walkthrough video link>` |
+| Video (3 minutes) | https://youtu.be/VmuTFSf1clE |
 | Live app | [spray-sathi.vercel.app](https://spray-sathi.vercel.app) · Audit & Day-1/Day-10 view: [spray-sathi.vercel.app/judge](https://spray-sathi.vercel.app/judge) |
 | Slides (PDF) | [docs/slides.pdf](docs/slides.pdf) |
 | Problem statement | PS-04 · Climate-Resilient Farm Advisory ([all statements](https://www.buildathon.studio1hq.com/problem-statements)) |
