@@ -208,7 +208,6 @@ export function renderShelfView({
             <span class="crop-ico-badge" aria-hidden="true">${c.icon}</span>
             <span class="crop-tile-labels">
               <strong>${esc(cropLabel(c.id))}</strong>
-              <small>${esc(c.bi)}</small>
             </span>
           </button>
         `).join('')}

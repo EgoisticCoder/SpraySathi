@@ -223,8 +223,8 @@ export function saveReminders(reminders) {
 
 export function defaultPlotProfile() {
   return {
-    plotName: 'জমি ১',
-    plotSize: '১ বিঘা',
+    plotName: '',
+    plotSize: '',
     crop: 'Paddy',
     sownDaysAgo: 40,
     cycloneHistory: '',
@@ -246,8 +246,8 @@ export function loadPlotProfileSync() {
   const raw = readLocal(KEYS.PLOT_PROFILE, null);
   if (raw && typeof raw === 'object') {
     return {
-      plotName: String(raw.plotName || 'জমি ১').slice(0, 60),
-      plotSize: String(raw.plotSize || '১ বিঘা').slice(0, 40),
+      plotName: String(raw.plotName || '').slice(0, 60),
+      plotSize: String(raw.plotSize || '').slice(0, 40),
       crop: String(raw.crop || 'Paddy').slice(0, 40),
       sownDaysAgo: Number.isFinite(Number(raw.sownDaysAgo)) && Number(raw.sownDaysAgo) >= 0 ? Math.round(Number(raw.sownDaysAgo)) : 40,
       cycloneHistory: String(raw.cycloneHistory || '').slice(0, 140),
@@ -260,8 +260,8 @@ export function loadPlotProfileSync() {
 export function savePlotProfile(profile) {
   const base = defaultPlotProfile();
   const clean = {
-    plotName: String(profile?.plotName ?? base.plotName).trim().slice(0, 60) || base.plotName,
-    plotSize: String(profile?.plotSize ?? base.plotSize).trim().slice(0, 40) || base.plotSize,
+    plotName: String(profile?.plotName ?? base.plotName).trim().slice(0, 60),
+    plotSize: String(profile?.plotSize ?? base.plotSize).trim().slice(0, 40),
     crop: String(profile?.crop ?? base.crop).trim().slice(0, 40) || base.crop,
     sownDaysAgo: Number.isFinite(Number(profile?.sownDaysAgo)) && Number(profile.sownDaysAgo) >= 0 ? Math.round(Number(profile.sownDaysAgo)) : base.sownDaysAgo,
     cycloneHistory: String(profile?.cycloneHistory ?? '').trim().slice(0, 140),

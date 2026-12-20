@@ -8,6 +8,7 @@
  *  4. Offline Cache (`spray_sathi_last_weather`) -> shows last real forecast clearly tagged Offline.
  */
 import { WEATHER_DISTRICTS, DEFAULT_WEATHER_COORDS } from '../lib/weather-service.js';
+import { evaluateSprayWindow } from '../lib/weather-advisory.js';
 
 export const WEATHER_CACHE_KEY = 'spray_sathi_last_weather';
 export const WEATHER_DISTRICT_KEY = 'spray_sathi_selected_district';
@@ -63,38 +64,30 @@ export function formatOfflineWeatherTime(iso) {
 export function toAdvisoryFromServerWeather(payload, offlineTag = '', lang = 'bn') {
   if (!payload || !payload.ok) return null;
   const isCyclone = Boolean(payload.cycloneRisk || payload.verdict === 'CYCLONE WARNING');
-  const light = payload.verdictLevel === 'red' || isCyclone ? 'RED' : payload.verdictLevel === 'amber' ? 'AMBER' : 'GREEN';
   const cur = payload.current || {};
-  const isWind = /wind|drift/i.test(String(payload.reason || ''));
-  const isRain = /rain|wash/i.test(String(payload.reason || ''));
-  const reasonCode = isCyclone
-    ? 'cyclone_storm_warning'
-    : light === 'RED'
-      ? (isWind ? 'wind_drift_hazard' : isRain ? 'rain_wash_off' : 'weather_block')
-      : payload.beeWarning
-        ? 'bee_pollinator_protection'
-        : light === 'AMBER'
-          ? 'heat_evaporation'
-          : 'clear_window';
-  const binaryDecision = light === 'RED' ? 'DO_NOT_SPRAY' : light === 'AMBER' ? 'CAUTION' : 'SPRAY_NOW';
-  const detailText = lang === 'bn' && payload.reasonBn ? payload.reasonBn : (payload.reason || payload.reasonBn || '');
-  return {
-    light,
-    status: payload.verdict || binaryDecision,
-    headline: `${payload.verdict || binaryDecision}${offlineTag ? ` · ${offlineTag}` : ''}`,
-    detail: detailText,
-    spokenAdvisory: isCyclone && payload.reasonBn ? payload.reasonBn : `${payload.verdict || binaryDecision}. ${detailText}`,
-    reasonCode,
-    cycloneRisk: isCyclone,
-    binaryDecision,
+  const rainProb = Number(cur.rainProbNext4h || 0);
+  const rainMm = Number(cur.rainMm || 0);
+  const wind = Number(cur.windKmh || 0);
+  const gusts = Number(cur.windGustsKmh || 0);
+  const evaluated = evaluateSprayWindow({
+    rainProbPercent: isCyclone ? Math.max(rainProb, 75) : rainProb,
+    rainMm: isCyclone ? Math.max(rainMm, 20) : rainMm,
+    windSpeedKmh: wind,
+    windGustsKmh: isCyclone ? Math.max(gusts, 35) : gusts,
     beeToxic: Boolean(payload.beeWarning),
-    rainProb: Number(cur.rainProbNext4h || 0),
-    rainMm: Number(cur.rainMm || 0),
-    wind: Number(cur.windKmh || 0),
-    gusts: Number(cur.windGustsKmh || 0),
+    localHour: payload.beeWarning ? 12 : 7,
+    lang
+  });
+  return {
+    ...evaluated,
+    status: payload.verdict || evaluated.status,
+    headline: `${evaluated.headline}${offlineTag ? ` · ${offlineTag}` : ''}`,
+    rainProb,
+    rainMm,
+    wind,
+    gusts,
     tempC: cur.tempC ?? null,
     humidity: cur.humidity ?? null,
-    nextStep: payload.nextStep || null,
     updatedAt: payload.updatedAt || null
   };
 }

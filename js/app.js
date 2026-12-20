@@ -1211,6 +1211,33 @@ function recentCard() {
     </article>`;
 }
 
+function displayPlotName(p, t = pack()) {
+  const raw = String(p?.plotName || '').trim();
+  if (!raw || (state.lang !== 'bn' && raw === 'জমি ১') || (state.lang === 'bn' && raw === 'Plot 1')) {
+    return t.defaultPlotName || 'Plot 1';
+  }
+  return raw;
+}
+
+function displayPlotSize(p, t = pack()) {
+  const raw = String(p?.plotSize || '').trim();
+  if (!raw || (state.lang !== 'bn' && raw === '১ বিঘা') || (state.lang === 'bn' && raw === '1 Bigha')) {
+    return t.defaultPlotSize || '1 Bigha';
+  }
+  return raw;
+}
+
+function displayPlotCyclone(p, t = pack()) {
+  const raw = String(p?.cycloneHistory || '').trim();
+  if (!raw) return '';
+  if (state.lang !== 'bn' && /নোনা জল জমেছিল|জল জমেছিল/.test(raw)) {
+    return /আমফান|Amphan|Yaas/i.test(raw)
+      ? (t.plotCycloneAmphanVal || raw)
+      : (t.plotCycloneRainVal || raw);
+  }
+  return raw;
+}
+
 function renderTrafficLightStrip(adv) {
   if (!adv) return '';
   const t = pack();
@@ -1218,7 +1245,7 @@ function renderTrafficLightStrip(adv) {
   const colorCls = isCyclone ? 'is-red is-cyclone' : adv.light === 'RED' ? 'is-red' : adv.light === 'AMBER' ? 'is-amber' : 'is-green';
   let barText = '';
   if (isCyclone) {
-    barText = `🌀 ${t.cycloneWarningText || CYCLONE_WARNING_BN}`;
+    barText = `🌀 ${t.weatherBarStopCyclone || t.cycloneWarningText || CYCLONE_WARNING_BN}`;
   } else if (adv.light === 'RED') {
     barText = adv.reasonCode === 'wind_drift_hazard'
       ? (t.weatherBarStopWind || '● DO NOT SPRAY · High wind risk')
@@ -1247,20 +1274,26 @@ function renderBinaryWeatherVerdict(adv, t) {
       ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
       : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>';
   const title = isCyclone
-    ? (t.cycloneBadge || 'ঘূর্ণিঝড় / ভারী বৃষ্টি সতর্কতা')
+    ? (t.cycloneBadge || 'Cyclone / Heavy Storm Warning')
     : isRed
       ? (t.weatherBinaryStopTitle || 'High Wind / Rain Risk — DO NOT SPRAY')
       : isBeeWait
         ? (t.weatherBinaryEveningTitle || 'Wait Until After 6 PM — Honeybee Safety')
         : (t.weatherBinarySafeTitle || 'Safe to Spray Today — SPRAY NOW');
   const why = isCyclone
-    ? (t.cycloneWarningText || CYCLONE_WARNING_BN)
+    ? (t.cycloneWarningText || adv.detail || '')
     : isRed
-      ? (t.weatherBinaryStopSub || 'Wait — your ₹600 spray may wash off in rain or drift away in wind.')
+      ? (t.weatherBinaryStopSub || adv.detail || '')
       : isBeeWait
-        ? (t.weatherBinaryEveningSub || 'This medicine harms bees during sunny hours — spray in the evening.')
-        : (t.weatherBinarySafeSub || 'Calm 4-hour window with low rain and wind risk.');
-  const tag = isCyclone ? '🌀 CYCLONE / STORM STOP' : isRed ? 'DO NOT SPRAY' : isBeeWait ? 'WAIT FOR EVENING' : 'SPRAY NOW';
+        ? (t.weatherBinaryEveningSub || adv.detail || '')
+        : (t.weatherBinarySafeSub || adv.detail || '');
+  const tag = isCyclone
+    ? (t.weatherTagCyclone || 'CYCLONE / STORM STOP')
+    : isRed
+      ? (t.weatherTagStop || 'DO NOT SPRAY')
+      : isBeeWait
+        ? (t.weatherTagEvening || 'WAIT FOR EVENING')
+        : (t.weatherTagSafe || 'SPRAY NOW');
   return `
     <article class="weather-binary-verdict ${cls}" role="status">
       <span class="weather-binary-tag ${cls}">${icon}${esc(tag)}</span>
@@ -1279,13 +1312,13 @@ function renderNextStepCard(step) {
       ? 'is-amber'
       : 'is-calm';
   return `
-    <footer class="next-step-card ${cls}" role="region" aria-label="${esc(step.nextStepLabel || t.nextStepTitle || 'পরবর্তী ধাপ')}">
+    <footer class="next-step-card ${cls}" role="region" aria-label="${esc(step.nextStepLabel || t.nextStepTitle || 'Next Step')}">
       <div class="next-step-row">
-        <span class="next-step-tag">➜ ${esc(step.nextStepLabel || t.nextStepTitle || 'পরবর্তী ধাপ')}</span>
+        <span class="next-step-tag">➜ ${esc(step.nextStepLabel || t.nextStepTitle || 'Next Step')}</span>
         <strong>${esc(step.action)}</strong>
       </div>
       <div class="next-step-row is-when">
-        <span class="next-step-tag">⏰ ${esc(step.whenLabel || t.nextStepWhenTitle || 'কখন করবেন')}</span>
+        <span class="next-step-tag">⏰ ${esc(step.whenLabel || t.nextStepWhenTitle || 'When')}</span>
         <span>${esc(step.when)}</span>
       </div>
     </footer>
@@ -1295,18 +1328,20 @@ function renderNextStepCard(step) {
 function renderMyPlotBar() {
   const t = pack();
   const p = state.plotProfile || Store.defaultPlotProfile();
-  const summary = `${p.plotName || 'জমি ১'} · ${p.plotSize || '১ বিঘা'} · ${cropLabel(p.crop || 'Paddy')} (${formatNumber(p.sownDaysAgo ?? 40)}d)`;
+  const cycloneText = displayPlotCyclone(p, t);
+  const daysSuffix = t.daysShort || 'd';
+  const summary = `${displayPlotName(p, t)} · ${displayPlotSize(p, t)} · ${cropLabel(p.crop || 'Paddy')} (${formatNumber(p.sownDaysAgo ?? 40)}${daysSuffix})`;
   return `
-    <div class="my-plot-bar" role="region" aria-label="${esc(t.myPlotTitle || 'আমার জমি')}">
+    <div class="my-plot-bar" role="region" aria-label="${esc(t.myPlotTitle || 'My Plot')}">
       <button class="my-plot-summary" data-act="openPlotSheet" type="button">
-        <span class="my-plot-badge">🌾 ${esc(t.myPlotTitle || 'আমার জমি')}</span>
+        <span class="my-plot-badge">🌾 ${esc(t.myPlotTitle || 'My Plot')}</span>
         <strong>${esc(summary)}</strong>
-        ${p.cycloneHistory ? `<span class="my-plot-cyclone">🌀 ${esc(p.cycloneHistory)}</span>` : ''}
+        ${cycloneText ? `<span class="my-plot-cyclone">🌀 ${esc(cycloneText)}</span>` : ''}
       </button>
       <div class="my-plot-actions">
-        <button class="my-plot-edit-btn" data-act="openPlotSheet" type="button">${esc(t.myPlotEditBtn || 'বদলান')}</button>
+        <button class="my-plot-edit-btn" data-act="openPlotSheet" type="button">${esc(t.myPlotEditBtn || 'Edit')}</button>
         <button class="my-plot-consent-pill ${state.memoryConsent ? 'is-on' : 'is-off'}" data-act="toggleMemoryConsent" role="switch" aria-checked="${state.memoryConsent}" type="button" title="${esc(t.consentLabel || 'Remember my farm')}">
-          ${state.memoryConsent ? '🧠 ON' : '🔒 OFF'}
+          ${state.memoryConsent ? `🧠 ${esc(t.consentOnPill || 'ON')}` : `🔒 ${esc(t.consentOffPill || 'OFF')}`}
         </button>
       </div>
     </div>
@@ -1319,17 +1354,17 @@ function renderDay10Card() {
   const t = pack();
   const nextStep = d.nextStep || buildTimedNextStep({ kind: 'day10_recall', lang: state.lang });
   return `
-    <aside class="day10-card" role="region" aria-label="${esc(t.day10BannerTitle || '১০ দিন পর ফিরে এসেছেন')}">
+    <aside class="day10-card" role="region" aria-label="${esc(t.day10BannerTitle || 'Day 10 Return')}">
       <div class="day10-head">
-        <span class="pill green">🔁 ${esc(t.day10BannerTitle || '১০ দিন পর ফিরে এসেছেন')}</span>
+        <span class="pill green">🔁 ${esc(t.day10BannerTitle || 'Day 10 Return')}</span>
         ${d.requestId ? `<code class="day10-rid">X-Request-ID: ${esc(d.requestId)}</code>` : ''}
       </div>
       ${d.briefingText ? `<p class="day10-recalled">${esc(d.briefingText)}</p>` : ''}
       <strong class="day10-question">${esc(d.prompt || t.day10Prompt || DAY10_RECALL_PROMPT_BN)}</strong>
       <div class="day10-btn-row">
-        <button class="btn primary day10-btn" data-act="day10Improved" type="button">${esc(t.day10ImprovedBtn || '✓ কমেছে')}</button>
-        <button class="btn ghost day10-btn is-warn" data-act="day10NotImproved" type="button">${esc(t.day10NotImprovedBtn || '⚠️ কমেনি')}</button>
-        <button class="btn ghost day10-btn" data-act="day10Correct" type="button">${esc(t.day10CorrectBtn || '✎ জমি/ফসল বদলেছে')}</button>
+        <button class="btn primary day10-btn" data-act="day10Improved" type="button">${esc(t.day10ImprovedBtn || '✓ Improved')}</button>
+        <button class="btn ghost day10-btn is-warn" data-act="day10NotImproved" type="button">${esc(t.day10NotImprovedBtn || '⚠️ Not improved')}</button>
+        <button class="btn ghost day10-btn" data-act="day10Correct" type="button">${esc(t.day10CorrectBtn || '✎ Correct Plot / Season')}</button>
       </div>
       ${renderNextStepCard(nextStep)}
     </aside>
@@ -1355,15 +1390,17 @@ function renderTrafficLightCard(adv) {
 }
 
 function renderFarmMemoryCard() {
+  const t = pack();
   const b = state.memoryBriefing;
   if (!b || b.empty) return '';
   const summary = b.summaryLine || b.briefingText || '';
   if (!summary) return '';
+  const cardTitle = t.memoryCardTitle || 'From Your Farm Memory';
   return `
-    <aside class="farm-memory-card" aria-label="From Your Farm Memory">
+    <aside class="farm-memory-card" aria-label="${esc(cardTitle)}">
       <div class="farm-memory-head">
-        <strong>From Your Farm Memory</strong>
-        <button class="farm-memory-dismiss" data-act="dismissMemoryCard" type="button" aria-label="Dismiss">✕</button>
+        <strong>${esc(cardTitle)}</strong>
+        <button class="farm-memory-dismiss" data-act="dismissMemoryCard" type="button" aria-label="${esc(t.close || 'Dismiss')}">✕</button>
       </div>
       <p>${esc(summary)}</p>
     </aside>
@@ -1389,10 +1426,10 @@ function idleView() {
         ${renderFarmMemoryCard()}
 
         <div class="home-example-chips ${state.offlineHighlight ? 'is-offline-highlighted' : ''}" role="group" aria-label="${esc(t.quickSamplesTitle || 'Example phrases')}">
-          <button class="home-chip is-ps04-primary" data-act="sampleUtterance" data-utterance="ধানের পাতায় দাগ দেখা যাচ্ছে (জমি ১, ৪০ দিন আগে বোনা)" type="button">${esc(t.homePaddyChip || '🌾 ধানের পাতায় দাগ (জমি ১, ৪০ দিন)')}</button>
-          <button class="home-chip" data-act="sampleUtterance" data-utterance="Aalu mein jhulsa ke liye Dithane 15 liter tank" type="button">${esc(t.homeChip1 || t.sample1)}</button>
-          <button class="home-chip" data-act="sampleUtterance" data-utterance="Chilli mein Confidor 15 liter tank" type="button">${esc(t.homeChip2 || t.sample2)}</button>
-          ${state.offlineHighlight ? `<button class="home-chip" data-act="navCrops" type="button">${esc(t.offlineHighlightCrops || '🌱 Pick Crop')}</button>` : ''}
+          <button class="home-chip is-ps04-primary" data-act="sampleUtterance" data-utterance="${esc(t.homePaddyUtterance || 'Which medicine for paddy leaf spot?')}" type="button">${esc(t.homePaddyChip || 'Paddy Leaf Spot')}</button>
+          <button class="home-chip" data-act="sampleUtterance" data-utterance="${esc(t.homeChip1Utterance || 'Potato late blight Dithane 15 liter tank')}" type="button">${esc(t.homeChip1 || t.sample1)}</button>
+          <button class="home-chip" data-act="sampleUtterance" data-utterance="${esc(t.homeChip2Utterance || 'Chilli Confidor 15 liter tank')}" type="button">${esc(t.homeChip2 || t.sample2)}</button>
+          ${state.offlineHighlight ? `<button class="home-chip" data-act="navCrops" type="button">${esc(t.offlineHighlightCrops || t.navCrops)}</button>` : ''}
         </div>
 
         ${!hasSecureBrowserContext() ? `<p class="warn-box">🔒 ${esc(t.secureContextHint)}</p>` : ''}
@@ -1695,9 +1732,9 @@ function safeView() {
           <summary class="field-scale-toggle">${esc(t.fieldScaleToggle || 'Scale for Field Size (Optional)')}</summary>
           <div class="field-scale-panel">
             <div class="field-scale-custom">
-              <label for="fieldAreaQuantity">Field area</label>
-              <input id="fieldAreaQuantity" type="number" inputmode="decimal" min="0.01" step="0.01" value="1" aria-label="Field area">
-              <select id="fieldAreaUnit" aria-label="Land area unit">
+              <label for="fieldAreaQuantity">${esc(t.fieldAreaLabel || 'Field area')}</label>
+              <input id="fieldAreaQuantity" type="number" inputmode="decimal" min="0.01" step="0.01" value="1" aria-label="${esc(t.fieldAreaLabel || 'Field area')}">
+              <select id="fieldAreaUnit" aria-label="${esc(t.fieldAreaUnitLabel || 'Land area unit')}">
                 ${FIELD_AREA_UNITS.map((areaUnit) => `<option value="${areaUnit.id}" data-hectares="${areaUnit.hectares}" ${areaUnit.id === 'acre' ? 'selected' : ''}>${esc(areaUnit.label)}</option>`).join('')}
               </select>
             </div>
@@ -1906,11 +1943,11 @@ function weatherView() {
         `}
         <div class="row-actions">
           <button class="btn primary" data-act="refreshWeather" type="button">${esc(t.weatherRefreshBtn || '🔄 Check Forecast')}</button>
-          <button class="btn ghost weather-cyclone-btn" data-act="simWeather" data-scenario="cyclone" type="button">${esc(t.cycloneSimBtn || '🌀 ঘূর্ণিঝড় (ডেমো)')}</button>
+          <button class="btn ghost weather-cyclone-btn" data-act="simWeather" data-scenario="cyclone" type="button">${esc(t.cycloneSimBtn || '🌀 Cyclone (Demo)')}</button>
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
         </div>
         <div class="weather-district-picker" role="group" aria-label="Choose district">
-          <button class="sample-chip ${state.weatherDistrictId === 'gps' ? 'is-selected' : ''}" data-act="pickWeatherDistrict" data-district="gps" type="button">Use My GPS</button>
+          <button class="sample-chip ${state.weatherDistrictId === 'gps' ? 'is-selected' : ''}" data-act="pickWeatherDistrict" data-district="gps" type="button">${esc(t.weatherUseGpsBtn || 'Use My GPS')}</button>
           ${WEATHER_DISTRICTS.map((d) => `
             <button class="sample-chip ${state.weatherDistrictId === d.id ? 'is-selected' : ''}" data-act="pickWeatherDistrict" data-district="${esc(d.id)}" type="button">${esc(d.label)}</button>
           `).join('')}
@@ -2059,7 +2096,7 @@ function renderLeafTriagePanel() {
               <strong>${esc(p.displayName)}</strong>
               <small>${esc(p.active_ingredient)} · ${esc(p.moa_group)}</small>
             </span>
-            <span class="leaf-gate-pill">Bottle Gate →</span>
+            <span class="leaf-gate-pill">${esc(t.bottleGateLabel || 'Bottle Gate →')}</span>
           </button>
         `).join('')}
       </div>
@@ -2401,16 +2438,26 @@ function pushMemoryLog(op, res) {
 }
 
 function buildLocalMemorySummary() {
+  const t = pack();
   const latest = state.diary.find((e) => e.status === 'safe');
   if (!latest) return '';
   let waitNote = '';
   if (latest.safeDateISO) {
     const daysLeft = Math.ceil((new Date(latest.safeDateISO).getTime() - Date.now()) / 86400000);
-    if (daysLeft > 0) waitNote = ` — ${daysLeft} day${daysLeft === 1 ? '' : 's'} left until safe harvest`;
-    else waitNote = ' — safe to harvest now';
+    if (daysLeft > 0) {
+      waitNote = fmt(t.memoryDaysLeftPattern || ' — {days} days left until safe harvest', { days: formatNumber(daysLeft) });
+    } else {
+      waitNote = t.memorySafeHarvestNow || ' — safe to harvest now';
+    }
   }
-  const tankText = latest.tank ? ` (${formatNumber(latest.tank)}L tank)` : '';
-  return `Last spray: ${latest.product} on ${cropLabel(latest.crop)}${tankText}${waitNote}. Using ${formatNumber(latest.tank || 15)}L tank again?`;
+  const tankText = latest.tank ? ` (${formatNumber(latest.tank)}${t.literShort || 'L'})` : '';
+  return fmt(t.memoryLastSprayPattern || 'Last spray: {product} on {crop}{tank}{wait}. Using {nextTank}L tank again?', {
+    product: latest.product,
+    crop: cropLabel(latest.crop),
+    tank: tankText,
+    wait: waitNote,
+    nextTank: formatNumber(latest.tank || 15)
+  });
 }
 
 async function rememberUserFact(userEventText, { title = 'Farmer Event', externalId = undefined, labels = undefined, date = new Date().toISOString() } = {}) {
@@ -2622,6 +2669,7 @@ function applyServerWeatherPayload(payload) {
   const advisory = toAdvisoryFromServerWeather(payload, payload.offlineTag || '', state.lang);
   const cur = payload.current || {};
   state.weatherOfflineTag = payload.offlineTag || '';
+  const defaultLoc = pack().defaultWeatherLocation || 'Hooghly, West Bengal';
   state.weatherState = {
     loading: false,
     temp: cur.tempC ?? null,
@@ -2631,7 +2679,7 @@ function applyServerWeatherPayload(payload) {
     gusts: Math.round(Number(cur.windGustsKmh || 0)),
     cycloneRisk: Boolean(payload.cycloneRisk || advisory?.cycloneRisk),
     humidity: cur.humidity ?? null,
-    locationName: `${payload.locationLabel || 'Hooghly, West Bengal'}${payload.offlineTag ? ` · ${payload.offlineTag}` : ''}`,
+    locationName: `${payload.locationLabel || defaultLoc}${payload.offlineTag ? ` · ${payload.offlineTag}` : ''}`,
     advisory,
     error: ''
   };
@@ -2677,7 +2725,7 @@ async function weatherCheck({ forceGps = false, districtId = null } = {}) {
   state.weatherState = {
     ...(state.weatherState || {}),
     loading: false,
-    error: 'Offline — connect once to cache local spray weather.'
+    error: pack().offlineWeatherCacheErr || 'Offline — connect once to cache local spray weather.'
   };
   render();
 }
@@ -2803,6 +2851,35 @@ function setLanguage(code, { speakChange = true, forceSpeak = false } = {}) {
     const pA = state.products.find((p) => p.id === state.mixProductA);
     const pB = state.products.find((p) => p.id === state.mixProductB);
     if (pA && pB) state.mixResult = checkTankMix(pA, pB, { crop: state.mixCrop || null, lang: safeCode });
+  }
+  if (state.agronomyReply?.nextStep) {
+    state.agronomyReply.nextStep = buildTimedNextStep({
+      kind: state.agronomyReply.nextStep.kind || 'safe',
+      lang: safeCode,
+      crop: state.slots.crop ? cropLabel(state.slots.crop) : '',
+      cycloneRisk: Boolean(state.weatherState?.cycloneRisk)
+    });
+  }
+  if (state.day10State?.active) {
+    const nextPack = pack();
+    const dKind = state.day10State.nextStep?.kind || 'day10_recall';
+    state.day10State.nextStep = buildTimedNextStep({
+      kind: dKind,
+      lang: safeCode,
+      crop: cropLabel(state.plotProfile?.crop || 'Paddy'),
+      phiDays: 21
+    });
+    if (dKind === 'day10_improved') state.day10State.prompt = nextPack.day10ImprovedMsg || nextPack.day10Prompt;
+    else if (dKind === 'day10_not_improved') state.day10State.prompt = nextPack.day10NotImprovedMsg || nextPack.day10Prompt;
+    else if (dKind === 'day10_corrected') state.day10State.prompt = fmt(nextPack.day10CorrectedMsg || nextPack.day10Prompt, { crop: cropLabel(state.plotProfile?.crop || 'Paddy') });
+    else state.day10State.prompt = nextPack.day10Prompt;
+    if (state.day10State.usedDefaultBriefing) {
+      state.day10State.briefingText = nextPack.day10DefaultBriefing || '';
+    }
+  }
+  if (state.memoryBriefing && !state.memoryBriefing.briefingText) {
+    const refreshed = buildLocalMemorySummary();
+    state.memoryBriefing.summaryLine = refreshed;
   }
   buildLangBar();
   syncInstallButtons();
@@ -4951,13 +5028,13 @@ function settingsSheet() {
 
         <div class="notify-card">
           <div>
-            <strong>🧠 ${esc(t.consentLabel || 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)')}</strong>
-            <p>${esc(state.memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to Geniffy.'))}</p>
+            <strong>🧠 ${esc(t.consentLabel || 'Remember my farm & sprays (test data only)')}</strong>
+            <p>${esc(state.memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to the server.'))}</p>
           </div>
           <button class="switch" data-act="toggleMemoryConsent" role="switch" aria-checked="${state.memoryConsent}" aria-label="${esc(t.consentShort || 'Memory Consent')}" type="button"><span></span></button>
         </div>
 
-        <button class="btn ghost" data-act="openPlotSheet" type="button">🌾 ${esc(t.myPlotTitle || 'আমার জমি')}</button>
+        <button class="btn ghost" data-act="openPlotSheet" type="button">🌾 ${esc(t.myPlotTitle || 'My Plot')}</button>
         <button class="btn ghost" data-act="notifyPanel" type="button">🔔 ${esc(t.reminders)}${dueCount ? ` (${dueCount})` : ''}</button>
         <button class="btn ghost" data-act="openOnboarding" type="button">⚙️ ${esc(t.editProfile)}</button>
         <button class="btn ghost" data-act="demoToggleFromSheet" type="button">⚡ ${esc(t.demoTitle)}</button>
@@ -4980,60 +5057,63 @@ function settingsSheet() {
 function plotSheet() {
   const t = pack();
   const p = state.plotProfile || Store.defaultPlotProfile();
+  const pName = displayPlotName(p, t);
+  const pSize = displayPlotSize(p, t);
+  const pCyclone = displayPlotCyclone(p, t);
   return `
     <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
     <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
       <div class="sheet-head">
-        <div><small>SPRAY SATHI · PS-04</small><h2 id="sheetTitle">🌾 ${esc(t.myPlotTitle || 'আমার জমি')}</h2></div>
+        <div><small>SPRAY SATHI</small><h2 id="sheetTitle">🌾 ${esc(t.myPlotTitle || 'My Plot')}</h2></div>
         <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
       <div class="sheet-body">
         <div class="notify-card">
           <div>
-            <strong>${esc(t.consentLabel || 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)')}</strong>
-            <p>${esc(state.memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to Geniffy.'))}</p>
+            <strong>${esc(t.consentLabel || 'Remember my farm & sprays (test data only)')}</strong>
+            <p>${esc(state.memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to the server.'))}</p>
           </div>
           <button class="switch" data-act="toggleMemoryConsent" role="switch" aria-checked="${state.memoryConsent}" aria-label="${esc(t.consentShort || 'Memory Consent')}" type="button"><span></span></button>
         </div>
 
         <label class="plot-field-label">
-          <span>${esc(t.myPlotNameSizeLbl || 'জমির নাম ও মাপ')}</span>
-          <input id="plotNameInput" type="text" maxlength="60" value="${esc(p.plotName || 'জমি ১')}" placeholder="জমি ১ / Plot 1" />
-          <input id="plotSizeInput" type="text" maxlength="40" value="${esc(p.plotSize || '১ বিঘা')}" placeholder="১ বিঘা / 1 Bigha" />
+          <span>${esc(t.myPlotNameSizeLbl || 'Plot Name & Size')}</span>
+          <input id="plotNameInput" type="text" maxlength="60" value="${esc(pName)}" placeholder="${esc(t.plotNamePlaceholder || 'Plot 1')}" />
+          <input id="plotSizeInput" type="text" maxlength="40" value="${esc(pSize)}" placeholder="${esc(t.plotSizePlaceholder || '1 Bigha')}" />
         </label>
 
-        <div class="plot-chip-grid" role="group" aria-label="Quick plot size">
-          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="১ বিঘা" type="button">১ বিঘা</button>
-          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="২ বিঘা" type="button">২ বিঘা</button>
-          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="1 Acre" type="button">1 Acre</button>
+        <div class="plot-chip-grid" role="group" aria-label="${esc(t.myPlotNameSizeLbl || 'Plot Name & Size')}">
+          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="${esc(t.plotSize1Bigha || '1 Bigha')}" type="button">${esc(t.plotSize1Bigha || '1 Bigha')}</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="${esc(t.plotSize2Bigha || '2 Bigha')}" type="button">${esc(t.plotSize2Bigha || '2 Bigha')}</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="${esc(t.plotSize1Acre || '1 Acre')}" type="button">${esc(t.plotSize1Acre || '1 Acre')}</button>
         </div>
 
         <label class="plot-field-label">
-          <span>${esc(t.myPlotCropSownLbl || 'ফসল ও বোনার দিন')}</span>
+          <span>${esc(t.myPlotCropSownLbl || 'Crop & Sowing Date')}</span>
           <select id="plotCropSelect">${slotCropOptionsHtml(p.crop || 'Paddy')}</select>
           <input id="plotSownInput" type="number" min="0" max="365" value="${esc(p.sownDaysAgo ?? 40)}" placeholder="40" />
         </label>
 
-        <div class="plot-chip-grid" role="group" aria-label="Quick sowing days">
-          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="25" type="button">২৫ দিন</button>
-          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="40" type="button">৪০ দিন</button>
-          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="60" type="button">৬০ দিন</button>
+        <div class="plot-chip-grid" role="group" aria-label="${esc(t.myPlotCropSownLbl || 'Crop & Sowing Date')}">
+          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="25" type="button">${esc(fmt(t.plotDaysPattern || '{days} days', { days: formatNumber(25) }))}</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="40" type="button">${esc(fmt(t.plotDaysPattern || '{days} days', { days: formatNumber(40) }))}</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="60" type="button">${esc(fmt(t.plotDaysPattern || '{days} days', { days: formatNumber(60) }))}</button>
         </div>
 
         <label class="plot-field-label">
-          <span>${esc(t.myPlotCycloneLbl || 'ঘূর্ণিঝড় / বন্যার ক্ষতি')}</span>
-          <input id="plotCycloneInput" type="text" maxlength="140" value="${esc(p.cycloneHistory || '')}" placeholder="Amphan / Yaas নোনা জল জমেছিল" />
+          <span>${esc(t.myPlotCycloneLbl || 'Past Cyclone / Flood Damage')}</span>
+          <input id="plotCycloneInput" type="text" maxlength="140" value="${esc(pCyclone)}" placeholder="${esc(t.plotCyclonePlaceholder || 'Cyclone saltwater flooding')}" />
         </label>
 
-        <div class="plot-chip-grid" role="group" aria-label="Quick storm history">
-          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="Amphan/Yaas নোনা জল জমেছিল" type="button">🌀 Amphan/Yaas</button>
-          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="ভারী বৃষ্টিতে জল জমেছিল" type="button">🌧️ জল জমেছিল</button>
-          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="" type="button">✓ ক্ষতি নেই</button>
+        <div class="plot-chip-grid" role="group" aria-label="${esc(t.myPlotCycloneLbl || 'Past Cyclone / Flood Damage')}">
+          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="${esc(t.plotCycloneAmphanVal || 'Cyclone saltwater flooding')}" type="button">${esc(t.plotCycloneAmphanLabel || '🌀 Cyclone flooding')}</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="${esc(t.plotCycloneRainVal || 'Heavy rain waterlogging')}" type="button">${esc(t.plotCycloneRainLabel || '🌧️ Waterlogging')}</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="" type="button">${esc(t.plotCycloneNoneLabel || '✓ No damage')}</button>
         </div>
 
         <div class="plot-sheet-actions">
-          <button class="btn ghost" data-act="plotVoiceFill" type="button">${esc(t.myPlotVoiceBtn || '🎤 বলুন')}</button>
-          <button class="btn primary" data-act="savePlotForm" type="button">💾 ${esc(t.myPlotSaveBtn || 'জমি সেভ করুন')}</button>
+          <button class="btn ghost" data-act="plotVoiceFill" type="button">${esc(t.myPlotVoiceBtn || '🎤 Speak')}</button>
+          <button class="btn primary" data-act="savePlotForm" type="button">💾 ${esc(t.myPlotSaveBtn || 'Save Plot')}</button>
         </div>
       </div>
     </section>`;
@@ -5474,8 +5554,8 @@ function bindEvents() {
         render();
         if (state.sheet) renderSheet();
         showToast(state.memoryConsent
-          ? (pack().consentOnNote || 'Memory consent ON (test data only).')
-          : (pack().consentOffNote || 'Memory consent OFF — nothing sent to Geniffy.'), 3200);
+          ? (pack().consentToggleOnToast || pack().consentOnNote || 'Memory consent ON (test data only).')
+          : (pack().consentToggleOffToast || pack().consentOffNote || 'Memory consent OFF — nothing will be sent.'), 3200);
         break;
       }
       case 'openPlotSheet':
@@ -5497,9 +5577,10 @@ function bindEvents() {
         break;
       }
       case 'plotVoiceFill': {
+        const t = pack();
         closeSheet();
         startListening({
-          question: pack().myPlotCycloneLbl || 'Speak your plot, crop, sowing days, or past cyclone damage.',
+          question: t.plotVoicePrompt || t.myPlotCycloneLbl || 'Speak your plot, crop, sowing days, or past cyclone damage.',
           onTranscript: async (spoken) => {
             const text = String(spoken || '').trim();
             if (!text) return;
@@ -5510,7 +5591,7 @@ function bindEvents() {
               cycloneHistory: /ঝড়|বন্যা|cyclone|flood|amphan|yaas|জল|rain/i.test(text) ? text.slice(0, 120) : (state.plotProfile?.cycloneHistory || '')
             });
             state.plotProfile = updated;
-            await rememberUserFact(`Plot update (${updated.plotName}, ${updated.plotSize}): ${text}`, {
+            await rememberUserFact(`Plot update (${updated.plotName || 'Plot 1'}, ${updated.plotSize || '1 Bigha'}): ${text}`, {
               title: 'Plot Voice Update',
               labels: ['plot', 'voice']
             });
@@ -5523,8 +5604,9 @@ function bindEvents() {
         break;
       }
       case 'savePlotForm': {
-        const plotName = document.getElementById('plotNameInput')?.value || state.plotProfile?.plotName || 'জমি ১';
-        const plotSize = document.getElementById('plotSizeInput')?.value || state.plotProfile?.plotSize || '১ বিঘা';
+        const t = pack();
+        const plotName = document.getElementById('plotNameInput')?.value || displayPlotName(state.plotProfile, t);
+        const plotSize = document.getElementById('plotSizeInput')?.value || displayPlotSize(state.plotProfile, t);
         const crop = document.getElementById('plotCropSelect')?.value || state.plotProfile?.crop || 'Paddy';
         const sownDaysAgo = Number(document.getElementById('plotSownInput')?.value ?? 40);
         const cycloneHistory = document.getElementById('plotCycloneInput')?.value || '';
@@ -5537,7 +5619,9 @@ function bindEvents() {
           const note = `Farmer plot saved: ${savedPlot.plotName} (${savedPlot.plotSize}), crop ${savedPlot.crop}, sown ${savedPlot.sownDaysAgo} days ago${savedPlot.cycloneHistory ? `, past cyclone/flood damage: ${savedPlot.cycloneHistory}` : ''}.`;
           await rememberUserFact(note, { title: 'My Plot Profile', labels: ['plot', savedPlot.crop.toLowerCase()] });
         }
-        showToast(state.memoryConsent ? 'Plot saved & synced to Farm Memory.' : 'Plot saved locally (Memory consent OFF).', 3500);
+        showToast(state.memoryConsent
+          ? (t.plotSavedSyncedToast || 'Plot saved & synced to Farm Memory.')
+          : (t.plotSavedLocalToast || 'Plot saved locally (Memory consent OFF).'), 3500);
         break;
       }
       case 'showMemoryContext':
@@ -5547,26 +5631,27 @@ function bindEvents() {
         await forgetFarmMemory();
         break;
       case 'judgeDay1Paddy': {
-        setLanguage('bn', { speakChange: false });
+        const t = pack();
         state.memoryConsent = Store.saveMemoryConsent(true);
         const savedPlot = Store.savePlotProfile({
-          plotName: 'জমি ১',
-          plotSize: '১ বিঘা',
+          plotName: t.defaultPlotName || 'Plot 1',
+          plotSize: t.defaultPlotSize || '1 Bigha',
           crop: 'Paddy',
           sownDaysAgo: 40,
-          cycloneHistory: 'Amphan/Yaas নোনা জল জমেছিল'
+          cycloneHistory: t.plotCycloneAmphanVal || 'Amphan/Yaas saltwater flooding'
         });
         state.plotProfile = savedPlot;
-        const day1Utterance = 'ধানের পাতায় দাগ দেখা যাচ্ছে (জমি ১, ৪০ দিন আগে বোনা)';
-        const day1Note = `Date: ${new Date().toISOString().slice(0, 10)}. Plot: জমি ১ (১ বিঘা), Aman Paddy sown 40 days ago (past cyclone/flood: Amphan/Yaas নোনা জল জমেছিল). Symptom: ধানের পাতায় দাগ দেখা যাচ্ছে (Paddy Leaf Spot).`;
+        const day1Utterance = t.homePaddyUtterance || 'Which medicine for paddy leaf spot?';
+        const day1Note = `Date: ${new Date().toISOString().slice(0, 10)}. Plot: ${savedPlot.plotName} (${savedPlot.plotSize}), Paddy sown 40 days ago (past cyclone/flood: ${savedPlot.cycloneHistory}). Symptom: Paddy leaf spot.`;
         await rememberUserFact(day1Note, { title: 'PS-04 Day 1 — Paddy Leaf Spot', labels: ['ps04', 'paddy', 'day1'] });
         state.day10State = null;
         state.activeTab = 'home';
-        handleUtterance(day1Utterance, { fromMic: false, demo: 'ps04-day1', providerName: 'PS-04 Day 1 Demo (bn-IN)' });
+        handleUtterance(day1Utterance, { fromMic: false, demo: 'ps04-day1', providerName: 'PS-04 Day 1 Demo' });
         pulseAndScrollJudgeXray();
         break;
       }
       case 'judgeDay10Return': {
+        const t = pack();
         invalidate();
         stopAudioInput();
         closeCamera();
@@ -5578,11 +5663,13 @@ function bindEvents() {
         state.agronomyReply = null;
         state.recommendedProducts = [];
         const recalled = await loadFarmMemoryBriefing({ currentQuery: 'Paddy leaf spot Day 1 spray plot history', crop: 'Paddy' });
-        const promptText = pack().day10Prompt || DAY10_RECALL_PROMPT_BN;
+        const promptText = t.day10Prompt || DAY10_RECALL_PROMPT_BN;
         const step = buildTimedNextStep({ kind: 'day10_recall', lang: state.lang, crop: cropLabel('Paddy') });
+        const hasRecalled = Boolean(recalled?.briefingText || recalled?.summaryLine);
         state.day10State = {
           active: true,
-          briefingText: recalled?.briefingText || recalled?.summaryLine || 'জমি ১ · ১ বিঘা · আমন ধান (৪০ দিন আগে বোনা) — ডাইথেন এম-৪৫ / বিম স্প্রে করা হয়েছিল।',
+          briefingText: hasRecalled ? (recalled.briefingText || recalled.summaryLine) : (t.day10DefaultBriefing || ''),
+          usedDefaultBriefing: !hasRecalled,
           requestId: recalled?.requestId || '',
           prompt: promptText,
           nextStep: step
@@ -5595,15 +5682,16 @@ function bindEvents() {
         break;
       }
       case 'day10Improved': {
+        const t = pack();
         const nextStep = buildTimedNextStep({ kind: 'day10_improved', lang: state.lang, crop: cropLabel('Paddy'), phiDays: 21 });
-        await rememberUserFact(`Day 10 follow-up (${new Date().toISOString().slice(0, 10)}): Paddy leaf spot on ${state.plotProfile?.plotName || 'জমি ১'} improved after spray.`, {
+        await rememberUserFact(`Day 10 follow-up (${new Date().toISOString().slice(0, 10)}): Paddy leaf spot on ${state.plotProfile?.plotName || 'Plot 1'} improved after spray.`, {
           title: 'Day 10 Outcome — Improved',
           labels: ['ps04', 'day10', 'improved']
         });
         state.day10State = {
           ...(state.day10State || {}),
           active: true,
-          prompt: '✓ পাতার দাগ কমেছে — তথ্যটি মনে রাখা হয়েছে।',
+          prompt: t.day10ImprovedMsg || t.day10ImprovedBtn || 'Improved',
           nextStep
         };
         render();
@@ -5611,6 +5699,7 @@ function bindEvents() {
         break;
       }
       case 'day10NotImproved': {
+        const t = pack();
         const altProd = state.products.find((p) => p.id === 'tricyclazole_75_wp');
         const nextStep = buildTimedNextStep({
           kind: 'day10_not_improved',
@@ -5618,14 +5707,14 @@ function bindEvents() {
           crop: cropLabel('Paddy'),
           altBrand: altProd ? brandHeadline(altProd) : 'Beam / Baan'
         });
-        await rememberUserFact(`Day 10 follow-up (${new Date().toISOString().slice(0, 10)}): Paddy leaf spot on ${state.plotProfile?.plotName || 'জমি ১'} did NOT improve. Avoid repeating same chemical group.`, {
+        await rememberUserFact(`Day 10 follow-up (${new Date().toISOString().slice(0, 10)}): Paddy leaf spot on ${state.plotProfile?.plotName || 'Plot 1'} did NOT improve. Avoid repeating same chemical group.`, {
           title: 'Day 10 Outcome — Not Improved',
           labels: ['ps04', 'day10', 'not-improved']
         });
         state.day10State = {
           ...(state.day10State || {}),
           active: true,
-          prompt: '⚠️ দাগ কমেনি — একই গ্রুপের ওষুধ আর দেবেন না।',
+          prompt: t.day10NotImprovedMsg || t.day10NotImprovedBtn || 'Not improved',
           nextStep
         };
         render();
@@ -5633,6 +5722,7 @@ function bindEvents() {
         break;
       }
       case 'day10Correct': {
+        const t = pack();
         const targetEntry = state.diary.find((e) => e.status === 'safe');
         const updatedPlot = Store.savePlotProfile({
           ...state.plotProfile,
@@ -5641,7 +5731,7 @@ function bindEvents() {
         state.plotProfile = updatedPlot;
         if (targetEntry) {
           await correctDiaryEntryMemory(targetEntry, {
-            newFact: `Plot ${updatedPlot.plotName} updated crop to ${updatedPlot.crop} on Day 10 follow-up.`,
+            newFact: `Plot ${updatedPlot.plotName || 'Plot 1'} updated crop to ${updatedPlot.crop} on Day 10 follow-up.`,
             reason: 'Farmer corrected plot/season on Day 10',
             updatedPatch: { crop: updatedPlot.crop }
           });
@@ -5652,8 +5742,8 @@ function bindEvents() {
             body: JSON.stringify({
               userId: state.farmerId,
               consent: true,
-              memoryIdOrOldFact: `Plot ${updatedPlot.plotName} crop`,
-              correctedText: `Updated plot ${updatedPlot.plotName} crop/season to ${updatedPlot.crop}.`
+              memoryIdOrOldFact: `Plot ${updatedPlot.plotName || 'Plot 1'} crop`,
+              correctedText: `Updated plot ${updatedPlot.plotName || 'Plot 1'} crop/season to ${updatedPlot.crop}.`
             }),
             signal: AbortSignal.timeout(4500)
           }).catch(() => {});
@@ -5662,7 +5752,7 @@ function bindEvents() {
         state.day10State = {
           ...(state.day10State || {}),
           active: true,
-          prompt: `✎ জমি ও ফসল আপডেট হয়েছে (${cropLabel(updatedPlot.crop)})।`,
+          prompt: fmt(t.day10CorrectedMsg || 'Plot and crop updated ({crop}).', { crop: cropLabel(updatedPlot.crop) }),
           nextStep
         };
         render();
@@ -5670,18 +5760,20 @@ function bindEvents() {
         break;
       }
       case 'cancelDiaryEntry': {
+        const t = pack();
         const targetEntry = state.diary.find((e) => e.id === target.dataset.id);
         if (targetEntry) {
           correctDiaryEntryMemory(targetEntry, {
             newFact: `Spray cancelled due to rain for ${targetEntry.product} on ${targetEntry.crop}`,
             reason: 'Farmer marked cancelled due to rain',
-            updatedPatch: { status: 'cancelled', cancelReason: 'Cancelled — rain / plan changed' }
+            updatedPatch: { status: 'cancelled', cancelReason: t.diaryCancelReason || 'Cancelled — rain / plan changed' }
           });
-          showToast('Updated & synced correction to Farm Memory.');
+          showToast(t.diaryUpdatedToast || 'Updated & synced correction to Farm Memory.');
         }
         break;
       }
       case 'changeDiaryCrop': {
+        const t = pack();
         const targetEntry = state.diary.find((e) => e.id === target.dataset.id);
         if (targetEntry) {
           const nextCrop = targetEntry.crop === 'Potato' ? 'Tomato' : targetEntry.crop === 'Tomato' ? 'Chilli' : 'Potato';
@@ -5690,7 +5782,7 @@ function bindEvents() {
             reason: 'Farmer changed crop/season',
             updatedPatch: { crop: nextCrop }
           });
-          showToast(`Updated crop to ${cropLabel(nextCrop)}.`);
+          showToast(fmt(t.diaryCropUpdatedToast || 'Updated crop to {crop}.', { crop: cropLabel(nextCrop) }));
         }
         break;
       }
@@ -5701,7 +5793,7 @@ function bindEvents() {
         state.day10State = null;
         state.memoryLogs = [];
         renderJudgePanel();
-        showToast(`Switched demo farmer: ${state.farmerId}`);
+        showToast(fmt(pack().switchedFarmerToast || 'Switched demo farmer: {id}', { id: state.farmerId }));
         break;
       }
       case 'judgeMemoryDemo': {
@@ -5719,6 +5811,7 @@ function bindEvents() {
         startWeatherPlaceVoiceSearch();
         break;
       case 'simWeather': {
+        const t = pack();
         const scenario = target.dataset.scenario;
         const presets = {
           calm: { rainProb: 8, rain: 0, wind: 6, gusts: 10, beeToxic: false, hour: 9 },
@@ -5745,7 +5838,7 @@ function bindEvents() {
           wind: p.wind,
           gusts: p.gusts,
           cycloneRisk: Boolean(advisory.cycloneRisk),
-          locationName: scenario === 'cyclone' ? 'Sundarbans, West Bengal (Demo Storm)' : (state.weatherState?.locationName || 'Hooghly, West Bengal'),
+          locationName: scenario === 'cyclone' ? (t.cycloneDemoLocation || 'Sundarbans, West Bengal') : (state.weatherState?.locationName || t.defaultWeatherLocation || 'Hooghly, West Bengal'),
           advisory,
           error: ''
         };

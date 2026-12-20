@@ -83,11 +83,11 @@ export function renderDiaryEntryCard(entry, { strings, cropLabel, dateLabel, tot
   const detail = isBanned
     ? t.blockedLog
     : isCancelled
-      ? (entry.cancelReason || 'Cancelled — weather/plan changed')
+      ? (entry.cancelReason || t.diaryCancelReason || 'Cancelled — weather/plan changed')
       : `${totalLabel(entry)} · ${t.safeHarvest}: ${date}`;
   const syncLabel = entry.memorySynced === true
-    ? 'Synced to Farm Memory'
-    : 'Saved Locally';
+    ? (t.memorySyncedBadge || 'Synced to Farm Memory')
+    : (t.memorySavedLocalBadge || 'Saved Locally');
 
   return `
     <article class="diary-entry ${isBanned ? 'is-banned' : ''} ${isCancelled ? 'is-cancelled' : ''}">
@@ -104,10 +104,10 @@ export function renderDiaryEntryCard(entry, { strings, cropLabel, dateLabel, tot
         <span class="diary-metric-sub">${esc(detail)}</span>
         ${!isBanned ? `
           <details class="diary-correct-details">
-            <summary class="diary-correct-toggle">Update / Correct Entry</summary>
+            <summary class="diary-correct-toggle">${esc(t.diaryCorrectToggle || 'Update / Correct Entry')}</summary>
             <div class="diary-correct-actions">
-              ${!isCancelled ? `<button class="diary-mini-action" data-act="cancelDiaryEntry" data-id="${esc(entry.id)}" type="button">Mark Cancelled (Rain)</button>` : ''}
-              <button class="diary-mini-action" data-act="changeDiaryCrop" data-id="${esc(entry.id)}" type="button">Change Crop / Season</button>
+              ${!isCancelled ? `<button class="diary-mini-action" data-act="cancelDiaryEntry" data-id="${esc(entry.id)}" type="button">${esc(t.diaryCancelRainBtn || 'Mark Cancelled (Rain)')}</button>` : ''}
+              <button class="diary-mini-action" data-act="changeDiaryCrop" data-id="${esc(entry.id)}" type="button">${esc(t.diaryChangeCropBtn || 'Change Crop / Season')}</button>
             </div>
           </details>
         ` : ''}
@@ -201,8 +201,8 @@ export function renderDiaryView({
   const t = strings;
   const hasSynced = diary.some((e) => e.memorySynced === true);
   const syncBadgeText = memoryOnline && (memoryConfigured || hasSynced)
-    ? 'Synced to Farm Memory'
-    : 'Saved Locally';
+    ? (t.memorySyncedBadge || 'Synced to Farm Memory')
+    : (t.memorySavedLocalBadge || 'Saved Locally');
   const contextText = memoryContext?.context || '';
   const contextRid = memoryContext?.requestId || '';
   return `
@@ -217,14 +217,14 @@ export function renderDiaryView({
       <aside class="memory-controls-card" aria-label="${esc(t.consentLabel || 'Memory Consent')}">
         <div class="memory-consent-row">
           <div>
-            <strong>${esc(t.consentLabel || 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)')}</strong>
-            <small>${esc(memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to Geniffy.'))}</small>
+            <strong>${esc(t.consentLabel || 'Remember my farm & sprays (test data only)')}</strong>
+            <small>${esc(memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to the server.'))}</small>
           </div>
           <button class="switch" data-act="toggleMemoryConsent" role="switch" aria-checked="${memoryConsent}" aria-label="${esc(t.consentShort || 'Memory Consent')}" type="button"><span></span></button>
         </div>
         <div class="memory-action-row">
-          <button class="btn ghost memory-action-btn" data-act="showMemoryContext" type="button">🧠 ${esc(t.whatRememberBtn || 'কী মনে আছে? (What do you remember?)')}</button>
-          <button class="btn ghost memory-action-btn is-forget" data-act="forgetMemory" type="button">🗑️ ${esc(t.forgetMeBtn || 'সব মুছে ফেলুন (Forget me)')}</button>
+          <button class="btn ghost memory-action-btn" data-act="showMemoryContext" type="button">🧠 ${esc(t.whatRememberBtn || 'What do you remember?')}</button>
+          <button class="btn ghost memory-action-btn is-forget" data-act="forgetMemory" type="button">🗑️ ${esc(t.forgetMeBtn || 'Forget me')}</button>
         </div>
         ${memoryContext ? `
           <div class="memory-context-box" role="status">

@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v34-ps04';
+const VERSION = 'spray-sathi-v35-i18n';
 const TTS_CACHE = 'spray-sathi-tts-v2';
 const SHELL = [
   './',

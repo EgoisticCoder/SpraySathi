@@ -4,9 +4,9 @@
   "banned_guards": 5,
   "crop_conditional_products": 11,
   "tank_mix_rules": 42,
-  "safety_tests_passing": 98,
-  "safety_tests_total": 98,
+  "safety_tests_passing": 99,
+  "safety_tests_total": 99,
   "safety_tests_skipped": 1,
   "zero_llm_dosage_math": true,
-  "last_verified_iso": "2026-12-20T12:39:33.600Z"
+  "last_verified_iso": "2026-12-20T13:07:19.934Z"
 }
