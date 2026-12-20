@@ -27,7 +27,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AUDIO_DIR = path.join(root, 'assets', 'offline-tts');
 const MANIFEST_PATH = path.join(root, 'data', 'offline-audio-manifest.json');
 const MAX_TOTAL_BYTES = 1_200_000; // Strictly < 1.2 MB total offline audio budget
-const TARGET_LANGS = ['hi', 'hinglish', 'en'];
+const TARGET_LANGS = ['bn', 'hi', 'hinglish', 'en'];
 
 const PRIORITY_PRODUCT_CONFIGS = [
   { id: 'mancozeb_75_wp', crop: 'Potato', tank: 15 },
@@ -169,6 +169,28 @@ export async function buildWarmTargets() {
       pushTarget('demo_3_banned', 'demo', lang, fmt(t.bannedSay, { product: simpleBrand(paraquat, lang) }));
     }
     pushTarget('demo_4_diary', 'demo', lang, t.diarySaved);
+
+    // 2B. PS-04 Bengali climate-resilient paddy & cyclone cues
+    if (lang === 'bn') {
+      pushTarget(
+        'ps04_paddy_leaf_spot',
+        'demo',
+        'bn',
+        'ধানের পাতায় দাগের জন্য যাচাইকৃত ওষুধ ডাইথেন M-45 বা বিম দেখুন। ১৫ লিটার ট্যাংকে ডাইথেন ৩০ গ্রাম বা ৩ ঢাকনা। পরবর্তী ধাপ: আগামীকাল সকাল ৮টার আগে স্প্রে করুন; ১০ দিন পর পাতা আবার দেখুন।'
+      );
+      pushTarget(
+        'ps04_day10_recall',
+        'core_ui',
+        'bn',
+        '১০ দিন আগে ধানে স্প্রে করেছিলেন — পাতার দাগ কি কমেছে?'
+      );
+      pushTarget(
+        'ps04_cyclone_warning',
+        'core_ui',
+        'bn',
+        'ঘূর্ণিঝড়/ভারী বৃষ্টির সতর্কতা — এখন স্প্রে করবেন না। আজ বিকেলের মধ্যে জমির নিকাশি নালা পরিষ্কার করুন।'
+      );
+    }
 
     // 3. Top verified products: confirmation gate / ban speech / signature dose clips
     for (const item of PRIORITY_PRODUCT_CONFIGS) {

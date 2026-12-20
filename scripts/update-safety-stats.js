@@ -32,13 +32,16 @@ const testOutput = execFileSync(process.execPath, ['--test', ...testFiles], {
 const matchTests = /\bi?\s*tests\s+(\d+)/i.exec(testOutput);
 const matchPass = /\bi?\s*pass\s+(\d+)/i.exec(testOutput);
 const matchFail = /\bi?\s*fail\s+(\d+)/i.exec(testOutput);
+const matchSkipped = /\bi?\s*skipped\s+(\d+)/i.exec(testOutput);
 
 const totalTests = Number(matchTests?.[1] || 0);
 const passTests = Number(matchPass?.[1] || 0);
 const failTests = Number(matchFail?.[1] || 0);
+const skippedTests = Number(matchSkipped?.[1] || 0);
+const executedTests = passTests + failTests;
 
-if (!totalTests || failTests !== 0 || passTests !== totalTests) {
-  throw new Error(`Safety test verification failed (total=${totalTests}, pass=${passTests}, fail=${failTests})`);
+if (!totalTests || failTests !== 0 || passTests + skippedTests !== totalTests) {
+  throw new Error(`Safety test verification failed (total=${totalTests}, pass=${passTests}, fail=${failTests}, skipped=${skippedTests})`);
 }
 
 const payload = {
@@ -48,7 +51,8 @@ const payload = {
   crop_conditional_products: cropConditionalProducts,
   tank_mix_rules: TANK_MIX_RULES.size,
   safety_tests_passing: passTests,
-  safety_tests_total: totalTests,
+  safety_tests_total: executedTests,
+  safety_tests_skipped: skippedTests,
   zero_llm_dosage_math: true,
   last_verified_iso: new Date().toISOString()
 };

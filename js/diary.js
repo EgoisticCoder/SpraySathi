@@ -189,6 +189,8 @@ export function renderDiaryView({
   notifEnabled = false,
   memoryConfigured = false,
   memoryOnline = true,
+  memoryConsent = false,
+  memoryContext = null,
   strings,
   cropLabel,
   dateLabel,
@@ -201,6 +203,8 @@ export function renderDiaryView({
   const syncBadgeText = memoryOnline && (memoryConfigured || hasSynced)
     ? 'Synced to Farm Memory'
     : 'Saved Locally';
+  const contextText = memoryContext?.context || '';
+  const contextRid = memoryContext?.requestId || '';
   return `
     <section class="diary-page">
       <div class="diary-head">
@@ -209,6 +213,30 @@ export function renderDiaryView({
         <button class="icon-btn" data-act="notifyPanel" aria-label="${esc(t.reminders)}" title="${esc(t.reminders)}" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg></button>
         <button class="icon-btn" data-act="new" aria-label="${esc(t.close)}" type="button">✕</button>
       </div>
+
+      <aside class="memory-controls-card" aria-label="${esc(t.consentLabel || 'Memory Consent')}">
+        <div class="memory-consent-row">
+          <div>
+            <strong>${esc(t.consentLabel || 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)')}</strong>
+            <small>${esc(memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to Geniffy.'))}</small>
+          </div>
+          <button class="switch" data-act="toggleMemoryConsent" role="switch" aria-checked="${memoryConsent}" aria-label="${esc(t.consentShort || 'Memory Consent')}" type="button"><span></span></button>
+        </div>
+        <div class="memory-action-row">
+          <button class="btn ghost memory-action-btn" data-act="showMemoryContext" type="button">🧠 ${esc(t.whatRememberBtn || 'কী মনে আছে? (What do you remember?)')}</button>
+          <button class="btn ghost memory-action-btn is-forget" data-act="forgetMemory" type="button">🗑️ ${esc(t.forgetMeBtn || 'সব মুছে ফেলুন (Forget me)')}</button>
+        </div>
+        ${memoryContext ? `
+          <div class="memory-context-box" role="status">
+            <div class="memory-context-head">
+              <strong>${esc(t.rememberTitle || 'What do you remember?')}</strong>
+              ${contextRid ? `<code>X-Request-ID: ${esc(contextRid)}</code>` : ''}
+            </div>
+            <p>${esc(contextText || (t.rememberEmpty || 'Nothing is known about this user yet.'))}</p>
+          </div>
+        ` : ''}
+      </aside>
+
       ${(reminders.length || diary.length) ? renderDiaryRemindersSection({
         reminders,
         notifPermission,

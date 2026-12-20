@@ -414,7 +414,7 @@ test('Mentor Stress 9: Offline 3-language TTS manifest (< 1.2 MB), sw.js pre-cac
   assert.equal(manifest.cacheName, 'spray-sathi-tts-v2');
   assert.ok(manifest.totalClips >= 40, `Expected >= 40 offline clips, got ${manifest.totalClips}`);
   assert.ok(manifest.totalBytes > 0 && manifest.totalBytes < 1_200_000, `Expected totalBytes < 1.2MB, got ${manifest.totalBytes}`);
-  assert.deepEqual(manifest.languages.sort(), ['en', 'hi', 'hinglish']);
+  assert.deepEqual(manifest.languages.sort(), ['bn', 'en', 'hi', 'hinglish']);
 
   const categories = new Set(manifest.entries.map((e) => e.category));
   assert.ok(categories.has('core_ui'));

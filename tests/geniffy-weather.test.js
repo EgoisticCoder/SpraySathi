@@ -5,11 +5,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
-  buildFarmerSpaceId,
-  correctFarmMemory,
-  getFarmerBriefing,
-  saveSprayMemory
-} from '../lib/geniffy-memory.js';
+  buildSpaceId,
+  clearLocalMemoryCache,
+  correct_memory,
+  forget,
+  get_context,
+  recall,
+  recall_detailed,
+  remember,
+  setTestMemoryClient
+} from '../lib/memory.js';
 import {
   DEFAULT_WEATHER_COORDS,
   WEATHER_DISTRICTS,
@@ -23,45 +28,46 @@ import { renderJudgeShowcase } from '../js/judge-showcase.js';
 test('Geniffy 1: Graceful local fallback when GENIFFY_API_KEY is unset (never throws)', async () => {
   const prevKey = process.env.GENIFFY_API_KEY;
   delete process.env.GENIFFY_API_KEY;
+  setTestMemoryClient(null);
+  clearLocalMemoryCache();
   try {
-    assert.equal(buildFarmerSpaceId('Farmer ABC / 123'), 'spray_sathi_farmer_farmer_abc_123');
+    assert.equal(buildSpaceId('Farmer ABC / 123'), 'user_farmer_abc_123');
 
-    const saved = await saveSprayMemory({
-      farmerId: 'test-unconfigured',
-      crop: 'Potato',
-      tankLiters: 15,
-      brandName: 'Dithane M-45',
-      activeIngredient: 'Mancozeb 75% WP',
-      moaGroup: 'FRAC M03',
-      doseSummary: '30 g',
-      phiDays: 8
-    });
+    const emptyBrief = await recall('test-unconfigured', 'Potato');
+    assert.equal(emptyBrief, 'Nothing is known about this user yet.');
+
+    const emptyCtx = await get_context('test-unconfigured');
+    assert.equal(emptyCtx, 'Nothing is known about this user yet.');
+
+    const saved = await remember('test-unconfigured', 'Sprayed Dithane M-45 on Potato (15L tank).');
     assert.equal(saved.ok, false);
     assert.equal(saved.fallback, 'local');
     assert.equal(saved.reason, 'not_configured');
 
-    const brief = await getFarmerBriefing({ farmerId: 'test-unconfigured', currentQuery: 'Potato' });
-    assert.equal(brief.ok, false);
-    assert.equal(brief.fallback, 'local');
-    assert.equal(brief.empty, true);
-    assert.equal(brief.briefingText, '');
+    // Graceful offline local cache retains the user-reported fact until forgotten.
+    const localRecall = await recall('test-unconfigured', 'Potato');
+    assert.match(localRecall, /Dithane M-45/);
 
-    const corrected = await correctFarmMemory({
-      farmerId: 'test-unconfigured',
-      oldFact: 'Sprayed Dithane on Potato',
-      newFact: 'Cancelled due to rain'
-    });
+    const corrected = await correct_memory('test-unconfigured', 'Sprayed Dithane on Potato', 'Cancelled due to rain');
     assert.equal(corrected.ok, false);
     assert.equal(corrected.fallback, 'local');
     assert.equal(corrected.reason, 'not_configured');
+
+    const forgotten = await forget('test-unconfigured');
+    assert.equal(forgotten.ok, false);
+    assert.equal(forgotten.fallback, 'local');
+    assert.equal(await recall('test-unconfigured', 'Potato'), 'Nothing is known about this user yet.');
   } finally {
     if (prevKey !== undefined) process.env.GENIFFY_API_KEY = prevKey;
   }
 });
 
-test('Geniffy 2: Save -> Briefing -> Correct lifecycle uses isolated space and exact SDK methods', async () => {
+test('Geniffy 2: Save -> Recall -> Context -> Correct -> Forget lifecycle uses isolated space and exact SDK methods', async () => {
   const calls = [];
   const mockClient = {
+    async forgetSpace(spaceId) {
+      calls.push({ method: 'forgetSpace', spaceId });
+    },
     space(spaceId) {
       calls.push({ method: 'space', spaceId });
       return {
@@ -75,69 +81,72 @@ test('Geniffy 2: Save -> Briefing -> Correct lifecycle uses isolated space and e
             return { id, corrected: true, source: { id: 'src_102' } };
           }
         },
-        async briefingFull(opts) {
-          calls.push({ method: 'briefingFull', opts });
-          return {
-            briefing: 'Farmer sprayed Dithane M-45 on Potato (15L tank).',
-            now: [],
-            due: [],
-            episodes: [],
-            memories: [{ id: 42, text: 'Sprayed Dithane M-45 on Potato (15L tank).', date: '2026-12-19' }]
-          };
+        sources: {
+          async wait(id) {
+            calls.push({ method: 'sources.wait', id });
+            return { id, status: 'ready' };
+          }
         },
-        async search(q) {
-          calls.push({ method: 'search', q });
-          return [{ id: 42, text: 'Sprayed Dithane M-45 on Potato (15L tank).' }];
+        async briefing(opts) {
+          calls.push({ method: 'briefing', opts });
+          return 'Farmer sprayed Dithane M-45 on Potato (15L tank).';
+        },
+        async context(question) {
+          calls.push({ method: 'context', question });
+          return 'Plot 1 · Potato · Dithane M-45 sprayed.';
         }
       };
     }
   };
 
-  const saved = await saveSprayMemory(
-    {
-      farmerId: 'demo-42',
-      entryId: 'dose-1',
-      crop: 'Potato',
-      tankLiters: 15,
-      brandName: 'Dithane M-45',
-      activeIngredient: 'Mancozeb 75% WP',
-      moaGroup: 'FRAC M03',
-      doseSummary: '30 g',
-      phiDays: 8,
-      safeHarvestDate: '2026-12-27'
-    },
-    { client: mockClient }
-  );
-  assert.equal(saved.ok, true);
-  assert.equal(saved.spaceId, 'spray_sathi_farmer_demo-42');
-  assert.equal(saved.sourceId, 'src_101');
+  setTestMemoryClient(mockClient);
+  try {
+    const saved = await remember('demo-42', '2026-12-19: Sprayed Dithane M-45 on Potato (15L tank).', {
+      title: 'Potato Spray',
+      externalId: 'dose-1'
+    });
+    assert.equal(saved.ok, true);
+    assert.equal(saved.spaceId, 'user_demo-42');
+    assert.equal(saved.sourceId, 'src_101');
+    assert.deepEqual(
+      calls.find((c) => c.method === 'memories.add')?.payload?.messages?.[0]?.role,
+      'user'
+    );
 
-  const brief = await getFarmerBriefing({ farmerId: 'demo-42', crop: 'Potato' }, { client: mockClient });
-  assert.equal(brief.ok, true);
-  assert.equal(brief.empty, false);
-  assert.match(brief.briefingText, /Dithane M-45/);
-  assert.equal(brief.memories[0].id, 42);
+    const brief = await recall_detailed('demo-42', 'Potato');
+    assert.equal(brief.ok, true);
+    assert.equal(brief.empty, false);
+    assert.match(brief.text, /Dithane M-45/);
 
-  const corrected = await correctFarmMemory(
-    {
-      farmerId: 'demo-42',
-      oldFact: 'Dithane M-45 on Potato',
-      newFact: 'Spray cancelled due to rain',
-      reason: 'Sudden rain'
-    },
-    { client: mockClient }
-  );
-  assert.equal(corrected.ok, true);
-  assert.equal(corrected.corrected, true);
-  assert.equal(corrected.memoryId, 42);
-  assert.equal(corrected.method, 'memories.correct');
-  assert.ok(calls.some((c) => c.method === 'memories.correct' && c.id === 42));
+    const ctx = await get_context('demo-42');
+    assert.match(ctx, /Dithane M-45/);
+
+    const corrected = await correct_memory('demo-42', 42, 'Spray cancelled due to rain');
+    assert.equal(corrected.ok, true);
+    assert.equal(corrected.method, 'memories.correct');
+    assert.ok(calls.some((c) => c.method === 'memories.correct' && c.id === 42));
+
+    const forgotten = await forget('demo-42');
+    assert.equal(forgotten.ok, true);
+    assert.ok(calls.some((c) => c.method === 'forgetSpace' && c.spaceId === 'user_demo-42'));
+  } finally {
+    setTestMemoryClient(null);
+    clearLocalMemoryCache();
+  }
 });
 
-test('Weather 1: Deterministic Spray-Window Verdict rules (rain, wind, daytime bees, heat, calm morning)', () => {
+test('Weather 1: Deterministic Spray-Window Verdict rules (cyclone, rain, wind, daytime bees, heat, calm morning)', () => {
   assert.deepEqual(resolveWeatherCoords('', ''), DEFAULT_WEATHER_COORDS);
   assert.equal(resolveWeatherCoords('invalid', '999').lat, 22.90);
-  assert.equal(WEATHER_DISTRICTS.length, 6);
+  assert.equal(WEATHER_DISTRICTS.length, 10);
+  assert.ok(WEATHER_DISTRICTS.some((d) => d.id === 'hooghly'));
+  assert.ok(WEATHER_DISTRICTS.some((d) => d.id === 'sundarbans'));
+
+  const cyclone = computeSprayVerdict({ tempC: 27, windKmh: 28, windGustsKmh: 46, humidity: 90, rainProbNext4h: 80, rainMm: 22, localHour: 11 });
+  assert.equal(cyclone.verdict, 'CYCLONE WARNING');
+  assert.equal(cyclone.verdictLevel, 'red');
+  assert.equal(cyclone.cycloneRisk, true);
+  assert.match(cyclone.reasonBn, /ঘূর্ণিঝড়/);
 
   const rain = computeSprayVerdict({ tempC: 27, windKmh: 8, humidity: 80, rainProbNext4h: 45, localHour: 8 });
   assert.equal(rain.verdict, 'DO NOT SPRAY');

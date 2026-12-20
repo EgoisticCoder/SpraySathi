@@ -14,10 +14,10 @@ const db = JSON.parse(await readFile(new URL('../data/verified-pesticides.json',
 const products = db.products;
 const byId = (id) => products.find((p) => p.id === id);
 
-test('all 3 languages (hi, hinglish, en) define complete FIELD_UI, bottom nav, onboarding, catalogue, and crop translations', () => {
+test('all 3 primary languages (bn, hi, en) define complete FIELD_UI, bottom nav, onboarding, catalogue, and crop translations', () => {
   assert.equal(LANGS.length, 3);
   assert.equal(ONBOARDING_LANGS.length, 3);
-  assert.deepEqual(LANGS.map((l) => l.code), ['hi', 'hinglish', 'en']);
+  assert.deepEqual(LANGS.map((l) => l.code), ['bn', 'hi', 'en']);
 
   const requiredKeys = [
     'navHome', 'navCrops', 'navDiary', 'navWeather', 'navSos',

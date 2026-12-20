@@ -37,6 +37,11 @@ import {
 } from '../lib/intent-router.js';
 import { checkTankMix } from '../lib/tank-mix.js';
 import { evaluateSprayWindow } from '../lib/weather-advisory.js';
+import {
+  CYCLONE_WARNING_BN,
+  DAY10_RECALL_PROMPT_BN,
+  buildTimedNextStep
+} from '../lib/next-step.js';
 import { installAudioUnlock, unlockAudioNow } from './audio-unlock.js';
 import { playChime, triggerHaptic } from './audio-fx.js';
 import * as V from './voice.js';
@@ -124,9 +129,9 @@ const exitFullscreenBtn = document.getElementById('exitFarmerFullscreen');
 
 installAudioUnlock();
 
-const SUPPORTED_LANG_CODES = new Set(['hi', 'hinglish', 'en']);
+const SUPPORTED_LANG_CODES = new Set(['bn', 'hi', 'en']);
 function coerceSupportedLang(code) {
-  return SUPPORTED_LANG_CODES.has(code) ? code : 'hi';
+  return SUPPORTED_LANG_CODES.has(code) ? code : 'bn';
 }
 
 const initialOnboard = Store.loadOnboardingSync();
@@ -134,7 +139,7 @@ initialOnboard.language = coerceSupportedLang(initialOnboard.language);
 const initialVoicePrefs = Store.loadVoicePrefsSync();
 
 const state = {
-  lang: initialOnboard.language || 'hi',
+  lang: initialOnboard.language || 'bn',
   onboarding: initialOnboard,
   onboardingOpen: !initialOnboard.completed,
   onboardingFullModal: false,
@@ -170,7 +175,7 @@ const state = {
   diary: Store.loadDiarySync(),
   reminders: Store.loadRemindersSync(),
   offlineHighlight: false,
-  weatherState: { loading: false, temp: null, rainProb: 0, rain: null, wind: null, locationName: '', advisory: null, error: '' },
+  weatherState: { loading: false, temp: null, rainProb: 0, rain: null, wind: null, gusts: 0, cycloneRisk: false, locationName: '', advisory: null, error: '' },
   weatherPlaceQuery: '',
   weatherPlaceResults: [],
   weatherPlaceError: '',
@@ -184,6 +189,10 @@ const state = {
   mentorGuideHidden: false,
   xrayPulse: false,
   farmerId: Store.getOrCreateFarmerId(),
+  memoryConsent: Store.loadMemoryConsentSync(),
+  memoryContext: null,
+  plotProfile: Store.loadPlotProfileSync(),
+  day10State: null,
   memoryBriefing: null,
   memoryLogs: [],
   memoryConfigured: false,
@@ -504,6 +513,7 @@ function spokenMeasurePhrase(dose, t) {
   const unit = unitLabel(dose.unit);
   if (dose.useSyringeWarning || Number(dose.total) < 2) {
     const exact = `${formatNumber(dose.total)} ${unit}`;
+    if (state.lang === 'bn') return `৫ মিলি সিরিঞ্জ দিয়ে ${exact}`;
     return state.lang === 'en'
       ? `${exact} with a 5 ml syringe`
       : `5 ml सिरिंज से ${exact}`;
@@ -512,15 +522,19 @@ function spokenMeasurePhrase(dose, t) {
   if (!caps) return `${formatNumber(dose.total)} ${unit}`;
   const exactCaps = Number(caps.exact ?? caps.caps ?? dose.rawCaps ?? 1);
   if (exactCaps >= 0.24 && exactCaps < 0.42) {
+    if (state.lang === 'bn') return 'প্রায় এক-তৃতীয়াংশ ঢাকনা';
     return state.lang === 'en' ? 'about one-third cap' : 'लगभग एक तिहाई ढक्कन';
   }
   if (Math.abs(exactCaps - 0.5) < 0.08) {
+    if (state.lang === 'bn') return 'আধা ঢাকনা';
     return state.lang === 'en' ? 'half a cap' : 'आधा ढक्कन';
   }
   if (Math.abs(exactCaps - 0.75) < 0.08) {
+    if (state.lang === 'bn') return 'পৌনে এক ঢাকনা';
     return state.lang === 'en' ? 'three-quarter cap' : 'पौना ढक्कन';
   }
   const countText = caps.quarterText || formatNumber(exactCaps);
+  if (state.lang === 'bn') return `${countText} ঢাকনা`;
   if (state.lang === 'en') {
     return `${countText} ${exactCaps <= 1.25 ? 'cap' : 'caps'}`;
   }
@@ -564,11 +578,26 @@ function doseSpeech(dose, product, tank, { weatherAdvisory = null, resistance = 
   if (resistance?.risk) {
     out += ` ${resistance.farmerWarning?.[state.lang] || resistance.farmerWarning?.en || ''}`;
   }
-  if (weatherAdvisory?.light === 'RED' && weatherAdvisory?.spokenAdvisory) {
+  if (weatherAdvisory?.cycloneRisk && weatherAdvisory?.spokenAdvisory) {
+    out += ` ${weatherAdvisory.spokenAdvisory}`;
+  } else if (weatherAdvisory?.light === 'RED' && weatherAdvisory?.spokenAdvisory) {
     out += ` ${weatherAdvisory.spokenAdvisory}`;
   } else if (dose.beeToxic) {
     out += ` ${t.beeWarning}`;
   }
+  const step = buildTimedNextStep({
+    kind: weatherAdvisory?.cycloneRisk ? 'cyclone' : resistance?.risk ? 'resistance' : weatherAdvisory?.light === 'RED' ? 'weather_stop' : 'safe',
+    lang: state.lang,
+    crop: cropLabel(dose.crop),
+    brand: brandHeadline(product),
+    phiDays: dose.phiDays,
+    cycloneRisk: Boolean(weatherAdvisory?.cycloneRisk),
+    weatherLight: weatherAdvisory?.light || 'GREEN',
+    resistanceRisk: Boolean(resistance?.risk),
+    altBrand: resistance?.alternatives?.[0] ? brandHeadline(resistance.alternatives[0]) : '',
+    recheckDays: 10
+  });
+  out += ` ${step.spoken}`;
   return out;
 }
 
@@ -619,7 +648,7 @@ function renderJudgePanel() {
     xrayPulse: state.xrayPulse,
     memoryLogs: state.memoryLogs,
     memoryConfigured: state.memoryConfigured,
-    farmerSpaceId: `spray_sathi_farmer_${state.farmerId}`
+    farmerSpaceId: `user_${state.farmerId}`
   });
 }
 
@@ -922,7 +951,9 @@ async function boot() {
   state.voicePrefs = hydrated.voicePrefs;
   state.diary = hydrated.diary;
   state.reminders = hydrated.reminders || [];
-  state.selectedCropShelf = hydrated.onboarding.primaryCrops?.[0] || 'Potato';
+  state.memoryConsent = Boolean(hydrated.memoryConsent);
+  state.plotProfile = hydrated.plotProfile || Store.defaultPlotProfile();
+  state.selectedCropShelf = hydrated.onboarding.primaryCrops?.[0] || 'Paddy';
   V.setVoicePreferences(state.voicePrefs);
   preloadAvatarSet(activeGender());
 
@@ -1105,6 +1136,8 @@ function viewFor(phase) {
       notifEnabled: N.isEnabled(),
       memoryConfigured: state.memoryConfigured,
       memoryOnline: state.online,
+      memoryConsent: state.memoryConsent,
+      memoryContext: state.memoryContext,
       strings: pack(),
       cropLabel,
       dateLabel,
@@ -1181,9 +1214,12 @@ function recentCard() {
 function renderTrafficLightStrip(adv) {
   if (!adv) return '';
   const t = pack();
-  const colorCls = adv.light === 'RED' ? 'is-red' : adv.light === 'AMBER' ? 'is-amber' : 'is-green';
+  const isCyclone = Boolean(adv.cycloneRisk || adv.reasonCode === 'cyclone_storm_warning');
+  const colorCls = isCyclone ? 'is-red is-cyclone' : adv.light === 'RED' ? 'is-red' : adv.light === 'AMBER' ? 'is-amber' : 'is-green';
   let barText = '';
-  if (adv.light === 'RED') {
+  if (isCyclone) {
+    barText = `🌀 ${t.cycloneWarningText || CYCLONE_WARNING_BN}`;
+  } else if (adv.light === 'RED') {
     barText = adv.reasonCode === 'wind_drift_hazard'
       ? (t.weatherBarStopWind || '● DO NOT SPRAY · High wind risk')
       : (t.weatherBarStopRain || '● DO NOT SPRAY · Rain risk');
@@ -1201,31 +1237,102 @@ function renderTrafficLightStrip(adv) {
 
 function renderBinaryWeatherVerdict(adv, t) {
   if (!adv) return '';
-  const isRed = adv.light === 'RED';
-  const isBeeWait = adv.light === 'AMBER' && adv.reasonCode === 'bee_pollinator_protection';
-  const cls = isRed ? 'is-do-not-spray' : isBeeWait ? 'is-wait-evening' : 'is-spray-now';
+  const isCyclone = Boolean(adv.cycloneRisk || adv.reasonCode === 'cyclone_storm_warning');
+  const isRed = adv.light === 'RED' || isCyclone;
+  const isBeeWait = !isCyclone && adv.light === 'AMBER' && adv.reasonCode === 'bee_pollinator_protection';
+  const cls = isCyclone ? 'is-do-not-spray is-cyclone' : isRed ? 'is-do-not-spray' : isBeeWait ? 'is-wait-evening' : 'is-spray-now';
   const icon = isRed
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 21 20H3L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>'
     : isBeeWait
       ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
       : '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>';
-  const title = isRed
-    ? (t.weatherBinaryStopTitle || 'High Wind / Rain Risk — DO NOT SPRAY')
-    : isBeeWait
-      ? (t.weatherBinaryEveningTitle || 'Wait Until After 6 PM — Honeybee Safety')
-      : (t.weatherBinarySafeTitle || 'Safe to Spray Today — SPRAY NOW');
-  const why = isRed
-    ? (t.weatherBinaryStopSub || 'Wait — your ₹600 spray may wash off in rain or drift away in wind.')
-    : isBeeWait
-      ? (t.weatherBinaryEveningSub || 'This medicine harms bees during sunny hours — spray in the evening.')
-      : (t.weatherBinarySafeSub || 'Calm 4-hour window with low rain and wind risk.');
-  const tag = isRed ? 'DO NOT SPRAY' : isBeeWait ? 'WAIT FOR EVENING' : 'SPRAY NOW';
+  const title = isCyclone
+    ? (t.cycloneBadge || 'ঘূর্ণিঝড় / ভারী বৃষ্টি সতর্কতা')
+    : isRed
+      ? (t.weatherBinaryStopTitle || 'High Wind / Rain Risk — DO NOT SPRAY')
+      : isBeeWait
+        ? (t.weatherBinaryEveningTitle || 'Wait Until After 6 PM — Honeybee Safety')
+        : (t.weatherBinarySafeTitle || 'Safe to Spray Today — SPRAY NOW');
+  const why = isCyclone
+    ? (t.cycloneWarningText || CYCLONE_WARNING_BN)
+    : isRed
+      ? (t.weatherBinaryStopSub || 'Wait — your ₹600 spray may wash off in rain or drift away in wind.')
+      : isBeeWait
+        ? (t.weatherBinaryEveningSub || 'This medicine harms bees during sunny hours — spray in the evening.')
+        : (t.weatherBinarySafeSub || 'Calm 4-hour window with low rain and wind risk.');
+  const tag = isCyclone ? '🌀 CYCLONE / STORM STOP' : isRed ? 'DO NOT SPRAY' : isBeeWait ? 'WAIT FOR EVENING' : 'SPRAY NOW';
   return `
     <article class="weather-binary-verdict ${cls}" role="status">
       <span class="weather-binary-tag ${cls}">${icon}${esc(tag)}</span>
       <h3 class="weather-binary-title">${esc(title)}</h3>
       <p class="weather-binary-why">${esc(why)}</p>
     </article>
+  `;
+}
+
+function renderNextStepCard(step) {
+  if (!step) return '';
+  const t = pack();
+  const cls = step.kind === 'cyclone' || step.kind === 'banned' || step.kind === 'expired'
+    ? 'is-urgent'
+    : step.kind === 'weather_stop' || step.kind === 'resistance' || step.kind === 'day10_not_improved'
+      ? 'is-amber'
+      : 'is-calm';
+  return `
+    <footer class="next-step-card ${cls}" role="region" aria-label="${esc(step.nextStepLabel || t.nextStepTitle || 'পরবর্তী ধাপ')}">
+      <div class="next-step-row">
+        <span class="next-step-tag">➜ ${esc(step.nextStepLabel || t.nextStepTitle || 'পরবর্তী ধাপ')}</span>
+        <strong>${esc(step.action)}</strong>
+      </div>
+      <div class="next-step-row is-when">
+        <span class="next-step-tag">⏰ ${esc(step.whenLabel || t.nextStepWhenTitle || 'কখন করবেন')}</span>
+        <span>${esc(step.when)}</span>
+      </div>
+    </footer>
+  `;
+}
+
+function renderMyPlotBar() {
+  const t = pack();
+  const p = state.plotProfile || Store.defaultPlotProfile();
+  const summary = `${p.plotName || 'জমি ১'} · ${p.plotSize || '১ বিঘা'} · ${cropLabel(p.crop || 'Paddy')} (${formatNumber(p.sownDaysAgo ?? 40)}d)`;
+  return `
+    <div class="my-plot-bar" role="region" aria-label="${esc(t.myPlotTitle || 'আমার জমি')}">
+      <button class="my-plot-summary" data-act="openPlotSheet" type="button">
+        <span class="my-plot-badge">🌾 ${esc(t.myPlotTitle || 'আমার জমি')}</span>
+        <strong>${esc(summary)}</strong>
+        ${p.cycloneHistory ? `<span class="my-plot-cyclone">🌀 ${esc(p.cycloneHistory)}</span>` : ''}
+      </button>
+      <div class="my-plot-actions">
+        <button class="my-plot-edit-btn" data-act="openPlotSheet" type="button">${esc(t.myPlotEditBtn || 'বদলান')}</button>
+        <button class="my-plot-consent-pill ${state.memoryConsent ? 'is-on' : 'is-off'}" data-act="toggleMemoryConsent" role="switch" aria-checked="${state.memoryConsent}" type="button" title="${esc(t.consentLabel || 'Remember my farm')}">
+          ${state.memoryConsent ? '🧠 ON' : '🔒 OFF'}
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function renderDay10Card() {
+  const d = state.day10State;
+  if (!d || !d.active) return '';
+  const t = pack();
+  const nextStep = d.nextStep || buildTimedNextStep({ kind: 'day10_recall', lang: state.lang });
+  return `
+    <aside class="day10-card" role="region" aria-label="${esc(t.day10BannerTitle || '১০ দিন পর ফিরে এসেছেন')}">
+      <div class="day10-head">
+        <span class="pill green">🔁 ${esc(t.day10BannerTitle || '১০ দিন পর ফিরে এসেছেন')}</span>
+        ${d.requestId ? `<code class="day10-rid">X-Request-ID: ${esc(d.requestId)}</code>` : ''}
+      </div>
+      ${d.briefingText ? `<p class="day10-recalled">${esc(d.briefingText)}</p>` : ''}
+      <strong class="day10-question">${esc(d.prompt || t.day10Prompt || DAY10_RECALL_PROMPT_BN)}</strong>
+      <div class="day10-btn-row">
+        <button class="btn primary day10-btn" data-act="day10Improved" type="button">${esc(t.day10ImprovedBtn || '✓ কমেছে')}</button>
+        <button class="btn ghost day10-btn is-warn" data-act="day10NotImproved" type="button">${esc(t.day10NotImprovedBtn || '⚠️ কমেনি')}</button>
+        <button class="btn ghost day10-btn" data-act="day10Correct" type="button">${esc(t.day10CorrectBtn || '✎ জমি/ফসল বদলেছে')}</button>
+      </div>
+      ${renderNextStepCard(nextStep)}
+    </aside>
   `;
 }
 
@@ -1277,9 +1384,12 @@ function idleView() {
           <p class="voice-prompt-sub">${esc(t.homeSubtitle || t.example)}</p>
         </div>
 
+        ${renderMyPlotBar()}
+        ${renderDay10Card()}
         ${renderFarmMemoryCard()}
 
         <div class="home-example-chips ${state.offlineHighlight ? 'is-offline-highlighted' : ''}" role="group" aria-label="${esc(t.quickSamplesTitle || 'Example phrases')}">
+          <button class="home-chip is-ps04-primary" data-act="sampleUtterance" data-utterance="ধানের পাতায় দাগ দেখা যাচ্ছে (জমি ১, ৪০ দিন আগে বোনা)" type="button">${esc(t.homePaddyChip || '🌾 ধানের পাতায় দাগ (জমি ১, ৪০ দিন)')}</button>
           <button class="home-chip" data-act="sampleUtterance" data-utterance="Aalu mein jhulsa ke liye Dithane 15 liter tank" type="button">${esc(t.homeChip1 || t.sample1)}</button>
           <button class="home-chip" data-act="sampleUtterance" data-utterance="Chilli mein Confidor 15 liter tank" type="button">${esc(t.homeChip2 || t.sample2)}</button>
           ${state.offlineHighlight ? `<button class="home-chip" data-act="navCrops" type="button">${esc(t.offlineHighlightCrops || '🌱 Pick Crop')}</button>` : ''}
@@ -1389,6 +1499,11 @@ function askView() {
             <button class="btn ghost" data-act="replayAgronomy" type="button">🔊 ${esc(t.speakAgain)}</button>
             <button class="btn primary" data-act="talk" type="button">🎤 ${esc(t.speakBtn)}</button>
           </div>
+          ${renderNextStepCard(agro.nextStep || buildTimedNextStep({
+            kind: recs.length ? 'recommend' : 'safe',
+            lang: state.lang,
+            crop: state.slots.crop ? cropLabel(state.slots.crop) : ''
+          }))}
         </article>
       ` : `
         <div class="ask-bubble"><span aria-hidden="true">🌬️</span>
@@ -1599,6 +1714,19 @@ function safeView() {
         <span class="hw-main"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4m8-4v4M3 10h18m-13 5 2 2 4-4"/></svg>${esc(waitText)}</span>
       </div>
 
+      ${renderNextStepCard(buildTimedNextStep({
+        kind: weatherAdvisory?.cycloneRisk ? 'cyclone' : state.resistance?.risk ? 'resistance' : weatherAdvisory?.light === 'RED' ? 'weather_stop' : 'safe',
+        lang: state.lang,
+        crop: cropLabel(dose.crop),
+        brand: brandHeadline(product),
+        phiDays: dose.phiDays,
+        cycloneRisk: Boolean(weatherAdvisory?.cycloneRisk),
+        weatherLight: weatherAdvisory?.light || 'GREEN',
+        resistanceRisk: Boolean(state.resistance?.risk),
+        altBrand: state.resistance?.alternatives?.[0] ? brandHeadline(state.resistance.alternatives[0]) : '',
+        recheckDays: 10
+      }))}
+
       ${renderPpeTiles(t)}
 
       <button class="dose-followup-caption" id="doseFollowUpBar" data-act="listenFollowUp" type="button">
@@ -1654,6 +1782,8 @@ function bannedView() {
         <span class="calling" id="callStatus">${esc(state.callStatus)}</span>
       </div>
 
+      ${renderNextStepCard(buildTimedNextStep({ kind: d.reason === 'expired' ? 'expired' : 'banned', lang: state.lang }))}
+
       <div class="confirm-aux-row">
         <button class="aux-link-btn" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
         <button class="aux-link-btn" data-act="stopSiren" type="button">${esc(t.bannedMuteSiren || '🔇 Mute Siren')}</button>
@@ -1683,6 +1813,8 @@ function refusalView() {
         <span>${esc(t.tollFree)}</span>
         <a class="btn primary call-btn-link" href="tel:${KCC_DIAL}" data-act="call">📞 ${esc(t.callKcc)}</a>
       </div>
+
+      ${renderNextStepCard(buildTimedNextStep({ kind: 'refusal', lang: state.lang }))}
 
       <div class="row-actions">
         <button class="btn ghost" data-act="replay" type="button">🔊 ${esc(t.speakAgain)}</button>
@@ -1738,6 +1870,7 @@ function mixView() {
               </ol>
             </div>
           ` : ''}
+          ${renderNextStepCard(buildTimedNextStep({ kind: r.hardBlock ? 'banned' : 'mix', lang: state.lang }))}
         </article>
       ` : ''}
     </section>`;
@@ -1746,6 +1879,13 @@ function mixView() {
 function weatherView() {
   const t = pack();
   const w = state.weatherState;
+  const fallbackWeatherStep = w.advisory
+    ? buildTimedNextStep({
+        kind: w.advisory.cycloneRisk ? 'cyclone' : w.advisory.light === 'RED' ? 'weather_stop' : w.advisory.light === 'AMBER' ? 'weather_amber' : 'weather_clear',
+        lang: state.lang,
+        cycloneRisk: Boolean(w.advisory.cycloneRisk)
+      })
+    : null;
   return `
     <section class="weather-page">
       <div class="page-head">
@@ -1759,12 +1899,14 @@ function weatherView() {
           ${w.rain != null ? `<div class="slots is-secondary-metrics">
             ${w.temp != null ? `<div class="slot"><span>🌡️</span><div><small>${esc(t.weatherTempLabel || 'Temperature')}</small><strong>${formatNumber(w.temp)} °C</strong></div></div>` : ''}
             <div class="slot"><span>🌧️</span><div><small>${esc(t.weatherRainLabel || 'Rain Chance (4h)')}</small><strong>${w.rainProb}% (${w.rain} mm/h)</strong></div></div>
-            <div class="slot"><span>💨</span><div><small>${esc(t.weatherWindLabel || 'Peak Wind')}</small><strong>${w.wind} km/h</strong></div></div>
+            <div class="slot"><span>💨</span><div><small>${esc(t.weatherWindLabel || 'Peak Wind')}</small><strong>${w.wind} km/h${w.gusts > 0 ? ` · 🌀 ${w.gusts}` : ''}</strong></div></div>
           </div>` : ''}
+          ${w.advisory ? renderNextStepCard(w.advisory.nextStep || fallbackWeatherStep) : ''}
           ${w.error ? `<p class="warn-box">${esc(w.error)}</p>` : ''}
         `}
         <div class="row-actions">
           <button class="btn primary" data-act="refreshWeather" type="button">${esc(t.weatherRefreshBtn || '🔄 Check Forecast')}</button>
+          <button class="btn ghost weather-cyclone-btn" data-act="simWeather" data-scenario="cyclone" type="button">${esc(t.cycloneSimBtn || '🌀 ঘূর্ণিঝড় (ডেমো)')}</button>
           <button class="btn ghost" data-act="new" type="button">🏠 ${esc(t.navHome)}</button>
         </div>
         <div class="weather-district-picker" role="group" aria-label="Choose district">
@@ -1885,6 +2027,7 @@ function renderLeafTriagePanel() {
           </div>
         ` : ''}
         <p class="leaf-amber-msg">${esc(r.message)}</p>
+        ${renderNextStepCard(buildTimedNextStep({ kind: 'leaf_triage', lang: state.lang }))}
         <div class="row-actions">
           <a class="btn primary call-btn-link" href="tel:${KCC_DIAL}" data-act="call">📞 ${esc(t.callKccFull || `Call Kisan Call Centre • ${KCC_DISPLAY}`)}</a>
           <button class="btn ghost" data-act="setScanMode" data-mode="bottle" type="button">${esc(t.leafBackBottleBtn || '📷 Back to Bottle / QR Scan')}</button>
@@ -1920,6 +2063,8 @@ function renderLeafTriagePanel() {
           </button>
         `).join('')}
       </div>
+
+      ${renderNextStepCard(buildTimedNextStep({ kind: 'leaf_triage', lang: state.lang }))}
 
       <button class="btn primary full-cta leaf-hard-gate-btn" data-act="leafToBottleGate" type="button">
         ${esc(t.leafHardGateBtn || '📷 I already have this bottle → Scan / Confirm to get dose')}
@@ -2093,7 +2238,7 @@ async function fetchForecastForCoords(latitude, longitude, locationLabel = '', r
     const query = new URLSearchParams({
       latitude: String(latitude),
       longitude: String(longitude),
-      hourly: 'precipitation_probability,precipitation,wind_speed_10m,temperature_2m',
+      hourly: 'precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,temperature_2m',
       forecast_days: '2',
       timezone: 'auto'
     });
@@ -2113,6 +2258,7 @@ async function fetchForecastForCoords(latitude, longitude, locationLabel = '', r
     const rainProb = indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation_probability?.[x.i] || 0)), 0);
     const rain = Math.round(indices.reduce((max, x) => Math.max(max, Number(data.hourly.precipitation?.[x.i] || 0)), 0) * 10) / 10;
     const wind = Math.round(indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_speed_10m?.[x.i] || 0)), 0));
+    const gusts = Math.round(indices.reduce((max, x) => Math.max(max, Number(data.hourly.wind_gusts_10m?.[x.i] || 0)), 0));
     const tempRaw = data.hourly.temperature_2m?.[indices[0]?.i ?? 0];
     const temp = Number.isFinite(Number(tempRaw)) ? Math.round(Number(tempRaw)) : null;
 
@@ -2120,14 +2266,16 @@ async function fetchForecastForCoords(latitude, longitude, locationLabel = '', r
       rainProbPercent: rainProb,
       rainMm: rain,
       windSpeedKmh: wind,
+      windGustsKmh: gusts,
       beeToxic: Boolean(state.result?.product?.bee_toxic),
       localHour: new Date().getHours(),
       lang: state.lang
     });
-    state.weatherState = { loading: false, temp, rainProb, rain, wind, locationName: locationLabel, advisory, error: '' };
+    state.weatherState = { loading: false, temp, rainProb, rain, wind, gusts, cycloneRisk: Boolean(advisory.cycloneRisk), locationName: locationLabel, advisory, error: '' };
     render();
     const prefix = temp != null ? `${temp}°C. ` : '';
-    speak(`${prefix}${advisory.spokenAdvisory}`);
+    const spokenStep = advisory.nextStep?.spoken ? ` ${advisory.nextStep.spoken}` : '';
+    speak(`${prefix}${advisory.spokenAdvisory}${spokenStep}`);
   } catch {
     if (requestId !== weatherRequestSeq || state.phase !== 'weather') return;
     const message = t.weatherOfflineErr || 'Weather forecast could not be reached offline. Look at the sky and wind before spraying.';
@@ -2243,9 +2391,10 @@ function pushMemoryLog(op, res) {
   const entry = {
     time,
     op,
-    spaceId: res?.spaceId || `spray_sathi_farmer_${state.farmerId}`,
+    spaceId: res?.spaceId || `user_${state.farmerId}`,
     status: res?.ok ? 'OK' : 'LOCAL_FALLBACK',
-    latencyMs: Number(res?.latencyMs || 0)
+    latencyMs: Number(res?.latencyMs || 0),
+    requestId: res?.requestId || ''
   };
   state.memoryLogs = [entry, ...(state.memoryLogs || [])].slice(0, 6);
   renderJudgePanel();
@@ -2264,77 +2413,143 @@ function buildLocalMemorySummary() {
   return `Last spray: ${latest.product} on ${cropLabel(latest.crop)}${tankText}${waitNote}. Using ${formatNumber(latest.tank || 15)}L tank again?`;
 }
 
-async function syncSprayToMemory(entry, product, dose, weatherAdvisory) {
-  if (!entry || entry.status !== 'safe') return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+async function rememberUserFact(userEventText, { title = 'Farmer Event', externalId = undefined, labels = undefined, date = new Date().toISOString() } = {}) {
+  if (!state.memoryConsent) {
+    return { ok: false, skipped: true, reason: 'consent_off', fallback: 'local' };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, skipped: true, reason: 'offline', fallback: 'local' };
+  }
   try {
-    const res = await fetch('./api/memory/save', {
+    const res = await fetch('./api/memory/remember', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        farmerId: state.farmerId,
-        entryId: entry.id,
-        crop: entry.crop,
-        plotSize: '',
-        tankLiters: entry.tank,
-        brandName: product?.brand || entry.product,
-        activeIngredient: product?.active_ingredient || entry.chemical,
-        moaGroup: product?.moa_group || entry.moaGroup,
-        doseSummary: `${formatNumber(dose?.total ?? entry.total)} ${entry.unit}`,
-        phiDays: entry.phiDays,
-        safeHarvestDate: entry.safeDateISO || '',
-        weatherVerdict: weatherAdvisory?.status || '',
-        date: entry.createdAt
+        userId: state.farmerId,
+        consent: true,
+        userEventText,
+        title,
+        date,
+        externalId,
+        labels
       }),
       signal: AbortSignal.timeout(4500)
     });
     const json = await res.json();
-    pushMemoryLog('[GENIFFY SAVE]', json);
-    if (json?.ok) {
-      const updated = state.diary.map((e) => (e.id === entry.id ? { ...e, memorySynced: true, memorySourceId: json.sourceId || null } : e));
-      state.diary = Store.saveDiary(updated);
-      if (state.phase === 'diary') render();
-    }
+    if (!json.requestId) json.requestId = res.headers.get('X-Request-ID') || '';
+    pushMemoryLog('[GENIFFY REMEMBER]', json);
+    return json;
   } catch {
-    pushMemoryLog('[GENIFFY SAVE]', { ok: false, latencyMs: 0 });
+    pushMemoryLog('[GENIFFY REMEMBER]', { ok: false, latencyMs: 0 });
+    return { ok: false, fallback: 'local', reason: 'network_error' };
+  }
+}
+
+async function syncSprayToMemory(entry, product, dose, weatherAdvisory) {
+  if (!entry || entry.status !== 'safe') return;
+  if (!state.memoryConsent) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const plot = state.plotProfile || Store.defaultPlotProfile();
+  const plotLine = `${plot.plotName || 'Plot 1'} (${plot.plotSize || '1 Bigha'}, sown ${plot.sownDaysAgo ?? 40} days ago${plot.cycloneHistory ? `; past weather: ${plot.cycloneHistory}` : ''})`;
+  const eventText = [
+    `Date: ${String(entry.createdAt || new Date().toISOString()).slice(0, 10)}.`,
+    `Plot: ${plotLine}.`,
+    `Crop: ${entry.crop}.`,
+    `Sprayed ${product?.brand || entry.product} (${product?.active_ingredient || entry.chemical}, ${product?.moa_group || entry.moaGroup || 'verified'})`,
+    `at ${formatNumber(dose?.total ?? entry.total)} ${entry.unit} in ${entry.tank}L tank.`,
+    entry.phiDays != null ? `PHI wait: ${entry.phiDays} days (safe harvest ${String(entry.safeDateISO || '').slice(0, 10)}).` : '',
+    weatherAdvisory?.status ? `Weather verdict: ${weatherAdvisory.status}.` : ''
+  ].filter(Boolean).join(' ');
+
+  const json = await rememberUserFact(eventText, {
+    title: `${entry.crop} Spray — ${product?.brand || entry.product}`,
+    externalId: entry.id,
+    labels: ['spray', String(entry.crop || '').toLowerCase()].filter(Boolean),
+    date: entry.createdAt
+  });
+  if (json?.ok) {
+    const updated = state.diary.map((e) => (e.id === entry.id ? { ...e, memorySynced: true, memorySourceId: json.sourceId || null } : e));
+    state.diary = Store.saveDiary(updated);
+    if (state.phase === 'diary') render();
   }
 }
 
 async function loadFarmMemoryBriefing({ currentQuery = '', crop = '' } = {}) {
   const localSummary = buildLocalMemorySummary();
   if (typeof navigator === 'undefined' || navigator.onLine === false) {
-    state.memoryBriefing = localSummary ? { empty: false, summaryLine: localSummary, briefingText: '' } : null;
-    return;
+    state.memoryBriefing = localSummary ? { empty: false, summaryLine: localSummary, briefingText: '', requestId: '' } : null;
+    return state.memoryBriefing;
   }
   try {
-    const res = await fetch('./api/memory/briefing', {
+    const cue = [currentQuery, crop || state.slots.crop || state.selectedCropShelf || ''].filter(Boolean).join(' · ') || 'farmer plot crop spray cyclone history';
+    const res = await fetch('./api/memory/recall', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        farmerId: state.farmerId,
-        currentQuery,
-        crop: crop || state.slots.crop || state.selectedCropShelf || ''
+        userId: state.farmerId,
+        cue
       }),
       signal: AbortSignal.timeout(4500)
     });
     const json = await res.json();
-    pushMemoryLog('[GENIFFY BRIEFING]', json);
-    if (json?.ok && !json.empty && json.briefingText) {
+    if (!json.requestId) json.requestId = res.headers.get('X-Request-ID') || '';
+    pushMemoryLog('[GENIFFY RECALL]', json);
+    const recallText = String(json?.text || json?.briefingText || '').trim();
+    if (json?.ok && !json.empty && recallText && !/^Nothing is known about this user yet\.?$/i.test(recallText)) {
       state.memoryBriefing = {
         empty: false,
-        summaryLine: localSummary || json.briefingText.slice(0, 220),
-        briefingText: json.briefingText
+        summaryLine: recallText.slice(0, 260),
+        briefingText: recallText,
+        requestId: json.requestId || ''
       };
+    } else if (recallText && !/^Nothing is known about this user yet\.?$/i.test(recallText)) {
+      state.memoryBriefing = { empty: false, summaryLine: recallText.slice(0, 260), briefingText: recallText, requestId: json.requestId || '' };
     } else if (localSummary) {
-      state.memoryBriefing = { empty: false, summaryLine: localSummary, briefingText: '' };
+      state.memoryBriefing = { empty: false, summaryLine: localSummary, briefingText: '', requestId: json.requestId || '' };
     } else {
       state.memoryBriefing = null;
     }
     if (state.phase === 'idle') render();
+    return state.memoryBriefing;
   } catch {
-    pushMemoryLog('[GENIFFY BRIEFING]', { ok: false, latencyMs: 0 });
-    if (localSummary) state.memoryBriefing = { empty: false, summaryLine: localSummary, briefingText: '' };
+    pushMemoryLog('[GENIFFY RECALL]', { ok: false, latencyMs: 0 });
+    if (localSummary) state.memoryBriefing = { empty: false, summaryLine: localSummary, briefingText: '', requestId: '' };
+    return state.memoryBriefing;
   }
+}
+
+async function loadMemoryContext() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    state.memoryContext = {
+      context: buildLocalMemorySummary() || pack().rememberEmpty || 'Nothing is known about this user yet.',
+      requestId: '',
+      offline: true
+    };
+    render();
+    return state.memoryContext;
+  }
+  try {
+    const res = await fetch(`./api/memory/context?userId=${encodeURIComponent(state.farmerId)}`, {
+      signal: AbortSignal.timeout(4500)
+    });
+    const json = await res.json();
+    if (!json.requestId) json.requestId = res.headers.get('X-Request-ID') || '';
+    pushMemoryLog('[GENIFFY CONTEXT]', json);
+    state.memoryContext = {
+      context: json?.context || buildLocalMemorySummary() || pack().rememberEmpty || 'Nothing is known about this user yet.',
+      requestId: json?.requestId || '',
+      empty: Boolean(json?.empty)
+    };
+  } catch {
+    pushMemoryLog('[GENIFFY CONTEXT]', { ok: false, latencyMs: 0 });
+    state.memoryContext = {
+      context: buildLocalMemorySummary() || pack().rememberEmpty || 'Nothing is known about this user yet.',
+      requestId: '',
+      offline: true
+    };
+  }
+  render();
+  return state.memoryContext;
 }
 
 async function correctDiaryEntryMemory(entry, { newFact, reason, updatedPatch }) {
@@ -2343,21 +2558,22 @@ async function correctDiaryEntryMemory(entry, { newFact, reason, updatedPatch })
   state.diary = Store.saveDiary(nextDiary);
   render();
 
+  if (!state.memoryConsent) return;
   const oldFact = `${entry.product} sprayed on ${entry.crop} (${entry.tank || 15}L tank) on ${String(entry.createdAt || '').slice(0, 10)}`;
   try {
     const res = await fetch('./api/memory/correct', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        farmerId: state.farmerId,
-        oldFact,
-        newFact,
-        reason,
-        date: new Date().toISOString()
+        userId: state.farmerId,
+        consent: true,
+        memoryIdOrOldFact: oldFact,
+        correctedText: reason ? `${newFact} (${reason})` : newFact
       }),
       signal: AbortSignal.timeout(4500)
     });
     const json = await res.json();
+    if (!json.requestId) json.requestId = res.headers.get('X-Request-ID') || '';
     pushMemoryLog('[GENIFFY CORRECT]', json);
     if (json?.ok) {
       state.diary = Store.saveDiary(
@@ -2370,17 +2586,50 @@ async function correctDiaryEntryMemory(entry, { newFact, reason, updatedPatch })
   }
 }
 
+async function forgetFarmMemory() {
+  try {
+    const res = await fetch('./api/memory/forget', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: state.farmerId }),
+      signal: AbortSignal.timeout(4500)
+    });
+    const json = await res.json();
+    if (!json.requestId) json.requestId = res.headers.get('X-Request-ID') || '';
+    pushMemoryLog('[GENIFFY FORGET]', json);
+  } catch {
+    pushMemoryLog('[GENIFFY FORGET]', { ok: false, latencyMs: 0 });
+  }
+  Store.clearLocalFarmMemory();
+  state.diary = [];
+  state.reminders = [];
+  state.plotProfile = Store.defaultPlotProfile();
+  state.memoryBriefing = null;
+  state.memoryContext = {
+    context: pack().forgetConfirmMsg || 'All farm memories and local diary entries have been erased.',
+    requestId: '',
+    empty: true
+  };
+  state.day10State = null;
+  state.memoryLogs = [];
+  render();
+  renderJudgePanel();
+  showToast(pack().forgetConfirmMsg || 'All farm memories cleared.', 4500);
+}
+
 function applyServerWeatherPayload(payload) {
   if (!payload || !payload.ok) return false;
-  const advisory = toAdvisoryFromServerWeather(payload, payload.offlineTag || '');
+  const advisory = toAdvisoryFromServerWeather(payload, payload.offlineTag || '', state.lang);
   const cur = payload.current || {};
   state.weatherOfflineTag = payload.offlineTag || '';
   state.weatherState = {
     loading: false,
     temp: cur.tempC ?? null,
     rainProb: Number(cur.rainProbNext4h || 0),
-    rain: cur.rainProbNext4h >= 40 ? 1 : 0,
+    rain: Number(cur.rainMm ?? (cur.rainProbNext4h >= 40 ? 1 : 0)),
     wind: Math.round(Number(cur.windKmh || 0)),
+    gusts: Math.round(Number(cur.windGustsKmh || 0)),
+    cycloneRisk: Boolean(payload.cycloneRisk || advisory?.cycloneRisk),
     humidity: cur.humidity ?? null,
     locationName: `${payload.locationLabel || 'Hooghly, West Bengal'}${payload.offlineTag ? ` · ${payload.offlineTag}` : ''}`,
     advisory,
@@ -2420,7 +2669,8 @@ async function weatherCheck({ forceGps = false, districtId = null } = {}) {
     render();
     if (state.phase === 'weather' && state.weatherState.advisory?.spokenAdvisory) {
       const prefix = state.weatherState.temp != null ? `${state.weatherState.temp}°C. ` : '';
-      speak(`${prefix}${state.weatherState.advisory.spokenAdvisory}`);
+      const stepSpoken = state.weatherState.advisory.nextStep?.spoken ? ` ${state.weatherState.advisory.nextStep.spoken}` : '';
+      speak(`${prefix}${state.weatherState.advisory.spokenAdvisory}${stepSpoken}`);
     }
     return;
   }
@@ -2485,9 +2735,10 @@ function runMixCheck() {
   if (state.mixResult.hardBlock) {
     state.sirenStop = V.startSiren(5000);
   }
+  const mixStep = buildTimedNextStep({ kind: state.mixResult.hardBlock ? 'banned' : 'mix', lang: state.lang });
   const spoken = state.mixResult.wales
-    ? `${state.mixResult.summary} ${state.mixResult.wales.speakSummary}`
-    : `${state.mixResult.summary} ${state.mixResult.detail}`;
+    ? `${state.mixResult.summary} ${state.mixResult.wales.speakSummary} ${mixStep.spoken}`
+    : `${state.mixResult.summary} ${state.mixResult.detail} ${mixStep.spoken}`;
   speak(spoken);
 }
 
@@ -2531,6 +2782,7 @@ function setLanguage(code, { speakChange = true, forceSpeak = false } = {}) {
       rainProbPercent: state.weatherState.rainProb,
       rainMm: state.weatherState.rain || 0,
       windSpeedKmh: state.weatherState.wind || 0,
+      windGustsKmh: state.weatherState.gusts || 0,
       beeToxic: state.weatherState.advisory.beeToxic,
       localHour: new Date().getHours(),
       lang: safeCode
@@ -2541,6 +2793,7 @@ function setLanguage(code, { speakChange = true, forceSpeak = false } = {}) {
       rainProbPercent: state.weatherState.rainProb || 0,
       rainMm: state.weatherState.rain || 0,
       windSpeedKmh: state.weatherState.wind || 0,
+      windGustsKmh: state.weatherState.gusts || 0,
       beeToxic: Boolean(state.result.dose?.beeToxic),
       localHour: new Date().getHours(),
       lang: safeCode
@@ -2941,16 +3194,29 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
       products: state.products,
       lang: state.lang
     });
-    state.slots = mergeSlots(state.slots, { crop: rec.crop, tank: routed.parsed?.tank });
-    state.recommendedProducts = rec.products;
+    let orderedProducts = rec.products || [];
+    if (rec.crop === 'Paddy' && /leaf spot|blast/i.test(String(routed.parsed?.pest || ''))) {
+      const preferredIds = ['mancozeb_75_wp', 'tricyclazole_75_wp', 'propiconazole_25_ec'];
+      const preferred = preferredIds.map((id) => state.products.find((p) => p.id === id)).filter(Boolean);
+      const rest = orderedProducts.filter((p) => !preferredIds.includes(p.id));
+      orderedProducts = [...preferred, ...rest].slice(0, 5);
+    }
+    const recStep = buildTimedNextStep({
+      kind: state.weatherState?.cycloneRisk ? 'cyclone' : 'recommend',
+      lang: state.lang,
+      crop: cropLabel(rec.crop),
+      cycloneRisk: Boolean(state.weatherState?.cycloneRisk)
+    });
+    state.slots = mergeSlots(state.slots, { crop: rec.crop, tank: routed.parsed?.tank, pest: routed.parsed?.pest || null });
+    state.recommendedProducts = orderedProducts;
     state.recommendedTitle = t.cropWeatherRecTitle || '🌿 Verified Medicines';
-    state.agronomyReply = { allowed: true, blockedByGuardrail: false, text: rec.text };
+    state.agronomyReply = { allowed: true, blockedByGuardrail: false, text: rec.text, nextStep: recStep };
     state.phase = 'ask';
     state.question = rec.text;
     updateXray({
       zone: ZONES.ZONE_1_DETERMINISTIC,
       stage2: {
-        recordId: rec.products.map((p) => p.id).join(', ') || 'NONE',
+        recordId: orderedProducts.map((p) => p.id).join(', ') || 'NONE',
         moaGroup: rec.weatherCondition || 'crop-lookup',
         citation: 'CIBRC Verified Crop Shelf',
         formula: 'Dose withheld until medicine confirmed',
@@ -2958,7 +3224,7 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
       }
     });
     render();
-    speak(rec.text);
+    speak(`${rec.text} ${recStep.spoken}`);
     return;
   }
 
@@ -3030,7 +3296,12 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
       });
       return;
     }
-    state.agronomyReply = reply;
+    const agroStep = buildTimedNextStep({
+      kind: state.weatherState?.cycloneRisk ? 'cyclone' : 'safe',
+      lang: state.lang,
+      cycloneRisk: Boolean(state.weatherState?.cycloneRisk)
+    });
+    state.agronomyReply = { ...reply, nextStep: agroStep };
     state.phase = 'ask';
     state.question = reply.text;
     updateXray({
@@ -3044,7 +3315,7 @@ function handleUtterance(text, { fromMic = false, demo = null, providerName = 'D
       }
     });
     render();
-    speak(reply.text);
+    speak(`${reply.text} ${agroStep.spoken}`);
     return;
   }
 
@@ -3620,6 +3891,7 @@ async function showResult({ preserveEntryId = null } = {}) {
     rainProbPercent: state.weatherState.rainProb || 0,
     rainMm: state.weatherState.rain || 0,
     windSpeedKmh: state.weatherState.wind || 0,
+    windGustsKmh: state.weatherState.gusts || 0,
     beeToxic: dose.beeToxic,
     localHour: new Date().getHours(),
     lang: state.lang
@@ -3721,8 +3993,9 @@ function showHardRefusal({ query = '', reason = 'unlisted_or_offlabel', parsed =
     }
   });
 
+  const refusalStep = buildTimedNextStep({ kind: 'refusal', lang: state.lang });
   render();
-  speak(refusal.text, { slow: true });
+  speak(`${refusal.text} ${refusalStep.spoken}`, { slow: true });
   showToast(`🛡️ ${t.refusalBadge || 'Safety Stop • Verify Before Spraying'}`, 4500);
 }
 
@@ -3784,10 +4057,11 @@ function showDangerStop({ product = null, crop = null, tank = null, reason = 'ba
   playChime('danger');
   triggerHaptic('danger');
   state.sirenStop = V.startSiren(8000);
+  const dangerStep = buildTimedNextStep({ kind: reason === 'expired' ? 'expired' : 'banned', lang: state.lang });
   const speechMsg = reason === 'expired'
     ? message
     : fmt(t.bannedSay, { product: productLabel(product) });
-  speak(speechMsg, { slow: true });
+  speak(`${speechMsg} ${dangerStep.spoken}`, { slow: true });
   showToast(`🚨 ${reason === 'expired' ? (t.expiredBadge || 'EXPIRED BOTTLE') : t.bannedTag}`, 6000);
 }
 
@@ -4043,8 +4317,9 @@ function finalizeLeafTriageResult(triageRaw, providerName) {
     ? `Groq Vision (${triageRaw.model})`
     : providerName;
   logLeafTriageToXray(evalRes, evalRes.triage, resolvedProvider);
+  const leafStep = buildTimedNextStep({ kind: 'leaf_triage', lang: state.lang });
   syncVision();
-  speak(evalRes.message);
+  speak(`${evalRes.message} ${leafStep.spoken}`);
   return evalRes;
 }
 
@@ -4674,8 +4949,17 @@ function settingsSheet() {
         </div>
         <p class="notify-timing-note">${esc(t.notifyTimingNote || 'Timed alerts run while the app is open. If it is closed, the reminder appears when you reopen it.')}</p>
 
+        <div class="notify-card">
+          <div>
+            <strong>🧠 ${esc(t.consentLabel || 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)')}</strong>
+            <p>${esc(state.memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to Geniffy.'))}</p>
+          </div>
+          <button class="switch" data-act="toggleMemoryConsent" role="switch" aria-checked="${state.memoryConsent}" aria-label="${esc(t.consentShort || 'Memory Consent')}" type="button"><span></span></button>
+        </div>
+
+        <button class="btn ghost" data-act="openPlotSheet" type="button">🌾 ${esc(t.myPlotTitle || 'আমার জমি')}</button>
         <button class="btn ghost" data-act="notifyPanel" type="button">🔔 ${esc(t.reminders)}${dueCount ? ` (${dueCount})` : ''}</button>
-        <button class="btn ghost" data-act="openOnboarding" type="button">🌾 ${esc(t.editProfile)}</button>
+        <button class="btn ghost" data-act="openOnboarding" type="button">⚙️ ${esc(t.editProfile)}</button>
         <button class="btn ghost" data-act="demoToggleFromSheet" type="button">⚡ ${esc(t.demoTitle)}</button>
         <a class="btn ghost call-btn-link" href="./demo-labels">${esc(t.printQrLabelsBtn || '🖨️ Print Stage-Prop QR Labels')}</a>
         <a class="btn ghost call-btn-link" href="./about.html">${esc(t.judgeBriefBtn || 'ℹ️ Judge Brief & Architecture')}</a>
@@ -4689,6 +4973,68 @@ function settingsSheet() {
             </div>
             <button class="btn primary" data-act="install" type="button">${esc(t.installBtn)}</button>
           </div>` : ''}
+      </div>
+    </section>`;
+}
+
+function plotSheet() {
+  const t = pack();
+  const p = state.plotProfile || Store.defaultPlotProfile();
+  return `
+    <div class="sheet-backdrop" data-act="closeSheet" aria-hidden="true"></div>
+    <section class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
+      <div class="sheet-head">
+        <div><small>SPRAY SATHI · PS-04</small><h2 id="sheetTitle">🌾 ${esc(t.myPlotTitle || 'আমার জমি')}</h2></div>
+        <button class="icon-btn sheet-close" data-act="closeSheet" aria-label="${esc(t.close)}" type="button">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="notify-card">
+          <div>
+            <strong>${esc(t.consentLabel || 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)')}</strong>
+            <p>${esc(state.memoryConsent ? (t.consentOnNote || 'ON — user-reported farm facts only.') : (t.consentOffNote || 'OFF — nothing is sent to Geniffy.'))}</p>
+          </div>
+          <button class="switch" data-act="toggleMemoryConsent" role="switch" aria-checked="${state.memoryConsent}" aria-label="${esc(t.consentShort || 'Memory Consent')}" type="button"><span></span></button>
+        </div>
+
+        <label class="plot-field-label">
+          <span>${esc(t.myPlotNameSizeLbl || 'জমির নাম ও মাপ')}</span>
+          <input id="plotNameInput" type="text" maxlength="60" value="${esc(p.plotName || 'জমি ১')}" placeholder="জমি ১ / Plot 1" />
+          <input id="plotSizeInput" type="text" maxlength="40" value="${esc(p.plotSize || '১ বিঘা')}" placeholder="১ বিঘা / 1 Bigha" />
+        </label>
+
+        <div class="plot-chip-grid" role="group" aria-label="Quick plot size">
+          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="১ বিঘা" type="button">১ বিঘা</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="২ বিঘা" type="button">২ বিঘা</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="size" data-value="1 Acre" type="button">1 Acre</button>
+        </div>
+
+        <label class="plot-field-label">
+          <span>${esc(t.myPlotCropSownLbl || 'ফসল ও বোনার দিন')}</span>
+          <select id="plotCropSelect">${slotCropOptionsHtml(p.crop || 'Paddy')}</select>
+          <input id="plotSownInput" type="number" min="0" max="365" value="${esc(p.sownDaysAgo ?? 40)}" placeholder="40" />
+        </label>
+
+        <div class="plot-chip-grid" role="group" aria-label="Quick sowing days">
+          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="25" type="button">২৫ দিন</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="40" type="button">৪০ দিন</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="sown" data-value="60" type="button">৬০ দিন</button>
+        </div>
+
+        <label class="plot-field-label">
+          <span>${esc(t.myPlotCycloneLbl || 'ঘূর্ণিঝড় / বন্যার ক্ষতি')}</span>
+          <input id="plotCycloneInput" type="text" maxlength="140" value="${esc(p.cycloneHistory || '')}" placeholder="Amphan / Yaas নোনা জল জমেছিল" />
+        </label>
+
+        <div class="plot-chip-grid" role="group" aria-label="Quick storm history">
+          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="Amphan/Yaas নোনা জল জমেছিল" type="button">🌀 Amphan/Yaas</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="ভারী বৃষ্টিতে জল জমেছিল" type="button">🌧️ জল জমেছিল</button>
+          <button class="sample-chip" data-act="plotQuickChip" data-field="cyclone" data-value="" type="button">✓ ক্ষতি নেই</button>
+        </div>
+
+        <div class="plot-sheet-actions">
+          <button class="btn ghost" data-act="plotVoiceFill" type="button">${esc(t.myPlotVoiceBtn || '🎤 বলুন')}</button>
+          <button class="btn primary" data-act="savePlotForm" type="button">💾 ${esc(t.myPlotSaveBtn || 'জমি সেভ করুন')}</button>
+        </div>
       </div>
     </section>`;
 }
@@ -4727,9 +5073,11 @@ function renderSheet() {
   host.hidden = false;
   host.innerHTML = state.sheet === 'settings'
     ? settingsSheet()
-    : state.sheet === 'language'
-      ? languageSheet()
-      : notificationsSheet();
+    : state.sheet === 'plot'
+      ? plotSheet()
+      : state.sheet === 'language'
+        ? languageSheet()
+        : notificationsSheet();
 }
 
 function openSheet(kind = 'notifications') {
@@ -5120,6 +5468,207 @@ function bindEvents() {
         state.memoryBriefing = null;
         render();
         break;
+      case 'toggleMemoryConsent': {
+        state.memoryConsent = Store.saveMemoryConsent(!state.memoryConsent);
+        if (!state.memoryConsent) state.memoryContext = null;
+        render();
+        if (state.sheet) renderSheet();
+        showToast(state.memoryConsent
+          ? (pack().consentOnNote || 'Memory consent ON (test data only).')
+          : (pack().consentOffNote || 'Memory consent OFF — nothing sent to Geniffy.'), 3200);
+        break;
+      }
+      case 'openPlotSheet':
+        openSheet('plot');
+        break;
+      case 'plotQuickChip': {
+        const field = target.dataset.field;
+        const val = target.dataset.value ?? '';
+        if (field === 'size') {
+          const el = document.getElementById('plotSizeInput');
+          if (el) el.value = val;
+        } else if (field === 'sown') {
+          const el = document.getElementById('plotSownInput');
+          if (el) el.value = val;
+        } else if (field === 'cyclone') {
+          const el = document.getElementById('plotCycloneInput');
+          if (el) el.value = val;
+        }
+        break;
+      }
+      case 'plotVoiceFill': {
+        closeSheet();
+        startListening({
+          question: pack().myPlotCycloneLbl || 'Speak your plot, crop, sowing days, or past cyclone damage.',
+          onTranscript: async (spoken) => {
+            const text = String(spoken || '').trim();
+            if (!text) return;
+            const parsedCrop = parseCrop(text);
+            const updated = Store.savePlotProfile({
+              ...state.plotProfile,
+              crop: parsedCrop || state.plotProfile?.crop || 'Paddy',
+              cycloneHistory: /ঝড়|বন্যা|cyclone|flood|amphan|yaas|জল|rain/i.test(text) ? text.slice(0, 120) : (state.plotProfile?.cycloneHistory || '')
+            });
+            state.plotProfile = updated;
+            await rememberUserFact(`Plot update (${updated.plotName}, ${updated.plotSize}): ${text}`, {
+              title: 'Plot Voice Update',
+              labels: ['plot', 'voice']
+            });
+            state.activeTab = 'home';
+            state.phase = 'idle';
+            render();
+            showToast(pack().myPlotSaveBtn || 'Plot saved.');
+          }
+        });
+        break;
+      }
+      case 'savePlotForm': {
+        const plotName = document.getElementById('plotNameInput')?.value || state.plotProfile?.plotName || 'জমি ১';
+        const plotSize = document.getElementById('plotSizeInput')?.value || state.plotProfile?.plotSize || '১ বিঘা';
+        const crop = document.getElementById('plotCropSelect')?.value || state.plotProfile?.crop || 'Paddy';
+        const sownDaysAgo = Number(document.getElementById('plotSownInput')?.value ?? 40);
+        const cycloneHistory = document.getElementById('plotCycloneInput')?.value || '';
+        const savedPlot = Store.savePlotProfile({ plotName, plotSize, crop, sownDaysAgo, cycloneHistory });
+        state.plotProfile = savedPlot;
+        state.slots.crop = savedPlot.crop;
+        closeSheet();
+        render();
+        if (state.memoryConsent) {
+          const note = `Farmer plot saved: ${savedPlot.plotName} (${savedPlot.plotSize}), crop ${savedPlot.crop}, sown ${savedPlot.sownDaysAgo} days ago${savedPlot.cycloneHistory ? `, past cyclone/flood damage: ${savedPlot.cycloneHistory}` : ''}.`;
+          await rememberUserFact(note, { title: 'My Plot Profile', labels: ['plot', savedPlot.crop.toLowerCase()] });
+        }
+        showToast(state.memoryConsent ? 'Plot saved & synced to Farm Memory.' : 'Plot saved locally (Memory consent OFF).', 3500);
+        break;
+      }
+      case 'showMemoryContext':
+        await loadMemoryContext();
+        break;
+      case 'forgetMemory':
+        await forgetFarmMemory();
+        break;
+      case 'judgeDay1Paddy': {
+        setLanguage('bn', { speakChange: false });
+        state.memoryConsent = Store.saveMemoryConsent(true);
+        const savedPlot = Store.savePlotProfile({
+          plotName: 'জমি ১',
+          plotSize: '১ বিঘা',
+          crop: 'Paddy',
+          sownDaysAgo: 40,
+          cycloneHistory: 'Amphan/Yaas নোনা জল জমেছিল'
+        });
+        state.plotProfile = savedPlot;
+        const day1Utterance = 'ধানের পাতায় দাগ দেখা যাচ্ছে (জমি ১, ৪০ দিন আগে বোনা)';
+        const day1Note = `Date: ${new Date().toISOString().slice(0, 10)}. Plot: জমি ১ (১ বিঘা), Aman Paddy sown 40 days ago (past cyclone/flood: Amphan/Yaas নোনা জল জমেছিল). Symptom: ধানের পাতায় দাগ দেখা যাচ্ছে (Paddy Leaf Spot).`;
+        await rememberUserFact(day1Note, { title: 'PS-04 Day 1 — Paddy Leaf Spot', labels: ['ps04', 'paddy', 'day1'] });
+        state.day10State = null;
+        state.activeTab = 'home';
+        handleUtterance(day1Utterance, { fromMic: false, demo: 'ps04-day1', providerName: 'PS-04 Day 1 Demo (bn-IN)' });
+        pulseAndScrollJudgeXray();
+        break;
+      }
+      case 'judgeDay10Return': {
+        invalidate();
+        stopAudioInput();
+        closeCamera();
+        closeSheet();
+        state.slots = emptySlots();
+        state.result = null;
+        state.danger = null;
+        state.refusal = null;
+        state.agronomyReply = null;
+        state.recommendedProducts = [];
+        const recalled = await loadFarmMemoryBriefing({ currentQuery: 'Paddy leaf spot Day 1 spray plot history', crop: 'Paddy' });
+        const promptText = pack().day10Prompt || DAY10_RECALL_PROMPT_BN;
+        const step = buildTimedNextStep({ kind: 'day10_recall', lang: state.lang, crop: cropLabel('Paddy') });
+        state.day10State = {
+          active: true,
+          briefingText: recalled?.briefingText || recalled?.summaryLine || 'জমি ১ · ১ বিঘা · আমন ধান (৪০ দিন আগে বোনা) — ডাইথেন এম-৪৫ / বিম স্প্রে করা হয়েছিল।',
+          requestId: recalled?.requestId || '',
+          prompt: promptText,
+          nextStep: step
+        };
+        state.activeTab = 'home';
+        state.phase = 'idle';
+        render();
+        pulseAndScrollJudgeXray();
+        speak(`${promptText} ${step.spoken}`);
+        break;
+      }
+      case 'day10Improved': {
+        const nextStep = buildTimedNextStep({ kind: 'day10_improved', lang: state.lang, crop: cropLabel('Paddy'), phiDays: 21 });
+        await rememberUserFact(`Day 10 follow-up (${new Date().toISOString().slice(0, 10)}): Paddy leaf spot on ${state.plotProfile?.plotName || 'জমি ১'} improved after spray.`, {
+          title: 'Day 10 Outcome — Improved',
+          labels: ['ps04', 'day10', 'improved']
+        });
+        state.day10State = {
+          ...(state.day10State || {}),
+          active: true,
+          prompt: '✓ পাতার দাগ কমেছে — তথ্যটি মনে রাখা হয়েছে।',
+          nextStep
+        };
+        render();
+        speak(nextStep.spoken);
+        break;
+      }
+      case 'day10NotImproved': {
+        const altProd = state.products.find((p) => p.id === 'tricyclazole_75_wp');
+        const nextStep = buildTimedNextStep({
+          kind: 'day10_not_improved',
+          lang: state.lang,
+          crop: cropLabel('Paddy'),
+          altBrand: altProd ? brandHeadline(altProd) : 'Beam / Baan'
+        });
+        await rememberUserFact(`Day 10 follow-up (${new Date().toISOString().slice(0, 10)}): Paddy leaf spot on ${state.plotProfile?.plotName || 'জমি ১'} did NOT improve. Avoid repeating same chemical group.`, {
+          title: 'Day 10 Outcome — Not Improved',
+          labels: ['ps04', 'day10', 'not-improved']
+        });
+        state.day10State = {
+          ...(state.day10State || {}),
+          active: true,
+          prompt: '⚠️ দাগ কমেনি — একই গ্রুপের ওষুধ আর দেবেন না।',
+          nextStep
+        };
+        render();
+        speak(nextStep.spoken);
+        break;
+      }
+      case 'day10Correct': {
+        const targetEntry = state.diary.find((e) => e.status === 'safe');
+        const updatedPlot = Store.savePlotProfile({
+          ...state.plotProfile,
+          crop: state.plotProfile?.crop === 'Paddy' ? 'Potato' : 'Paddy'
+        });
+        state.plotProfile = updatedPlot;
+        if (targetEntry) {
+          await correctDiaryEntryMemory(targetEntry, {
+            newFact: `Plot ${updatedPlot.plotName} updated crop to ${updatedPlot.crop} on Day 10 follow-up.`,
+            reason: 'Farmer corrected plot/season on Day 10',
+            updatedPatch: { crop: updatedPlot.crop }
+          });
+        } else if (state.memoryConsent) {
+          await fetch('./api/memory/correct', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              userId: state.farmerId,
+              consent: true,
+              memoryIdOrOldFact: `Plot ${updatedPlot.plotName} crop`,
+              correctedText: `Updated plot ${updatedPlot.plotName} crop/season to ${updatedPlot.crop}.`
+            }),
+            signal: AbortSignal.timeout(4500)
+          }).catch(() => {});
+        }
+        const nextStep = buildTimedNextStep({ kind: 'day10_corrected', lang: state.lang, crop: cropLabel(updatedPlot.crop) });
+        state.day10State = {
+          ...(state.day10State || {}),
+          active: true,
+          prompt: `✎ জমি ও ফসল আপডেট হয়েছে (${cropLabel(updatedPlot.crop)})।`,
+          nextStep
+        };
+        render();
+        speak(nextStep.spoken);
+        break;
+      }
       case 'cancelDiaryEntry': {
         const targetEntry = state.diary.find((e) => e.id === target.dataset.id);
         if (targetEntry) {
@@ -5148,6 +5697,8 @@ function bindEvents() {
       case 'judgeSwitchFarmer': {
         state.farmerId = Store.rotateFarmerId('demo');
         state.memoryBriefing = null;
+        state.memoryContext = null;
+        state.day10State = null;
         state.memoryLogs = [];
         renderJudgePanel();
         showToast(`Switched demo farmer: ${state.farmerId}`);
@@ -5170,23 +5721,36 @@ function bindEvents() {
       case 'simWeather': {
         const scenario = target.dataset.scenario;
         const presets = {
-          calm: { rainProb: 8, rain: 0, wind: 6, beeToxic: false, hour: 9 },
-          rain: { rainProb: 45, rain: 2.5, wind: 10, beeToxic: false, hour: 10 },
-          wind: { rainProb: 10, rain: 0, wind: 20, beeToxic: false, hour: 10 },
-          bee: { rainProb: 5, rain: 0, wind: 6, beeToxic: true, hour: 11 }
+          calm: { rainProb: 8, rain: 0, wind: 6, gusts: 10, beeToxic: false, hour: 9 },
+          rain: { rainProb: 45, rain: 2.5, wind: 10, gusts: 16, beeToxic: false, hour: 10 },
+          wind: { rainProb: 10, rain: 0, wind: 20, gusts: 28, beeToxic: false, hour: 10 },
+          bee: { rainProb: 5, rain: 0, wind: 6, gusts: 9, beeToxic: true, hour: 11 },
+          cyclone: { rainProb: 85, rain: 28, wind: 26, gusts: 48, beeToxic: false, hour: 11 }
         };
         const p = presets[scenario] || presets.calm;
         const advisory = evaluateSprayWindow({
           rainProbPercent: p.rainProb,
           rainMm: p.rain,
           windSpeedKmh: p.wind,
+          windGustsKmh: p.gusts,
           beeToxic: p.beeToxic,
           localHour: p.hour,
           lang: state.lang
         });
-        state.weatherState = { loading: false, rainProb: p.rainProb, rain: p.rain, wind: p.wind, advisory, error: '' };
+        state.weatherState = {
+          loading: false,
+          temp: 27,
+          rainProb: p.rainProb,
+          rain: p.rain,
+          wind: p.wind,
+          gusts: p.gusts,
+          cycloneRisk: Boolean(advisory.cycloneRisk),
+          locationName: scenario === 'cyclone' ? 'Sundarbans, West Bengal (Demo Storm)' : (state.weatherState?.locationName || 'Hooghly, West Bengal'),
+          advisory,
+          error: ''
+        };
         render();
-        speak(advisory.spokenAdvisory);
+        speak(`${advisory.spokenAdvisory}${advisory.nextStep?.spoken ? ` ${advisory.nextStep.spoken}` : ''}`);
         break;
       }
       case 'openSos':

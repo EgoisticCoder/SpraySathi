@@ -248,8 +248,10 @@ export function renderJudgeShowcase({
         </div>
 
         <div class="judge-z2-row">
-          <span>Geniffy Memory:</span>
-          <button class="j-mini-btn" data-act="judgeMemoryDemo" type="button">↺ Simulate Returning Session</button>
+          <span>Geniffy PS-04 Loop:</span>
+          <button class="j-mini-btn" data-act="judgeDay1Paddy" type="button">🌾 Day 1: Paddy Leaf Spot (Save)</button>
+          <button class="j-mini-btn" data-act="judgeDay10Return" type="button">↺ Simulate Day 10 Return (Fresh Session)</button>
+          <button class="j-mini-btn" data-act="judgeMemoryDemo" type="button">Simulate Returning Session</button>
           <button class="j-mini-btn" data-act="judgeSwitchFarmer" type="button">Switch Demo Farmer</button>
         </div>
       </section>
@@ -304,9 +306,9 @@ export function renderJudgeShowcase({
               <li>
                 <span class="j-trace-time">${esc(log.time)}</span>
                 <span class="j-trace-zone">${esc(log.op)}</span>
-                <span>${esc(log.spaceId)} · <b>${esc(log.status)}</b> · <code>${esc(log.latencyMs)}ms</code></span>
+                <span>${esc(log.spaceId)} · <b>${esc(log.status)}</b> · <code>${esc(log.latencyMs)}ms</code>${log.requestId ? ` · <code>${esc(log.requestId)}</code>` : ''}</span>
               </li>
-            `).join('') : `<li><span>No Geniffy events yet — save a spray or click <b>Simulate Returning Session</b>.</span></li>`}
+            `).join('') : `<li><span>No Geniffy events yet — save a spray or click <b>Simulate Day 10 Return</b>.</span></li>`}
           </ul>
         </div>
       </section>

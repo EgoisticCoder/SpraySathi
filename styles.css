@@ -5096,6 +5096,360 @@ body.sheet-open { overflow: hidden; }
   color: #FFFFFF;
 }
 
+/* ------------------------------------------------------------------ */
+/* PS-04 Climate-Resilient Advisory, Plot Profile & Day-10 Loop        */
+/* ------------------------------------------------------------------ */
+
+.next-step-card {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid #0F6D3F;
+  background: #E8F5EE;
+  color: #102418;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.next-step-card.is-amber {
+  border-color: #B45309;
+  background: #FEF3C7;
+  color: #451A03;
+}
+
+.next-step-card.is-urgent {
+  border-color: #B91C1C;
+  background: #FEE2E2;
+  color: #450A0A;
+}
+
+.next-step-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14.5px;
+  line-height: 1.38;
+}
+
+.next-step-tag {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.85;
+}
+
+.weather-strip.is-cyclone {
+  background: #7F1D1D;
+  color: #FFFFFF;
+  border: 2px solid #F59E0B;
+}
+
+.weather-binary-verdict.is-cyclone {
+  border: 2px solid #F59E0B;
+  background: #FEF2F2;
+  box-shadow: 0 4px 16px rgba(185, 28, 28, 0.14);
+}
+
+.weather-binary-tag.is-cyclone {
+  background: #991B1B;
+  color: #FEF3C7;
+}
+
+.my-plot-bar {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px solid #B7DEC8;
+  background: #F4FAF6;
+  text-align: left;
+}
+
+.my-plot-summary {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #141A16;
+  text-align: left;
+  cursor: pointer;
+}
+
+.my-plot-badge {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0F6D3F;
+}
+
+.my-plot-summary strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-plot-cyclone {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: #9A3412;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.my-plot-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.my-plot-edit-btn,
+.my-plot-consent-pill {
+  min-height: 32px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.my-plot-edit-btn {
+  border: 1.5px solid #0F6D3F;
+  background: #FFFFFF;
+  color: #0F6D3F;
+}
+
+.my-plot-consent-pill.is-on {
+  border: 1.5px solid #0F6D3F;
+  background: #0F6D3F;
+  color: #FFFFFF;
+}
+
+.my-plot-consent-pill.is-off {
+  border: 1.5px solid #C8C1B2;
+  background: #F6F4EE;
+  color: #3D4540;
+}
+
+.home-chip.is-ps04-primary {
+  border-color: #0F6D3F;
+  background: #E3F3EA;
+  color: #0B4F2E;
+  font-weight: 800;
+}
+
+.day10-card {
+  width: 100%;
+  max-width: 460px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 2px solid #0F6D3F;
+  background: #FFFFFF;
+  box-shadow: 0 6px 20px rgba(15, 109, 63, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+}
+
+.day10-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.day10-rid {
+  font-size: 10.5px;
+  color: #4B5563;
+  background: #F3F4F6;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.day10-recalled {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #F6F4EE;
+  color: #1F2937;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.day10-question {
+  font-size: 15.5px;
+  color: #0F172A;
+  line-height: 1.35;
+}
+
+.day10-btn-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.day10-btn {
+  min-height: 44px;
+  padding: 8px 6px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.day10-btn.is-warn {
+  border-color: #D97706;
+  color: #92400E;
+  background: #FFFBEB;
+}
+
+.memory-controls-card {
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #DCD6C8;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.memory-consent-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.memory-consent-row strong {
+  display: block;
+  font-size: 13.5px;
+  color: #141A16;
+}
+
+.memory-consent-row small {
+  display: block;
+  font-size: 12px;
+  color: #4A554E;
+  margin-top: 2px;
+}
+
+.memory-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.memory-action-btn {
+  flex: 1 1 140px;
+  min-height: 42px;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.memory-action-btn.is-forget {
+  border-color: #DC2626;
+  color: #991B1B;
+}
+
+.memory-context-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #F4FAF6;
+  border: 1px solid #B7DEC8;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #142219;
+}
+
+.memory-context-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.memory-context-head code {
+  font-size: 10.5px;
+  background: #E3F3EA;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.memory-context-box p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.plot-field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #141A16;
+}
+
+.plot-field-label input,
+.plot-field-label select {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1.5px solid #C8C1B2;
+  background: #FFFFFF;
+  color: #141A16;
+  font-family: inherit;
+  font-size: 15px;
+}
+
+.plot-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plot-sheet-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.plot-sheet-actions .btn {
+  flex: 1;
+}
+
+.weather-cyclone-btn {
+  border-color: #B91C1C;
+  color: #991B1B;
+  background: #FEF2F2;
+  font-weight: 800;
+}
+
+.judge-rid-line {
+  display: block;
+  font-size: 10.5px;
+  color: #6B7280;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

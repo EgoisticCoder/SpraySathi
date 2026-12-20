@@ -14,6 +14,19 @@ import { checkTankMix } from '../lib/tank-mix.js';
 import { speakLanguageSelection } from './lang-tts.js';
 
 const COPY = {
+  bn: {
+    back: '← স্প্রে সাথী অ্যাপে ফিরুন',
+    title: 'WhatsApp নিরাপদ স্প্রে বট',
+    desc: 'সঠিক ঢাকনা মাপ, নিষেধাজ্ঞা সতর্কতা, ট্যাংক মিক্স ও আবহাওয়া পরামর্শ পেতে প্রশ্ন পাঠান।',
+    openBtn: 'অফিশিয়াল WhatsApp বট খুলুন →',
+    simOpenBtn: 'নিচে লাইভ বটে জিজ্ঞাসা করুন ↓',
+    configuredHint: 'WhatsApp বট চালু আছে:',
+    offlineHint: 'অফলাইনেও নিচের বট সিমুলেটর ব্যবহার করুন।',
+    simTitle: 'এখানেই জিজ্ঞাসা করুন',
+    placeholder: 'লিখুন: Paddy Beam 15L, Paraquat, বা আবহাওয়া...',
+    send: 'পাঠান',
+    welcome: '🙏 নমস্কার! যেকোনো ফসল, ওষুধ, মিক্স বা আবহাওয়ার প্রশ্ন নিচে লিখুন।'
+  },
   hi: {
     back: '← ऐप पर वापस जाएं',
     title: 'WhatsApp सुरक्षित छिड़काव बॉट',
@@ -55,7 +68,7 @@ const COPY = {
   }
 };
 
-let currentLang = 'hi';
+let currentLang = 'bn';
 try {
   const saved = localStorage.getItem('spraysathi.lang.v1');
   if (COPY[saved]) currentLang = saved;

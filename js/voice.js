@@ -986,6 +986,7 @@ export async function transcribe(blob, mime, language = 'en') {
   const uploadMime = normalized ? 'audio/wav' : rawMime;
   const ext = extensionForAudioMime(uploadMime);
   const langHeader = {
+    bn: 'bn-IN',
     hi: 'hi-IN',
     en: 'en-IN',
     hinglish: 'hinglish'

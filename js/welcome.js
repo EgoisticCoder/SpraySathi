@@ -7,8 +7,8 @@
  */
 
 export const ONBOARDING_LANGS = [
-  { code: 'hi', native: 'हिंदी', english: 'Hindi' },
-  { code: 'hinglish', native: 'Hinglish', english: 'Hindi + English' },
+  { code: 'bn', native: 'বাংলা', english: 'Bengali' },
+  { code: 'hi', native: 'हिन्दी', english: 'Hindi' },
   { code: 'en', native: 'English', english: 'English' }
 ];
 
@@ -27,8 +27,8 @@ export const CROP_CARDS = [
 ];
 
 export const QUICK_GATE_LANGS = [
-  { code: 'hi', native: 'हिंदी', sub: 'Hindi' },
-  { code: 'hinglish', native: 'Hinglish', sub: 'Hindi + English' },
+  { code: 'bn', native: 'বাংলা', sub: 'Bengali (PS-04)' },
+  { code: 'hi', native: 'हिन्दी', sub: 'Hindi' },
   { code: 'en', native: 'English', sub: 'English' }
 ];
 
@@ -59,8 +59,8 @@ export function renderFirstOpenLanguageGate(selectedLang = '') {
       <div class="gate-brand">
         <img class="gate-avatar" src="./brand/avatar/female-idle.webp" alt="" width="64" height="64">
         <div>
-          <span class="gate-eyebrow">SPRAY SATHI · स्प्रे साथी</span>
-          <h2 id="welcomeTitle">अपनी भाषा चुनें · Choose Language</h2>
+          <span class="gate-eyebrow">SPRAY SATHI · স্প্রে সাথী</span>
+          <h2 id="welcomeTitle">ভাষা বেছে নিন · Choose Language</h2>
         </div>
       </div>
       <div class="lang-gate-grid">${buttons}</div>

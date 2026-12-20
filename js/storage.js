@@ -18,7 +18,9 @@ export const KEYS = {
   DIARY: 'spraysathi.diary.v2',
   REMINDERS: 'spraysathi.reminders.v1',
   NOTIFY_PROMPTED: 'spraysathi.notify.prompted.v1',
-  FARMER_ID: 'spraysathi.farmer.id.v1'
+  FARMER_ID: 'spraysathi.farmer.id.v1',
+  MEMORY_CONSENT: 'spraysathi.memory.consent.v1',
+  PLOT_PROFILE: 'spraysathi.plot.v1'
 };
 
 function generateAnonId() {
@@ -131,9 +133,9 @@ export function savePref(key, value) {
 export function defaultOnboarding() {
   return {
     completed: false,
-    language: 'hi',
+    language: 'bn',
     farmerGender: 'female',
-    primaryCrops: ['Potato'],
+    primaryCrops: ['Paddy', 'Potato'],
     defaultTankLiters: 15
   };
 }
@@ -145,18 +147,18 @@ export function loadOnboardingSync() {
   if (stored && typeof stored === 'object') {
     return {
       completed: Boolean(stored.completed),
-      language: stored.language || (typeof legacyLang === 'string' ? legacyLang : 'hi'),
+      language: stored.language || (typeof legacyLang === 'string' ? legacyLang : 'bn'),
       farmerGender: stored.farmerGender === 'male' ? 'male' : 'female',
-      primaryCrops: Array.isArray(stored.primaryCrops) && stored.primaryCrops.length ? stored.primaryCrops : ['Potato'],
+      primaryCrops: Array.isArray(stored.primaryCrops) && stored.primaryCrops.length ? stored.primaryCrops : ['Paddy', 'Potato'],
       defaultTankLiters: Number(stored.defaultTankLiters) || 15
     };
   }
   if (legacyWelcome) {
     return {
       completed: true,
-      language: typeof legacyLang === 'string' ? legacyLang : 'hi',
+      language: typeof legacyLang === 'string' ? legacyLang : 'bn',
       farmerGender: 'female',
-      primaryCrops: ['Potato'],
+      primaryCrops: ['Paddy', 'Potato'],
       defaultTankLiters: 15
     };
   }
@@ -166,9 +168,9 @@ export function loadOnboardingSync() {
 export function saveOnboarding(profile) {
   const clean = {
     completed: Boolean(profile.completed),
-    language: String(profile.language || 'hi'),
+    language: String(profile.language || 'bn'),
     farmerGender: profile.farmerGender === 'male' ? 'male' : 'female',
-    primaryCrops: Array.isArray(profile.primaryCrops) && profile.primaryCrops.length ? profile.primaryCrops.slice(0, 11) : ['Potato'],
+    primaryCrops: Array.isArray(profile.primaryCrops) && profile.primaryCrops.length ? profile.primaryCrops.slice(0, 11) : ['Paddy', 'Potato'],
     defaultTankLiters: Math.min(200, Math.max(1, Number(profile.defaultTankLiters) || 15))
   };
   savePref(KEYS.ONBOARDING, clean);
@@ -219,15 +221,73 @@ export function saveReminders(reminders) {
   return clean;
 }
 
+export function defaultPlotProfile() {
+  return {
+    plotName: 'জমি ১',
+    plotSize: '১ বিঘা',
+    crop: 'Paddy',
+    sownDaysAgo: 40,
+    cycloneHistory: '',
+    updatedAt: null
+  };
+}
+
+export function loadMemoryConsentSync() {
+  return readLocal(KEYS.MEMORY_CONSENT, false) === true;
+}
+
+export function saveMemoryConsent(enabled) {
+  const next = Boolean(enabled);
+  savePref(KEYS.MEMORY_CONSENT, next);
+  return next;
+}
+
+export function loadPlotProfileSync() {
+  const raw = readLocal(KEYS.PLOT_PROFILE, null);
+  if (raw && typeof raw === 'object') {
+    return {
+      plotName: String(raw.plotName || 'জমি ১').slice(0, 60),
+      plotSize: String(raw.plotSize || '১ বিঘা').slice(0, 40),
+      crop: String(raw.crop || 'Paddy').slice(0, 40),
+      sownDaysAgo: Number.isFinite(Number(raw.sownDaysAgo)) && Number(raw.sownDaysAgo) >= 0 ? Math.round(Number(raw.sownDaysAgo)) : 40,
+      cycloneHistory: String(raw.cycloneHistory || '').slice(0, 140),
+      updatedAt: raw.updatedAt || null
+    };
+  }
+  return defaultPlotProfile();
+}
+
+export function savePlotProfile(profile) {
+  const base = defaultPlotProfile();
+  const clean = {
+    plotName: String(profile?.plotName ?? base.plotName).trim().slice(0, 60) || base.plotName,
+    plotSize: String(profile?.plotSize ?? base.plotSize).trim().slice(0, 40) || base.plotSize,
+    crop: String(profile?.crop ?? base.crop).trim().slice(0, 40) || base.crop,
+    sownDaysAgo: Number.isFinite(Number(profile?.sownDaysAgo)) && Number(profile.sownDaysAgo) >= 0 ? Math.round(Number(profile.sownDaysAgo)) : base.sownDaysAgo,
+    cycloneHistory: String(profile?.cycloneHistory ?? '').trim().slice(0, 140),
+    updatedAt: new Date().toISOString()
+  };
+  savePref(KEYS.PLOT_PROFILE, clean);
+  return clean;
+}
+
+export function clearLocalFarmMemory() {
+  saveDiary([]);
+  saveReminders([]);
+  savePref(KEYS.PLOT_PROFILE, defaultPlotProfile());
+}
+
 /**
  * Hydrate from IndexedDB if localStorage was cleared while IndexedDB survived.
  */
 export async function hydrateStorage() {
-  const [idbOnboard, idbVoice, idbDiary, idbReminders] = await Promise.all([
+  const [idbOnboard, idbVoice, idbDiary, idbReminders, idbConsent, idbPlot] = await Promise.all([
     idbGet(KEYS.ONBOARDING),
     idbGet(KEYS.VOICE_PREFS),
     idbGet(KEYS.DIARY),
-    idbGet(KEYS.REMINDERS)
+    idbGet(KEYS.REMINDERS),
+    idbGet(KEYS.MEMORY_CONSENT),
+    idbGet(KEYS.PLOT_PROFILE)
   ]);
 
   if (idbOnboard && !readLocal(KEYS.ONBOARDING, null)) {
@@ -244,11 +304,19 @@ export async function hydrateStorage() {
   if (Array.isArray(idbReminders) && idbReminders.length && !loadRemindersSync().length) {
     writeLocal(KEYS.REMINDERS, idbReminders);
   }
+  if (typeof idbConsent === 'boolean' && readLocal(KEYS.MEMORY_CONSENT, null) === null) {
+    writeLocal(KEYS.MEMORY_CONSENT, idbConsent);
+  }
+  if (idbPlot && !readLocal(KEYS.PLOT_PROFILE, null)) {
+    writeLocal(KEYS.PLOT_PROFILE, idbPlot);
+  }
 
   return {
     onboarding: loadOnboardingSync(),
     voicePrefs: loadVoicePrefsSync(),
     diary: loadDiarySync(),
-    reminders: loadRemindersSync()
+    reminders: loadRemindersSync(),
+    memoryConsent: loadMemoryConsentSync(),
+    plotProfile: loadPlotProfileSync()
   };
 }

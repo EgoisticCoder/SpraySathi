@@ -2,15 +2,71 @@
   "version": 2,
   "cacheName": "spray-sathi-tts-v2",
   "languages": [
+    "bn",
     "hi",
     "hinglish",
     "en"
   ],
-  "totalClips": 72,
-  "totalBytes": 595584,
+  "totalClips": 77,
+  "totalBytes": 655029,
   "maxBytes": 1200000,
-  "generatedAt": "2026-12-13T06:44:50.458Z",
+  "generatedAt": "2026-12-20T12:28:13.562Z",
   "entries": [
+    {
+      "id": "demo_3_banned.bn",
+      "category": "demo",
+      "lang": "bn",
+      "gender": "female",
+      "speed": "0.96",
+      "normalizedTextHash": "527d98fe09db7cf0",
+      "cacheKey": "bn:female:0.96:527d98fe09db7cf0",
+      "url": "./assets/offline-tts/bn-demo_3_banned.mp3",
+      "bytes": 13221
+    },
+    {
+      "id": "ps04_cyclone_warning.bn",
+      "category": "core_ui",
+      "lang": "bn",
+      "gender": "female",
+      "speed": "0.96",
+      "normalizedTextHash": "3acf2f65b86299f3",
+      "cacheKey": "bn:female:0.96:3acf2f65b86299f3",
+      "url": "./assets/offline-tts/bn-ps04_cyclone_warning.mp3",
+      "bytes": 10161
+    },
+    {
+      "id": "ps04_day10_recall.bn",
+      "category": "core_ui",
+      "lang": "bn",
+      "gender": "female",
+      "speed": "0.96",
+      "normalizedTextHash": "e710b399656b50e7",
+      "cacheKey": "bn:female:0.96:e710b399656b50e7",
+      "url": "./assets/offline-tts/bn-ps04_day10_recall.mp3",
+      "bytes": 5337
+    },
+    {
+      "id": "ps04_paddy_leaf_spot.bn",
+      "category": "demo",
+      "lang": "bn",
+      "gender": "female",
+      "speed": "0.96",
+      "normalizedTextHash": "5c67739c231dd92a",
+      "cacheKey": "bn:female:0.96:5c67739c231dd92a",
+      "url": "./assets/offline-tts/bn-ps04_paddy_leaf_spot.mp3",
+      "bytes": 18981
+    },
+    {
+      "id": "ui_greeting.bn",
+      "category": "core_ui",
+      "lang": "bn",
+      "gender": "female",
+      "speed": "0.96",
+      "normalizedTextHash": "deeadbe04ee57ea4",
+      "cacheKey": "bn:female:0.96:deeadbe04ee57ea4",
+      "url": "./assets/offline-tts/bn-ui_greeting.mp3",
+      "bytes": 11745
+    },
     {
       "id": "ui_greeting.hi",
       "category": "core_ui",

@@ -60,33 +60,41 @@ export function formatOfflineWeatherTime(iso) {
   }
 }
 
-export function toAdvisoryFromServerWeather(payload, offlineTag = '') {
+export function toAdvisoryFromServerWeather(payload, offlineTag = '', lang = 'bn') {
   if (!payload || !payload.ok) return null;
-  const light = payload.verdictLevel === 'red' ? 'RED' : payload.verdictLevel === 'amber' ? 'AMBER' : 'GREEN';
+  const isCyclone = Boolean(payload.cycloneRisk || payload.verdict === 'CYCLONE WARNING');
+  const light = payload.verdictLevel === 'red' || isCyclone ? 'RED' : payload.verdictLevel === 'amber' ? 'AMBER' : 'GREEN';
   const cur = payload.current || {};
   const isWind = /wind|drift/i.test(String(payload.reason || ''));
   const isRain = /rain|wash/i.test(String(payload.reason || ''));
-  const reasonCode = light === 'RED'
-    ? (isWind ? 'wind_drift_hazard' : isRain ? 'rain_wash_off' : 'weather_block')
-    : payload.beeWarning
-      ? 'bee_pollinator_protection'
-      : light === 'AMBER'
-        ? 'heat_evaporation'
-        : 'clear_window';
+  const reasonCode = isCyclone
+    ? 'cyclone_storm_warning'
+    : light === 'RED'
+      ? (isWind ? 'wind_drift_hazard' : isRain ? 'rain_wash_off' : 'weather_block')
+      : payload.beeWarning
+        ? 'bee_pollinator_protection'
+        : light === 'AMBER'
+          ? 'heat_evaporation'
+          : 'clear_window';
   const binaryDecision = light === 'RED' ? 'DO_NOT_SPRAY' : light === 'AMBER' ? 'CAUTION' : 'SPRAY_NOW';
+  const detailText = lang === 'bn' && payload.reasonBn ? payload.reasonBn : (payload.reason || payload.reasonBn || '');
   return {
     light,
     status: payload.verdict || binaryDecision,
     headline: `${payload.verdict || binaryDecision}${offlineTag ? ` · ${offlineTag}` : ''}`,
-    detail: payload.reason || '',
-    spokenAdvisory: `${payload.verdict || binaryDecision}. ${payload.reason || ''}`,
+    detail: detailText,
+    spokenAdvisory: isCyclone && payload.reasonBn ? payload.reasonBn : `${payload.verdict || binaryDecision}. ${detailText}`,
     reasonCode,
+    cycloneRisk: isCyclone,
     binaryDecision,
     beeToxic: Boolean(payload.beeWarning),
     rainProb: Number(cur.rainProbNext4h || 0),
+    rainMm: Number(cur.rainMm || 0),
     wind: Number(cur.windKmh || 0),
+    gusts: Number(cur.windGustsKmh || 0),
     tempC: cur.tempC ?? null,
     humidity: cur.humidity ?? null,
+    nextStep: payload.nextStep || null,
     updatedAt: payload.updatedAt || null
   };
 }

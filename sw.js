@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v33-no-twilio';
+const VERSION = 'spray-sathi-v34-ps04';
 const TTS_CACHE = 'spray-sathi-tts-v2';
 const SHELL = [
   './',
@@ -58,6 +58,7 @@ const SHELL = [
   './lib/resistance.js',
   './lib/weather-advisory.js',
   './lib/weather-service.js',
+  './lib/next-step.js',
   './lib/tts-normalizer.js',
   './data/verified-pesticides.json',
   './data/safety-stats.json',

@@ -1,8 +1,8 @@
 /** Spray Sathi language packs. Farming vocabulary, not literal translation. */
 
 export const LANGS = [
-  { code: 'hi', name: 'हिंदी', english: 'Hindi', speech: 'hi-IN', locale: 'hi-IN', sarvam: 'hi', voice: 'priya' },
-  { code: 'hinglish', name: 'Hinglish', english: 'Hindi + English', speech: 'en-IN', locale: 'en-IN', sarvam: 'hinglish', voice: 'priya' },
+  { code: 'bn', name: 'বাংলা', english: 'Bengali', speech: 'bn-IN', locale: 'bn-IN', sarvam: 'bn', voice: 'priya' },
+  { code: 'hi', name: 'हिन्दी', english: 'Hindi', speech: 'hi-IN', locale: 'hi-IN', sarvam: 'hi', voice: 'priya' },
   { code: 'en', name: 'English', english: 'English', speech: 'en-IN', locale: 'en-IN', sarvam: 'en', voice: 'priya' }
 ];
 
@@ -2167,7 +2167,49 @@ const FIELD_HARDENING_UI = {
     weatherBinaryStopTitle: 'ঝোড়ো বাতাস / বৃষ্টির ঝুঁকি — স্প্রে করবেন না / DO NOT SPRAY',
     weatherBinaryStopSub: 'আপনার ₹৬০০-র ওষুধ বৃষ্টিতে ধুয়ে যেতে পারে বা বাতাসে উড়ে নষ্ট হতে পারে।',
     weatherBinaryEveningTitle: 'সন্ধ্যা ৬টার পর স্প্রে করুন — মৌমাছি সুরক্ষা',
-    weatherBinaryEveningSub: 'দিনের বেলায় এই ওষুধ মৌমাছির ক্ষতি করে — বিকেলের পরে স্প্রে করুন।'
+    weatherBinaryEveningSub: 'দিনের বেলায় এই ওষুধ মৌমাছির ক্ষতি করে — বিকেলের পরে স্প্রে করুন।',
+    langSelectedSay: 'বাংলা নির্বাচিত হয়েছে। আপনার ফসল, ওষুধ ও ট্যাংকের মাপ বলুন।',
+    shelfSearchPlaceholder: 'ব্র্যান্ড, রোগ বা ওষুধের নাম খুঁজুন…',
+    shelfScopeCrop: 'এই ফসল',
+    shelfScopeAll: 'সব ওষুধ',
+    shelfSortRecommended: 'সঠিক ক্রম',
+    shelfSortSafest: 'সবচেয়ে নিরাপদ',
+    shelfSortFastestHarvest: 'দ্রুত ফসল তোলা',
+    shelfSortAlpha: 'A–Z ব্র্যান্ড',
+    shelfNoMatches: 'এই খোঁজে কোনো যাচাইকৃত ওষুধ পাওয়া যায়নি।',
+    shelfClearSearch: 'খোঁজ মুছুন',
+    verifiedCatalogueCount: 'যাচাইকৃত ওষুধ ({count})',
+    fieldScaleToggle: 'জমির মাপ অনুযায়ী হিসাব (ঐচ্ছিক)',
+    fieldAreaHalfBigha: '½ বিঘা',
+    fieldAreaOneBigha: '১ বিঘা',
+    fieldAreaHalfAcre: '½ একর',
+    fieldAreaOneAcre: '১ একর',
+    fieldScaleTanksLabel: 'আনুমানিক ট্যাংক সংখ্যা',
+    fieldScaleMedLabel: 'মোট আনুমানিক ওষুধ',
+    fieldScaleOfTank: '{tank}L ট্যাংকের {tanks}টি (~{spray}L জল)',
+    fieldScaleDisclaimer: 'আনুমানিক হিসাব — প্যাকেটের লেবেল দেখে নিশ্চিত করুন',
+    scanAskCropTank: 'আমি {product} স্ক্যান করেছি। আপনার ফসল ও ট্যাংকের মাপ বলুন বা নিচে বেছে নিন।',
+    scanPromptBanner: '🗣️ আপনার ফসল ও ট্যাংকের মাপ বলুন বা বাছুন',
+    uploadShort: 'আপলোড',
+    weatherWeakGps: 'GPS সিগন্যাল দুর্বল।',
+    weatherLocationUnavailable: 'GPS সিগন্যাল দুর্বল।',
+    weatherLocationTimeout: 'GPS সিগন্যাল দুর্বল।',
+    totalInTankPattern: '{tank}L ট্যাংকে মোট {dose} {unit}',
+    perCapPattern: '({perCap} {unit} প্রতি ঢাকনা)',
+    syringeSubPattern: '১/৫ ঢাকনার কম — আন্দাজে ঢালবেন না',
+    capsHeroPattern: '{count} ঢাকনা',
+    capHeroSingle: '{count} ঢাকনা',
+    waitWord: 'অপেক্ষা',
+    waitHarvestOnlyPattern: '{days} দিন অপেক্ষা → {date}',
+    weatherBarSafe: '● স্প্রে করুন · বৃষ্টি নেই · বাতাস কম',
+    weatherBarStopRain: '● স্প্রে করবেন না · বৃষ্টির ঝুঁকি',
+    weatherBarStopWind: '● স্প্রে করবেন না · জোরে বাতাস',
+    weatherBarStopCyclone: '● ঘূর্ণিঝড় সতর্কতা · স্প্রে বন্ধ রাখুন',
+    weatherBarEvening: '● সন্ধ্যা ৬টার পর স্প্রে · মৌমাছি সুরক্ষা',
+    whatsappBotBtn: '💬 WhatsApp বটে জিজ্ঞাসা করুন',
+    newCheckBtn: '＋ নতুন যাচাই',
+    naturalVoice: 'প্রাকৃতিক ভারতীয় কণ্ঠ',
+    refusalHint: 'ভুল মাত্রায় ফসল বা প্রাণহানি হতে পারে। সঠিক সরকারি পরামর্শের জন্য কল করুন।'
   },
   hi: {
     voiceLoadingLabel: 'आवाज़ तैयार हो रही है…',
@@ -2402,6 +2444,144 @@ const FIELD_HARDENING_UI = {
 
 for (const [code, uiMap] of Object.entries(FIELD_HARDENING_UI)) {
   if (STRINGS[code]) Object.assign(STRINGS[code], uiMap);
+}
+
+const PS04_UI = {
+  bn: {
+    consentLabel: 'আমার জমি ও স্প্রে মনে রাখুন (শুধু টেস্ট ডেটা)',
+    consentShort: 'স্মৃতি অনুমতি',
+    consentOnNote: 'চালু — শুধু আপনার দেওয়া জমি ও স্প্রে তথ্য সংরক্ষিত হবে।',
+    consentOffNote: 'বন্ধ — সার্ভারে কোনো তথ্য পাঠানো হবে না।',
+    myPlotTitle: 'আমার জমি',
+    myPlotEditBtn: 'বদলান',
+    myPlotSaveBtn: 'জমি সেভ করুন',
+    myPlotVoiceBtn: '🎤 বলুন',
+    myPlotNameSizeLbl: 'জমির নাম ও মাপ',
+    myPlotCropSownLbl: 'ফসল ও বোনার দিন',
+    myPlotCycloneLbl: 'ঘূর্ণিঝড় / বন্যার ক্ষতি',
+    whatRememberBtn: 'কী মনে আছে?',
+    forgetMeBtn: 'সব মুছে ফেলুন',
+    forgetConfirmMsg: 'আপনার সব স্মৃতি ও লোকাল ডায়েরি মুছে ফেলা হয়েছে।',
+    rememberEmpty: 'এখনও কোনো তথ্য মনে রাখা হয়নি।',
+    rememberTitle: 'কী মনে আছে? (লাইভ প্রোফাইল)',
+    day10BannerTitle: '১০ দিন পর ফিরে এসেছেন',
+    day10Prompt: '১০ দিন আগে ধানে স্প্রে করেছিলেন — পাতার দাগ কি কমেছে?',
+    day10ImprovedBtn: '✓ কমেছে',
+    day10NotImprovedBtn: '⚠️ কমেনি',
+    day10CorrectBtn: '✎ জমি/ফসল বদলেছে',
+    cycloneBadge: 'ঘূর্ণিঝড় / ভারী বৃষ্টি সতর্কতা',
+    cycloneWarningText: 'ঘূর্ণিঝড়/ভারী বৃষ্টির সতর্কতা — এখন স্প্রে করবেন না। আজ বিকেলের মধ্যে জমির নিকাশি নালা পরিষ্কার করুন।',
+    cycloneSimBtn: '🌀 ঘূর্ণিঝড় (ডেমো)',
+    homePaddyChip: '🌾 ধানের পাতায় দাগ (জমি ১, ৪০ দিন)',
+    nextStepTitle: 'পরবর্তী ধাপ',
+    nextStepWhenTitle: 'কখন করবেন',
+    updateCorrectSummary: 'আপডেট / ঠিক করুন'
+  },
+  hi: {
+    consentLabel: 'मेरा खेत और स्प्रे याद रखें (केवल टेस्ट डेटा)',
+    consentShort: 'स्मृति अनुमति',
+    consentOnNote: 'चालू — केवल आपके दिए खेत व स्प्रे तथ्य सहेजे जाएंगे।',
+    consentOffNote: 'बंद — सर्वर पर कुछ भी नहीं भेजा जाएगा।',
+    myPlotTitle: 'मेरा खेत',
+    myPlotEditBtn: 'बदलें',
+    myPlotSaveBtn: 'खेत सहेजें',
+    myPlotVoiceBtn: '🎤 बोलें',
+    myPlotNameSizeLbl: 'खेत का नाम व माप',
+    myPlotCropSownLbl: 'फसल व बुवाई के दिन',
+    myPlotCycloneLbl: 'चक्रवात / बाढ़ का नुकसान',
+    whatRememberBtn: 'क्या याद है?',
+    forgetMeBtn: 'सब मिटाएं',
+    forgetConfirmMsg: 'आपकी सभी स्मृतियाँ और लोकल डायरी मिटा दी गई हैं।',
+    rememberEmpty: 'अभी कोई जानकारी सहेजी नहीं गई है।',
+    rememberTitle: 'क्या याद है? (लाइव प्रोफ़ाइल)',
+    day10BannerTitle: '10 दिन बाद वापसी',
+    day10Prompt: '10 दिन पहले धान में स्प्रे किया था — क्या पत्तियों के दाग कम हुए?',
+    day10ImprovedBtn: '✓ कम हुआ',
+    day10NotImprovedBtn: '⚠️ कम नहीं हुआ',
+    day10CorrectBtn: '✎ खेत/फसल बदली है',
+    cycloneBadge: 'चक्रवात / भारी बारिश चेतावनी',
+    cycloneWarningText: 'चक्रवात / भारी बारिश की चेतावनी — अभी छिड़काव न करें। आज शाम से पहले खेत की नाली साफ करें।',
+    cycloneSimBtn: '🌀 चक्रवात (डेमो)',
+    homePaddyChip: '🌾 धान में पत्तियों के दाग (खेत 1, 40 दिन)',
+    nextStepTitle: 'अगला कदम',
+    nextStepWhenTitle: 'कब करें',
+    updateCorrectSummary: 'अपडेट / ठीक करें',
+    weatherBarStopCyclone: '● चक्रवात चेतावनी · छिड़काव बंद रखें'
+  },
+  hinglish: {
+    consentLabel: 'Mera khet aur spray yaad rakhein (test data only)',
+    consentShort: 'Memory Consent',
+    consentOnNote: 'ON — sirf user facts save honge.',
+    consentOffNote: 'OFF — kuch bhi Geniffy par nahi bheja jayega.',
+    myPlotTitle: 'My Plot',
+    myPlotEditBtn: 'Edit',
+    myPlotSaveBtn: 'Save Plot',
+    myPlotVoiceBtn: '🎤 Bolo',
+    myPlotNameSizeLbl: 'Plot Name & Size',
+    myPlotCropSownLbl: 'Crop & Sowing Days',
+    myPlotCycloneLbl: 'Past Cyclone / Flood Damage',
+    whatRememberBtn: 'What do you remember?',
+    forgetMeBtn: 'Forget me',
+    forgetConfirmMsg: 'Aapka saara memory aur local diary delete ho gaya.',
+    rememberEmpty: 'Abhi kuch yaad nahi hai.',
+    rememberTitle: 'What do you remember?',
+    day10BannerTitle: 'Day 10 Return',
+    day10Prompt: '10 din pehle dhan mein spray kiya tha — kya daag kam hue?',
+    day10ImprovedBtn: '✓ Improved',
+    day10NotImprovedBtn: '⚠️ Not improved',
+    day10CorrectBtn: '✎ Correct Plot/Season',
+    cycloneBadge: 'Cyclone / Heavy Storm Warning',
+    cycloneWarningText: 'Cyclone/bhaari baarish alert — abhi spray mat karein. Aaj shaam se pehle drainage saaf karein.',
+    cycloneSimBtn: '🌀 Cyclone (Demo)',
+    homePaddyChip: '🌾 Paddy Leaf Spot (Plot 1, 40d)',
+    nextStepTitle: 'Agla Kadam',
+    nextStepWhenTitle: 'Kab Karein',
+    updateCorrectSummary: 'Update / Correct',
+    weatherBarStopCyclone: '● CYCLONE WARNING · Spray hold karein'
+  },
+  en: {
+    consentLabel: 'Remember my farm & sprays (test data only)',
+    consentShort: 'Memory Consent',
+    consentOnNote: 'ON — only user-reported plot and spray facts are saved.',
+    consentOffNote: 'OFF — nothing is sent to Geniffy.',
+    myPlotTitle: 'My Plot',
+    myPlotEditBtn: 'Edit',
+    myPlotSaveBtn: 'Save Plot',
+    myPlotVoiceBtn: '🎤 Speak',
+    myPlotNameSizeLbl: 'Plot Name & Size',
+    myPlotCropSownLbl: 'Crop & Sowing Date',
+    myPlotCycloneLbl: 'Past Cyclone / Flood Damage',
+    whatRememberBtn: 'What do you remember?',
+    forgetMeBtn: 'Forget me',
+    forgetConfirmMsg: 'All saved farm memories and local diary entries were deleted.',
+    rememberEmpty: 'Nothing is known about this user yet.',
+    rememberTitle: 'What do you remember? (Live Profile)',
+    day10BannerTitle: 'Day 10 Return',
+    day10Prompt: 'You sprayed Paddy 10 days ago — have the leaf spots improved?',
+    day10ImprovedBtn: '✓ Improved',
+    day10NotImprovedBtn: '⚠️ Not improved',
+    day10CorrectBtn: '✎ Correct Plot / Season',
+    cycloneBadge: 'Cyclone / Heavy Storm Warning',
+    cycloneWarningText: 'Cyclone or heavy storm warning — do not spray. Clear field drainage channels before this evening.',
+    cycloneSimBtn: '🌀 Cyclone (Demo)',
+    homePaddyChip: '🌾 Paddy Leaf Spot (Plot 1, 40d)',
+    nextStepTitle: 'Next Step',
+    nextStepWhenTitle: 'When',
+    updateCorrectSummary: 'Update / Correct',
+    weatherBarStopCyclone: '● CYCLONE WARNING · Hold Spray'
+  }
+};
+
+for (const [code, uiMap] of Object.entries(PS04_UI)) {
+  if (STRINGS[code]) Object.assign(STRINGS[code], uiMap);
+}
+
+// Keep bn crop list complete for all onboarding cards
+if (STRINGS.bn?.crops) {
+  Object.assign(STRINGS.bn.crops, {
+    Okra: 'ঢেঁড়স', Cabbage: 'বাঁধাকপি', Onion: 'পেঁয়াজ', Paddy: 'ধান', Wheat: 'গম',
+    Cotton: 'তুলা', Mustard: 'সরিষা', Guava: 'পেয়ারা', Jowar: 'জোয়ার', Tapioca: 'শিমুল আলু', Groundnut: 'চিনাবাদাম'
+  });
 }
 
 export function getLang(code) {

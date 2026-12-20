@@ -7,6 +7,7 @@
 import { buildTtsCacheKey } from '../lib/tts-normalizer.js';
 
 export const LANG_SELECTED_SAY = {
+  bn: 'বাংলা নির্বাচিত হয়েছে। আপনার ফসল, ওষুধ ও ট্যাংকের মাপ বলুন।',
   hi: 'हिंदी चुनी गई है। अपनी फसल और दवा का नाम बोलें।',
   hinglish: 'Hinglish set ho gayi hai. Ab apni fasal aur dawa ka naam bolein.',
   en: 'English is selected. Tell me your crop, medicine, and tank size.'

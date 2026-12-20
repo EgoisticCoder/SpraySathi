@@ -25,11 +25,13 @@ import {
 } from './lib/providers.js';
 import { handleWhatsAppQueryAsync } from './lib/whatsapp-bot.js';
 import {
-  correctFarmMemory,
-  getFarmerBriefing,
-  isGeniffyConfigured,
-  saveSprayMemory
-} from './lib/geniffy-memory.js';
+  correct_memory,
+  forget,
+  get_context_detailed,
+  isMemoryConfigured,
+  recall_detailed,
+  remember
+} from './lib/memory.js';
 import { fetchOpenMeteoWeather } from './lib/weather-service.js';
 
 const gzipAsync = promisify(gzip);
@@ -208,6 +210,7 @@ const PUBLIC_LIB_FILES = new Set([
   '/lib/resistance.js',
   '/lib/weather-advisory.js',
   '/lib/weather-service.js',
+  '/lib/next-step.js',
   '/lib/tts-normalizer.js'
 ]);
 const PUBLIC_DATA_FILES = new Set([
@@ -299,7 +302,7 @@ async function handleApi(req, res, url) {
       ok: true,
       version,
       uptime: Math.round(process.uptime()),
-      providers: { tts: providers.tts, stt: providers.stt, vision: providers.vision, memory: isGeniffyConfigured() },
+      providers: { tts: providers.tts, stt: providers.stt, vision: providers.vision, memory: isMemoryConfigured() },
       models: providers.models,
       cache
     });
@@ -322,29 +325,27 @@ async function handleApi(req, res, url) {
   }
 
   if (url.pathname === '/api/memory/status' && req.method === 'GET') {
-    sendJson(res, 200, { configured: isGeniffyConfigured() });
+    sendJson(res, 200, { configured: isMemoryConfigured() });
     return true;
   }
 
-  if (url.pathname === '/api/memory/save' && req.method === 'POST') {
-    if (limited(req, res, 'memory_save', 40, 60_000)) return true;
+  if (url.pathname === '/api/memory/remember' && req.method === 'POST') {
+    if (limited(req, res, 'memory_remember', 40, 60_000)) return true;
     try {
       const body = await readJson(req, 32 * 1024);
-      const outcome = await saveSprayMemory({
-        farmerId: body?.farmerId,
-        entryId: body?.entryId,
-        crop: body?.crop,
-        plotSize: body?.plotSize,
-        tankLiters: body?.tankLiters,
-        brandName: body?.brandName,
-        activeIngredient: body?.activeIngredient,
-        moaGroup: body?.moaGroup,
-        doseSummary: body?.doseSummary,
-        phiDays: body?.phiDays,
-        safeHarvestDate: body?.safeHarvestDate,
-        weatherVerdict: body?.weatherVerdict,
-        date: body?.date
+      if (body?.consent !== true) {
+        sendJson(res, 200, { ok: false, skipped: true, reason: 'consent_required' });
+        return true;
+      }
+      const userId = body?.userId || body?.farmerId;
+      const eventText = String(body?.userEventText || body?.text || '').trim();
+      const outcome = await remember(userId, eventText, {
+        title: body?.title || '',
+        saidAt: body?.date || body?.saidAt || new Date().toISOString(),
+        externalId: body?.externalId || body?.entryId || undefined,
+        labels: body?.labels || undefined
       });
+      if (outcome.requestId) res.setHeader('X-Request-ID', outcome.requestId);
       sendJson(res, 200, outcome);
     } catch {
       sendJson(res, 200, { ok: false, fallback: 'local', reason: 'invalid_payload' });
@@ -352,18 +353,31 @@ async function handleApi(req, res, url) {
     return true;
   }
 
-  if (url.pathname === '/api/memory/briefing' && req.method === 'POST') {
-    if (limited(req, res, 'memory_briefing', 60, 60_000)) return true;
+  if (url.pathname === '/api/memory/recall' && req.method === 'POST') {
+    if (limited(req, res, 'memory_recall', 60, 60_000)) return true;
     try {
       const body = await readJson(req, 16 * 1024);
-      const outcome = await getFarmerBriefing({
-        farmerId: body?.farmerId,
-        currentQuery: body?.currentQuery,
-        crop: body?.crop
-      });
+      const userId = body?.userId || body?.farmerId;
+      const cue = String(body?.cue || body?.currentQuery || body?.crop || '').trim();
+      const outcome = await recall_detailed(userId, cue);
+      if (outcome.requestId) res.setHeader('X-Request-ID', outcome.requestId);
       sendJson(res, 200, outcome);
     } catch {
-      sendJson(res, 200, { ok: false, fallback: 'local', empty: true, briefingText: '', memories: [] });
+      sendJson(res, 200, { ok: false, fallback: 'local', empty: true, text: 'Nothing is known about this user yet.' });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/memory/context' && req.method === 'GET') {
+    if (limited(req, res, 'memory_context', 40, 60_000)) return true;
+    const userId = url.searchParams.get('userId') || url.searchParams.get('farmerId') || '';
+    const question = url.searchParams.get('q') || undefined;
+    try {
+      const outcome = await get_context_detailed(userId, question);
+      if (outcome.requestId) res.setHeader('X-Request-ID', outcome.requestId);
+      sendJson(res, 200, outcome);
+    } catch {
+      sendJson(res, 200, { ok: false, fallback: 'local', empty: true, context: 'Nothing is known about this user yet.', memories: [] });
     }
     return true;
   }
@@ -372,14 +386,29 @@ async function handleApi(req, res, url) {
     if (limited(req, res, 'memory_correct', 40, 60_000)) return true;
     try {
       const body = await readJson(req, 32 * 1024);
-      const outcome = await correctFarmMemory({
-        farmerId: body?.farmerId,
-        memoryId: body?.memoryId,
-        oldFact: body?.oldFact,
-        newFact: body?.newFact,
-        reason: body?.reason,
-        date: body?.date
-      });
+      if (body?.consent !== true) {
+        sendJson(res, 200, { ok: false, skipped: true, reason: 'consent_required' });
+        return true;
+      }
+      const userId = body?.userId || body?.farmerId;
+      const target = body?.memoryId ?? body?.memoryIdOrOldFact ?? body?.oldFact ?? '';
+      const correctedText = String(body?.correctedText || body?.newFact || '').trim();
+      const outcome = await correct_memory(userId, target, correctedText);
+      if (outcome.requestId) res.setHeader('X-Request-ID', outcome.requestId);
+      sendJson(res, 200, outcome);
+    } catch {
+      sendJson(res, 200, { ok: false, fallback: 'local', reason: 'invalid_payload' });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/memory/forget' && req.method === 'POST') {
+    if (limited(req, res, 'memory_forget', 20, 60_000)) return true;
+    try {
+      const body = await readJson(req, 16 * 1024);
+      const userId = body?.userId || body?.farmerId;
+      const outcome = await forget(userId);
+      if (outcome.requestId) res.setHeader('X-Request-ID', outcome.requestId);
       sendJson(res, 200, outcome);
     } catch {
       sendJson(res, 200, { ok: false, fallback: 'local', reason: 'invalid_payload' });
@@ -462,7 +491,7 @@ async function handleApi(req, res, url) {
       sendJson(res, 400, { error: 'text_required' });
       return true;
     }
-    const lang = url.searchParams.get('lang') || 'hi';
+    const lang = url.searchParams.get('lang') || 'bn';
     const pace = Number(url.searchParams.get('pace') || 0.96);
     const gender = url.searchParams.get('gender') === 'male' ? 'male' : 'female';
     try {
@@ -493,11 +522,13 @@ async function handleApi(req, res, url) {
     if (limited(req, res, 'stt', 30, 60_000)) return true;
     try {
       const audio = await readBody(req, 12 * 1024 * 1024);
+      const langHeader = String(req.headers['x-speech-language'] || '').trim();
+      const sttLang = ['bn-IN', 'hi-IN', 'en-IN'].includes(langHeader) ? langHeader : 'unknown';
       const result = await transcribe({
         buffer: audio,
         contentType: req.headers['content-type'],
         filename: String(req.headers['x-audio-filename'] || ''),
-        languageCode: 'unknown',
+        languageCode: sttLang,
         mode: 'codemix'
       });
       sendJson(res, 200, result);
@@ -632,7 +663,7 @@ if (!process.env.VERCEL) {
   server.listen(port, host, () => {
     const status = providerStatus();
     console.log(`Spray Sathi ${version} running at http://localhost:${port}`);
-    console.log(`Providers — Sarvam TTS:${status.tts ? 'on' : 'off'}, STT:${status.stt ? 'on' : 'off'}, Groq vision:${status.vision ? 'on' : 'off'}, Geniffy memory:${isGeniffyConfigured() ? 'on' : 'off'}`);
+    console.log(`Providers — Sarvam TTS:${status.tts ? 'on' : 'off'}, STT:${status.stt ? 'on' : 'off'}, Groq vision:${status.vision ? 'on' : 'off'}, Geniffy memory:${isMemoryConfigured() ? 'on' : 'off'}`);
     if (!status.tts || !status.vision) {
       console.warn('Missing provider keys: the app will use browser speech and packet-button fallbacks.');
     }
