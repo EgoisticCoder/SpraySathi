@@ -1,5 +1,5 @@
 /* Spray Sathi app shell + cached voice clips + offline deterministic data. */
-const VERSION = 'spray-sathi-v35-i18n';
+const VERSION = 'spray-sathi-v36-i18n-netfirst';
 const TTS_CACHE = 'spray-sathi-tts-v2';
 const SHELL = [
   './',
@@ -164,7 +164,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Serve the cached shell immediately while refreshing it in the background.
+  // App code (JS/CSS/HTML) uses network-first so language & safety updates land immediately,
+  // falling back cleanly to the cached shell when offline.
+  const isAppCode = /\.(?:js|css|html|json)$/i.test(url.pathname) && !url.pathname.includes('/vendor/');
+  if (isAppCode) {
+    event.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      try {
+        const response = await fetch(request);
+        if (response.ok) cache.put(request, response.clone());
+        return response;
+      } catch {
+        const hit = await cache.match(request);
+        return hit || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Serve cached static media/vendor immediately while refreshing in the background.
   const refresh = caches.open(VERSION).then((cache) => fetch(request).then((response) => {
     if (response.ok) cache.put(request, response.clone());
     return response;

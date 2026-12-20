@@ -314,8 +314,10 @@ async function handleApi(req, res, url) {
     const lat = url.searchParams.get('lat');
     const lon = url.searchParams.get('lon');
     const label = url.searchParams.get('label') || '';
+    const langParam = url.searchParams.get('lang') || 'bn';
+    const lang = ['bn', 'hi', 'en', 'hinglish'].includes(langParam) ? langParam : 'bn';
     try {
-      const payload = await fetchOpenMeteoWeather({ lat, lon, locationLabel: label, timeoutMs: 5000 });
+      const payload = await fetchOpenMeteoWeather({ lat, lon, locationLabel: label, lang, timeoutMs: 5000 });
       sendJson(res, 200, payload);
     } catch (err) {
       console.warn(`[weather] Open-Meteo failed: ${err?.message || 'error'}`);

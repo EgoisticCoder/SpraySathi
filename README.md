@@ -117,7 +117,7 @@ GENIFFY_API_KEY=your_key_here node --test tests/geniffy-ps04.test.js
 | `POST /api/whatsapp/simulate` | Local deterministic WhatsApp-style simulator |
 | `GET /api/whatsapp/info` | Simulator launcher status |
 
-Note: `/lib/memory.js` is strictly server-side and returns `404` if requested directly. The Service Worker (`sw.js`, cache `spray-sathi-v35-i18n`) bypasses caching for `/api/weather` and `/api/memory/*`.
+Note: `/lib/memory.js` is strictly server-side and returns `404` if requested directly. The Service Worker (`sw.js`, cache `spray-sathi-v36-i18n-netfirst`) bypasses caching for `/api/weather` and `/api/memory/*`.
 
 ## Optional server-side environment variables
 

@@ -876,7 +876,17 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   const secure = location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname);
   if (!secure) return;
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded) {
+      reloaded = true;
+      location.reload();
+    }
+  });
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then((reg) => reg.update().catch(() => {}))
+    .catch(() => {});
 }
 
 function syncInstallButtons() {
@@ -1211,9 +1221,24 @@ function recentCard() {
     </article>`;
 }
 
+const DEFAULT_PLOT_NAMES = new Set(['জমি ১', 'खेत 1', 'Plot 1']);
+const DEFAULT_PLOT_SIZES = new Set(['১ বিঘা', '1 बीघा', '1 Bigha']);
+const DEFAULT_PLOT_CYCLONE_AMPHAN = new Set([
+  'আমফান/ইয়াসে নোনা জল জমেছিল',
+  'Amphan/Yaas নোনা জল জমেছিল',
+  'चक्रवात से खारे पानी का जलभराव',
+  'Amphan/Yaas saltwater flooding',
+  'Cyclone saltwater flooding'
+]);
+const DEFAULT_PLOT_CYCLONE_RAIN = new Set([
+  'ভারী বৃষ্টিতে জল জমেছিল',
+  'भारी बारिश से जलभराव',
+  'Heavy rain waterlogging'
+]);
+
 function displayPlotName(p, t = pack()) {
   const raw = String(p?.plotName || '').trim();
-  if (!raw || (state.lang !== 'bn' && raw === 'জমি ১') || (state.lang === 'bn' && raw === 'Plot 1')) {
+  if (!raw || DEFAULT_PLOT_NAMES.has(raw)) {
     return t.defaultPlotName || 'Plot 1';
   }
   return raw;
@@ -1221,7 +1246,7 @@ function displayPlotName(p, t = pack()) {
 
 function displayPlotSize(p, t = pack()) {
   const raw = String(p?.plotSize || '').trim();
-  if (!raw || (state.lang !== 'bn' && raw === '১ বিঘা') || (state.lang === 'bn' && raw === '1 Bigha')) {
+  if (!raw || DEFAULT_PLOT_SIZES.has(raw)) {
     return t.defaultPlotSize || '1 Bigha';
   }
   return raw;
@@ -1230,11 +1255,8 @@ function displayPlotSize(p, t = pack()) {
 function displayPlotCyclone(p, t = pack()) {
   const raw = String(p?.cycloneHistory || '').trim();
   if (!raw) return '';
-  if (state.lang !== 'bn' && /নোনা জল জমেছিল|জল জমেছিল/.test(raw)) {
-    return /আমফান|Amphan|Yaas/i.test(raw)
-      ? (t.plotCycloneAmphanVal || raw)
-      : (t.plotCycloneRainVal || raw);
-  }
+  if (DEFAULT_PLOT_CYCLONE_AMPHAN.has(raw)) return t.plotCycloneAmphanVal || raw;
+  if (DEFAULT_PLOT_CYCLONE_RAIN.has(raw)) return t.plotCycloneRainVal || raw;
   return raw;
 }
 
@@ -1938,7 +1960,7 @@ function weatherView() {
             <div class="slot"><span>🌧️</span><div><small>${esc(t.weatherRainLabel || 'Rain Chance (4h)')}</small><strong>${w.rainProb}% (${w.rain} mm/h)</strong></div></div>
             <div class="slot"><span>💨</span><div><small>${esc(t.weatherWindLabel || 'Peak Wind')}</small><strong>${w.wind} km/h${w.gusts > 0 ? ` · 🌀 ${w.gusts}` : ''}</strong></div></div>
           </div>` : ''}
-          ${w.advisory ? renderNextStepCard(w.advisory.nextStep || fallbackWeatherStep) : ''}
+          ${w.advisory ? renderNextStepCard(fallbackWeatherStep) : ''}
           ${w.error ? `<p class="warn-box">${esc(w.error)}</p>` : ''}
         `}
         <div class="row-actions">
@@ -2687,7 +2709,7 @@ function applyServerWeatherPayload(payload) {
 }
 
 async function refreshWeatherQuietly() {
-  const payload = await loadSprayWeather();
+  const payload = await loadSprayWeather({ lang: state.lang });
   if (applyServerWeatherPayload(payload)) {
     if (state.phase === 'weather' || state.phase === 'safe') render();
   }
@@ -2711,7 +2733,7 @@ async function weatherCheck({ forceGps = false, districtId = null } = {}) {
   }
   render();
 
-  const payload = await loadSprayWeather({ forceGps, districtId });
+  const payload = await loadSprayWeather({ forceGps, districtId, lang: state.lang });
   if (requestId !== weatherRequestSeq) return;
   if (applyServerWeatherPayload(payload)) {
     render();

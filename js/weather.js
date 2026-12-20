@@ -123,7 +123,7 @@ export function getGpsCoords(timeoutMs = 4000) {
   });
 }
 
-export async function fetchServerWeather({ lat, lon, locationLabel = '' } = {}) {
+export async function fetchServerWeather({ lat, lon, locationLabel = '', lang = 'bn' } = {}) {
   const cached = readCachedWeather();
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     if (cached) {
@@ -139,6 +139,7 @@ export async function fetchServerWeather({ lat, lon, locationLabel = '' } = {}) 
     params.set('lon', String(lon));
   }
   if (locationLabel) params.set('label', locationLabel);
+  if (lang) params.set('lang', String(lang));
 
   try {
     const res = await fetch(`./api/weather?${params.toString()}`, {
@@ -163,36 +164,38 @@ export async function fetchServerWeather({ lat, lon, locationLabel = '' } = {}) 
  * Resolves weather automatically with zero stuck spinners:
  * Saved district -> GPS (4s) -> Default Hooghly (WB) -> Offline cache.
  */
-export async function loadSprayWeather({ forceGps = false, districtId = null } = {}) {
+export async function loadSprayWeather({ forceGps = false, districtId = null, lang = 'bn' } = {}) {
   if (districtId && districtId !== 'gps') {
     const found = WEATHER_DISTRICTS.find((d) => d.id === districtId);
     if (found) {
       saveSelectedDistrict(found.id);
-      return fetchServerWeather({ lat: found.lat, lon: found.lon, locationLabel: found.locationLabel });
+      return fetchServerWeather({ lat: found.lat, lon: found.lon, locationLabel: found.locationLabel, lang });
     }
   }
 
   if (forceGps) {
     saveSelectedDistrict('gps');
     const gps = await getGpsCoords(4000);
-    if (gps) return fetchServerWeather(gps);
+    if (gps) return fetchServerWeather({ ...gps, lang });
     return fetchServerWeather({
       lat: DEFAULT_WEATHER_COORDS.lat,
       lon: DEFAULT_WEATHER_COORDS.lon,
-      locationLabel: `${DEFAULT_WEATHER_COORDS.locationLabel} (Default)`
+      locationLabel: `${DEFAULT_WEATHER_COORDS.locationLabel} (Default)`,
+      lang
     });
   }
 
   const saved = readSelectedDistrict();
   if (saved && saved.id !== 'gps') {
-    return fetchServerWeather({ lat: saved.lat, lon: saved.lon, locationLabel: saved.locationLabel });
+    return fetchServerWeather({ lat: saved.lat, lon: saved.lon, locationLabel: saved.locationLabel, lang });
   }
 
   const gps = await getGpsCoords(4000);
-  if (gps) return fetchServerWeather(gps);
+  if (gps) return fetchServerWeather({ ...gps, lang });
   return fetchServerWeather({
     lat: DEFAULT_WEATHER_COORDS.lat,
     lon: DEFAULT_WEATHER_COORDS.lon,
-    locationLabel: `${DEFAULT_WEATHER_COORDS.locationLabel} (Default)`
+    locationLabel: `${DEFAULT_WEATHER_COORDS.locationLabel} (Default)`,
+    lang
   });
 }

@@ -5,6 +5,7 @@ import { LANGS, STRINGS } from '../js/i18n.js';
 import { ONBOARDING_LANGS, CROP_CARDS, renderOnboardingModal } from '../js/welcome.js';
 import { checkTankMix, computeWalesOrder } from '../lib/tank-mix.js';
 import { evaluateSprayWindow } from '../lib/weather-advisory.js';
+import { computeSprayVerdict } from '../lib/weather-service.js';
 import { buildTimedNextStep } from '../lib/next-step.js';
 import { toAdvisoryFromServerWeather } from '../js/weather.js';
 import { answerGeneralAgronomy } from '../lib/intent-router.js';
@@ -204,6 +205,14 @@ test('strict single-language purity: bn, hi, and en have zero cross-script leaks
     for (const kind of ['safe', 'cyclone', 'banned', 'refusal', 'day10_recall', 'day10_improved', 'day10_not_improved', 'day10_corrected']) {
       const step = buildTimedNextStep({ kind, lang, crop: t.crops?.Paddy || 'Paddy' });
       checkText(lang, `nextStep.${kind}`, `${step.nextStepLabel} ${step.whenLabel} ${step.action} ${step.when}`);
+    }
+
+    const calmVerdict = computeSprayVerdict({ tempC: 25, windKmh: 5, humidity: 60, rainProbNext4h: 10, localHour: 7, lang });
+    checkText(lang, 'computeSprayVerdict.calm.nextStep', `${calmVerdict.nextStep.nextStepLabel} ${calmVerdict.nextStep.whenLabel} ${calmVerdict.nextStep.action} ${calmVerdict.nextStep.when}`);
+    const stormVerdict = computeSprayVerdict({ tempC: 27, windKmh: 28, windGustsKmh: 45, rainMm: 22, humidity: 90, rainProbNext4h: 85, localHour: 11, lang });
+    checkText(lang, 'computeSprayVerdict.storm.nextStep', `${stormVerdict.nextStep.nextStepLabel} ${stormVerdict.nextStep.whenLabel} ${stormVerdict.nextStep.action} ${stormVerdict.nextStep.when}`);
+    if (lang === 'en') {
+      checkText('en', 'computeSprayVerdict.storm.reason', stormVerdict.reason);
     }
   }
 });
