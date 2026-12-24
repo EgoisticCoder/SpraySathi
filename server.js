@@ -33,13 +33,17 @@ import {
   remember
 } from './lib/memory.js';
 import { fetchOpenMeteoWeather } from './lib/weather-service.js';
+import { callRemoteLabelParser, parseLabelLocallyFromText, sanitizeLabelParseResult } from './lib/label-parser.js';
 
 const gzipAsync = promisify(gzip);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 4173);
 const host = process.env.HOST || '0.0.0.0';
 const trustProxy = process.env.TRUST_PROXY === '1';
-const version = '2.0.0';
+const version = '3.0.0';
+const MODEL_PARSER_URL = process.env.MODEL_PARSER_URL || '';
+const MODEL_PARSER_TIMEOUT_MS = Number(process.env.MODEL_PARSER_TIMEOUT_MS || 8000);
+const distRoot = path.resolve(root, 'dist');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -74,7 +78,7 @@ const CSP = [
   "media-src 'self' blob:",
   "connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "worker-src 'self'",
+  "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -210,6 +214,7 @@ const PUBLIC_LIB_FILES = new Set([
   '/lib/resistance.js',
   '/lib/weather-advisory.js',
   '/lib/weather-service.js',
+  '/lib/label-parser.js',
   '/lib/next-step.js',
   '/lib/tts-normalizer.js'
 ]);
@@ -243,8 +248,37 @@ function publicFilePath(pathname) {
   return file;
 }
 
+async function resolveStaticFile(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\0') || decoded.startsWith('/.') || PRIVATE_FILES.has(decoded)) return null;
+  if (/^\/(?:tests|scripts|node_modules|dataset_pipeline|src)\//.test(decoded)) return null;
+  if (decoded.startsWith('/lib/') && !PUBLIC_LIB_FILES.has(decoded)) return null;
+  if (decoded.startsWith('/data/') && !PUBLIC_DATA_FILES.has(decoded)) return null;
+
+  // Prefer built Vite SPA output (`dist/`) for `/` and `/judge` and `/assets/*` (except offline TTS).
+  const isSpaRoute = decoded === '/' || decoded === '/index.html' || decoded === '/judge';
+  if (isSpaRoute) {
+    const distIndex = path.join(distRoot, 'index.html');
+    const distInfo = await stat(distIndex).catch(() => null);
+    if (distInfo?.isFile()) return distIndex;
+  } else if (!decoded.startsWith('/assets/offline-tts/') && !decoded.startsWith('/about') && !decoded.startsWith('/whatsapp') && !decoded.startsWith('/demo-labels')) {
+    const distCandidate = path.resolve(distRoot, `.${decoded}`);
+    if (distCandidate.startsWith(`${distRoot}${path.sep}`)) {
+      const distInfo = await stat(distCandidate).catch(() => null);
+      if (distInfo?.isFile()) return distCandidate;
+    }
+  }
+
+  return publicFilePath(pathname);
+}
+
 async function serveStatic(req, res, url) {
-  const filePath = publicFilePath(url.pathname);
+  const filePath = await resolveStaticFile(url.pathname);
   if (!filePath) {
     sendJson(res, 404, { error: 'not_found' });
     return;
@@ -302,7 +336,13 @@ async function handleApi(req, res, url) {
       ok: true,
       version,
       uptime: Math.round(process.uptime()),
-      providers: { tts: providers.tts, stt: providers.stt, vision: providers.vision, memory: isMemoryConfigured() },
+      providers: {
+        tts: providers.tts,
+        stt: providers.stt,
+        vision: providers.vision,
+        memory: isMemoryConfigured(),
+        labelParser: Boolean(MODEL_PARSER_URL)
+      },
       models: providers.models,
       cache
     });
@@ -317,7 +357,7 @@ async function handleApi(req, res, url) {
     const langParam = url.searchParams.get('lang') || 'bn';
     const lang = ['bn', 'hi', 'en', 'hinglish'].includes(langParam) ? langParam : 'bn';
     try {
-      const payload = await fetchOpenMeteoWeather({ lat, lon, locationLabel: label, lang, timeoutMs: 5000 });
+      const payload = await fetchOpenMeteoWeather({ lat, lon, locationLabel: label, lang, timeoutMs: 9000 });
       sendJson(res, 200, payload);
     } catch (err) {
       console.warn(`[weather] Open-Meteo failed: ${err?.message || 'error'}`);
@@ -566,6 +606,48 @@ async function handleApi(req, res, url) {
       } else {
         providerFailure(res, error);
       }
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/parse-label' && req.method === 'POST') {
+    if (limited(req, res, 'parse_label', 25, 60_000)) return true;
+    try {
+      const body = await readJson(req, 5 * 1024 * 1024);
+      const image = typeof body?.image === 'string' ? body.image : '';
+      const qrText = String(body?.qrText || body?.qr_text || '').trim().slice(0, 800);
+      const ocrText = String(body?.ocrText || body?.ocr_text || '').trim().slice(0, 4000);
+
+      if (MODEL_PARSER_URL && image) {
+        const remote = await callRemoteLabelParser({
+          imageDataUrl: image,
+          qrText,
+          modelParserUrl: MODEL_PARSER_URL,
+          timeoutMs: MODEL_PARSER_TIMEOUT_MS
+        });
+        if (remote) {
+          const localCheck = parseLabelLocallyFromText(ocrText, qrText);
+          sendJson(res, 200, {
+            ...sanitizeLabelParseResult(remote, 'remote_vlm'),
+            fallbackUsed: false,
+            mismatch: localCheck.mismatch,
+            qrFields: localCheck.qrFields
+          });
+          return true;
+        }
+      }
+
+      const local = parseLabelLocallyFromText(ocrText, qrText);
+      sendJson(res, 200, {
+        ...local.parsed,
+        fallbackUsed: Boolean(MODEL_PARSER_URL),
+        mismatch: local.mismatch,
+        qrFields: local.qrFields
+      });
+    } catch (error) {
+      if (error.status === 413) sendJson(res, 413, { error: 'image_too_large' });
+      else if (error.status === 400) sendJson(res, 400, { error: 'invalid_parse_label_request' });
+      else sendJson(res, 502, { error: 'label_parser_unavailable', message: 'Use manual bottle search or QR scan.' });
     }
     return true;
   }

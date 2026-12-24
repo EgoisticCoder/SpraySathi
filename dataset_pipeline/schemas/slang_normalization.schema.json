@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "description": "Secondary text-only schema mapping regional slang/ASR text -> canonical candidates.",
+  "properties": {
+    "status": {
+      "enum": [
+        "MATCH",
+        "AMBIGUOUS",
+        "REFUSE"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "canonical_candidates": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Canonical Candidates",
+      "type": "array"
+    },
+    "crop": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Crop"
+    },
+    "symptom": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Symptom"
+    },
+    "needs_clarification": {
+      "title": "Needs Clarification",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "status",
+    "needs_clarification"
+  ],
+  "title": "SlangNormalizationTarget",
+  "type": "object"
+}

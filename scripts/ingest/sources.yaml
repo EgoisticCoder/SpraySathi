@@ -1,0 +1,62 @@
+# Official Indian Agricultural Reference Sources (Respect robots.txt & ToS)
+ppqs_cibrc:
+  name: "Directorate of Plant Protection, Quarantine & Storage (PPQS / CIBRC)"
+  index_urls:
+    - "https://ppqs.gov.in/divisions/cib-rc/registered-products"
+    - "https://ppqs.gov.in/divisions/cib-rc/major-uses-of-pesticides"
+    - "https://ppqs.gov.in/ipm-packages"
+  pdf_keywords:
+    registered:
+      - "registered"
+      - "formulation"
+      - "section 9(3)"
+      - "technical"
+    banned:
+      - "banned"
+      - "refused"
+      - "restricted"
+      - "withdrawn"
+    mup:
+      - "major uses"
+      - "mup"
+      - "insecticide"
+      - "fungicide"
+      - "herbicide"
+      - "pgr"
+      - "rodenticide"
+    ipm:
+      - "potato"
+      - "tomato"
+      - "brinjal"
+      - "chilli"
+      - "paddy"
+      - "rice"
+      - "vegetable"
+  rate_limit_sec: 2.5
+
+extension_portals:
+  - id: agriwelfare
+    name: "Department of Agriculture & Farmers Welfare"
+    url: "https://agriwelfare.gov.in"
+    license_note: "Open Government Data / Public Reference — verify terms before redistribution"
+  - id: farmer_gov
+    name: "Farmer Portal (Government of India)"
+    url: "https://farmer.gov.in"
+    license_note: "Public Extension Advisory — attribution required"
+  - id: icar
+    name: "ICAR / KVK Public Extension Advisories"
+    url: "https://icar.org.in"
+    license_note: "Public research extension PDFs — verify license per document"
+
+manufacturer_leaflet_allowlist:
+  domains:
+    - "cropscience.bayer.in"
+    - "syngenta.co.in"
+    - "upl-ltd.com"
+    - "fmc.com"
+    - "corteva.in"
+    - "indofil.com"
+    - "dhanuka.com"
+    - "piindustries.com"
+  rate_limit_sec: 3.0
+  opt_in_only: true

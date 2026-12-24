@@ -5,3 +5,13 @@
 .cache/
 node_modules/
 .tmp-*
+dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+data/raw_pdfs/
+data/staging/
+dataset_pipeline/work/
+dataset_pipeline/kaggle_bundle/
+dataset_pipeline/data/

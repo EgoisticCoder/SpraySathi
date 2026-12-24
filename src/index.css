@@ -1,0 +1,226 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --nav-h: 74px;
+
+  /* Daylight Bharat Craft — refined Uber / Notion / Duolingo clarity */
+  --bg-canvas: #F6F4EE;
+  --bg-card: #FFFFFF;
+  --bg-subtle: #F0ECE2;
+  --bg-elevated: #FFFFFF;
+  --border-color: #E3DDD0;
+  --border-strong: #CEC6B4;
+
+  --ink-primary: #111D17;
+  --ink-secondary: #2F4037;
+  --ink-muted: #56685F;
+
+  --safe: #0F5C3E;
+  --safe-lip: #093C28;
+  --safe-ink: #FFFFFF;
+  --safe-soft: #E5F4ED;
+  --safe-border: #B5DEC9;
+
+  --caution: #B45309;
+  --caution-lip: #7C3705;
+  --caution-soft: #FEF5DC;
+  --caution-border: #F2D082;
+
+  --danger: #B91C1C;
+  --danger-lip: #7F1212;
+  --danger-ink: #FFFFFF;
+  --danger-soft: #FDECEC;
+  --danger-border: #F3B6B6;
+
+  --weather: #0B5D8C;
+  --weather-soft: #E5F3FC;
+  --weather-border: #B5DDF4;
+
+  --shadow-card: 0 1px 2px rgba(17, 29, 23, 0.04), 0 10px 28px -16px rgba(17, 29, 23, 0.14);
+  --shadow-soft: 0 1px 2px rgba(17, 29, 23, 0.05);
+  --shadow-nav: 0 -4px 24px -10px rgba(17, 29, 23, 0.12);
+
+  --font-sans: 'Plus Jakarta Sans', 'Noto Sans Devanagari', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0D1512;
+  --bg-card: #131F1A;
+  --bg-subtle: #1A2923;
+  --bg-elevated: #172520;
+  --border-color: #22362E;
+  --border-strong: #2F493F;
+
+  --ink-primary: #F2F7F4;
+  --ink-secondary: #CFE0D7;
+  --ink-muted: #98B0A4;
+
+  --safe: #22C58B;
+  --safe-lip: #12855C;
+  --safe-ink: #082016;
+  --safe-soft: #103225;
+  --safe-border: #1D5A42;
+
+  --caution: #F59E0B;
+  --caution-lip: #B45309;
+  --caution-soft: #33240A;
+  --caution-border: #664512;
+
+  --danger: #F87171;
+  --danger-lip: #B91C1C;
+  --danger-ink: #2A0808;
+  --danger-soft: #381414;
+  --danger-border: #6B2323;
+
+  --weather: #38BDF8;
+  --weather-soft: #0C2A3B;
+  --weather-border: #174B69;
+
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.25), 0 12px 30px -16px rgba(0, 0, 0, 0.45);
+  --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.25);
+  --shadow-nav: 0 -6px 28px -10px rgba(0, 0, 0, 0.5);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-bottom: calc(var(--nav-h) + 28px);
+    overflow-x: clip;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(circle at 50% -10%, color-mix(in srgb, var(--safe) 7%, transparent), transparent 48%);
+    color: var(--ink-primary);
+    font-size: 16px;
+    line-height: 1.48;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    font: inherit;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2.5px solid var(--safe);
+    outline-offset: 2px;
+  }
+}
+
+/* Tactile Duolingo-meets-Uber precision surfaces */
+.surface-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-card);
+}
+
+.surface-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.btn-tactile-safe {
+  background-color: var(--safe);
+  color: #FFFFFF;
+  border-bottom: 3px solid var(--safe-lip);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, filter 0.12s ease;
+}
+[data-theme="dark"] .btn-tactile-safe {
+  color: #082016;
+}
+.btn-tactile-safe:active {
+  transform: translateY(2px);
+  border-bottom-width: 1px;
+}
+
+.btn-tactile-danger {
+  background-color: var(--danger);
+  color: #FFFFFF;
+  border-bottom: 3px solid var(--danger-lip);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease;
+}
+[data-theme="dark"] .btn-tactile-danger {
+  color: #2A0808;
+}
+.btn-tactile-danger:active {
+  transform: translateY(2px);
+  border-bottom-width: 1px;
+}
+
+.btn-tactile-ghost {
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-bottom: 3px solid var(--border-strong);
+  transition: transform 0.08s ease, border-bottom-width 0.08s ease, background-color 0.15s ease;
+}
+.btn-tactile-ghost:hover {
+  background-color: var(--bg-subtle);
+}
+.btn-tactile-ghost:active {
+  transform: translateY(2px);
+  border-bottom-width: 1px;
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.safe-pb-nav {
+  padding-bottom: calc(var(--nav-h) + 32px + env(safe-area-inset-bottom));
+}
+
+.bottom-nav-safe {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+.tap-48 {
+  min-width: 48px;
+  min-height: 48px;
+}
+
+.tap-56 {
+  min-width: 56px;
+  min-height: 56px;
+}
+
+/* Smooth hide scrollbars on pill rails */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,161 @@
+{
+  "additionalProperties": false,
+  "description": "Exact assistant target schema for SpraySathi-LabelParser.",
+  "properties": {
+    "status": {
+      "enum": [
+        "OK",
+        "PARTIAL",
+        "UNREADABLE",
+        "REFUSE"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "brand_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Brand Name"
+    },
+    "active_ingredient": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Active Ingredient"
+    },
+    "formulation": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Formulation"
+    },
+    "cir_reg_no": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cir Reg No"
+    },
+    "batch_no": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Batch No"
+    },
+    "mfg_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mfg Date"
+    },
+    "expiry_date": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expiry Date"
+    },
+    "net_content": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Net Content"
+    },
+    "toxicity_triangle": {
+      "anyOf": [
+        {
+          "enum": [
+            "RED",
+            "YELLOW",
+            "BLUE",
+            "GREEN"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Toxicity Triangle"
+    },
+    "qr_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Qr Url"
+    },
+    "unreadable_fields": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unreadable Fields",
+      "type": "array"
+    },
+    "confidence": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Confidence",
+      "type": "number"
+    }
+  },
+  "required": [
+    "status",
+    "confidence"
+  ],
+  "title": "LabelParserTarget",
+  "type": "object"
+}
