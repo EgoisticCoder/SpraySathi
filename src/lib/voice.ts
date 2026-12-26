@@ -94,9 +94,9 @@ async function playAudioUrl(
 }
 
 /**
- * Manifest-first voice playback:
- *  1. Pre-cached offline MP3 (`/assets/offline-tts/*.mp3`) for 0-latency offline reliability
- *  2. Sarvam Cloud TTS (`/api/tts`)
+ * Cloud-first voice playback:
+ *  1. Sarvam Cloud TTS (`/api/tts`), with a 10-second generation deadline
+ *  2. Pre-cached recorded MP3 (`/assets/offline-tts/*.mp3`)
  *  3. Browser `speechSynthesis` fallback
  */
 export async function speakAdvisory({
@@ -116,26 +116,16 @@ export async function speakAdvisory({
 }): Promise<boolean> {
   stopSpeaking();
 
-  // 1. Offline pre-cached MP3 clip (instant zero-network playback for female default)
-  if (clipId) {
-    const manifest = await loadOfflineManifest();
-    const hit = manifest.get(`${clipId}.${lang}`);
-    if (hit && (gender === 'female' || (typeof navigator !== 'undefined' && navigator.onLine === false))) {
-      const played = await playAudioUrl(hit.url, { isBlob: false, onStart, onEnd });
-      if (played) return true;
-    }
-  }
-
   const clean = String(text || '').trim();
   if (!clean) {
     onEnd?.();
     return false;
   }
 
-  // 2. Sarvam Cloud TTS via same-origin server proxy
+  // 1. Sarvam Cloud TTS via same-origin server proxy
   try {
     const qs = new URLSearchParams({ text: clean.slice(0, 480), lang, gender, pace: '0.96' });
-    const res = await fetch(`/api/tts?${qs.toString()}`, { signal: AbortSignal.timeout(5500) });
+    const res = await fetch(`/api/tts?${qs.toString()}`, { signal: AbortSignal.timeout(10000) });
     if (res.ok && res.headers.get('content-type')?.includes('audio')) {
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
@@ -146,7 +136,7 @@ export async function speakAdvisory({
     /* fallback */
   }
 
-  // 3. Offline clip fallback even if male voice failed online
+  // 3. Recorded clip fallback after Sarvam fails, times out, or cannot play.
   if (clipId) {
     const manifest = await loadOfflineManifest();
     const hit = manifest.get(`${clipId}.${lang}`);
