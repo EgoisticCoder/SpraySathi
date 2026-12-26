@@ -9,6 +9,13 @@ interface DiaryViewProps {
   entries: SprayDiaryEntry[];
   strings: UiStrings;
   onDelete: (id: string) => Promise<void>;
+  memoryConfigured: boolean;
+  memoryConsent: boolean;
+  onMemoryConsentChange: (enabled: boolean) => void;
+  onForgetMemory: () => Promise<void>;
+  onRecallMemory: () => Promise<void>;
+  memoryRecallText: string | null;
+  memoryRecallBusy: boolean;
 }
 
 function daysUntil(iso: string | null): number | null {
@@ -18,7 +25,18 @@ function daysUntil(iso: string | null): number | null {
   return Math.ceil((target - Date.now()) / 86400000);
 }
 
-export const DiaryView: React.FC<DiaryViewProps> = ({ entries, strings, onDelete }) => {
+export const DiaryView: React.FC<DiaryViewProps> = ({
+  entries,
+  strings,
+  onDelete,
+  memoryConfigured,
+  memoryConsent,
+  onMemoryConsentChange,
+  onForgetMemory,
+  onRecallMemory,
+  memoryRecallText,
+  memoryRecallBusy
+}) => {
   const totalSpend = useMemo(() => entries.reduce((sum, e) => sum + (Number(e.spendInr) || 0), 0), [entries]);
   const nextHarvestDays = useMemo(() => {
     const future = entries
@@ -65,6 +83,48 @@ export const DiaryView: React.FC<DiaryViewProps> = ({ entries, strings, onDelete
           </button>
         </div>
       </div>
+
+      <section className="surface-card space-y-2 rounded-2xl p-4">
+        <h3 className="text-sm font-extrabold">{strings.memoryTitle}</h3>
+        <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+          {memoryConfigured ? strings.memoryDescription : strings.memoryUnavailable}
+        </p>
+        {memoryConfigured && (
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              aria-pressed={memoryConsent}
+              onClick={() => onMemoryConsentChange(!memoryConsent)}
+              className="btn-tactile-ghost min-h-[40px] rounded-xl px-3 text-xs font-bold"
+            >
+              {memoryConsent ? strings.memoryDisable : strings.memoryEnable}
+            </button>
+            <button
+              type="button"
+              onClick={() => void onForgetMemory()}
+              className="btn-tactile-ghost min-h-[40px] rounded-xl px-3 text-xs font-bold"
+              style={{ color: 'var(--danger)' }}
+            >
+              {strings.memoryForget}
+            </button>
+            {memoryConsent && (
+              <button
+                type="button"
+                disabled={memoryRecallBusy}
+                onClick={() => void onRecallMemory()}
+                className="btn-tactile-ghost min-h-[40px] rounded-xl px-3 text-xs font-bold disabled:opacity-50"
+              >
+                {memoryRecallBusy ? '…' : strings.memoryRecall}
+              </button>
+            )}
+          </div>
+        )}
+        {memoryRecallText && (
+          <p className="rounded-xl bg-[var(--bg-subtle)] p-3 text-xs leading-relaxed" style={{ whiteSpace: 'pre-wrap' }}>
+            {memoryRecallText === 'Nothing is known about this user yet.' ? strings.memoryEmpty : memoryRecallText}
+          </p>
+        )}
+      </section>
 
       {/* Summary KPI Strip */}
       <div className="grid grid-cols-3 gap-2">

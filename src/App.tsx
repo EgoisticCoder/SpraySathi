@@ -47,6 +47,14 @@ import { findProducts, normalize, parseUtterance } from './lib/dosage';
 import { fetchWeatherForecast } from './lib/weather';
 import { speakAdvisory, stopSpeaking } from './lib/voice';
 import { startVoiceCapture, type VoiceCaptureController } from './lib/mic';
+import {
+  forgetGeniffyMemory,
+  getGeniffyStatus,
+  recallGeniffyMemory,
+  readGeniffyConsent,
+  rememberSprayDiaryEntry,
+  writeGeniffyConsent
+} from './lib/geniffy-memory';
 import { DosageConfirmCard } from './components/DosageConfirmCard';
 import { WeatherDashboard } from './components/WeatherDashboard';
 import { CatalogView } from './components/CatalogView';
@@ -74,6 +82,10 @@ export function App() {
   const [db, setDb] = useState<VerifiedDatabase | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [diary, setDiary] = useState<SprayDiaryEntry[]>([]);
+  const [geniffyConfigured, setGeniffyConfigured] = useState(false);
+  const [geniffyConsent, setGeniffyConsent] = useState<boolean>(() => readGeniffyConsent());
+  const [geniffyRecallText, setGeniffyRecallText] = useState<string | null>(null);
+  const [geniffyRecallBusy, setGeniffyRecallBusy] = useState(false);
 
   const [weather, setWeather] = useState<WeatherPayload | null>(null);
   const [weatherLoading, setWeatherLoading] = useState(false);
@@ -125,6 +137,9 @@ export function App() {
 
   useEffect(() => {
     let active = true;
+    void getGeniffyStatus().then((configured) => {
+      if (active) setGeniffyConfigured(configured);
+    });
     (async () => {
       try {
         const res = await fetch('/data/verified-pesticides.json');
@@ -347,6 +362,30 @@ export function App() {
   const handleSaveDiary = async (entry: SprayDiaryEntry) => {
     const next = await saveDiaryEntry(entry);
     setDiary(next);
+    if (geniffyConfigured && geniffyConsent && entry.status === 'sprayed') {
+      void rememberSprayDiaryEntry(entry);
+    }
+  };
+
+  const handleGeniffyConsentChange = (enabled: boolean) => {
+    writeGeniffyConsent(enabled);
+    setGeniffyConsent(enabled);
+  };
+
+  const handleForgetGeniffyMemory = async () => {
+    if (!window.confirm('Delete your online Geniffy farm memory? Your local Spray Diary will stay on this phone.')) return;
+    const deleted = await forgetGeniffyMemory();
+    if (deleted) {
+      handleGeniffyConsentChange(false);
+      setGeniffyRecallText(null);
+    }
+  };
+
+  const handleRecallGeniffyMemory = async () => {
+    setGeniffyRecallBusy(true);
+    const text = await recallGeniffyMemory();
+    setGeniffyRecallText(text || strings.memoryEmpty);
+    setGeniffyRecallBusy(false);
   };
 
   const handleDeleteDiary = async (id: string) => {
@@ -777,7 +816,18 @@ export function App() {
 
           {tab === 'diary' && (
             <div className="mx-auto max-w-2xl">
-              <DiaryView entries={diary} strings={strings} onDelete={handleDeleteDiary} />
+              <DiaryView
+                entries={diary}
+                strings={strings}
+                onDelete={handleDeleteDiary}
+                memoryConfigured={geniffyConfigured}
+                memoryConsent={geniffyConsent}
+                onMemoryConsentChange={handleGeniffyConsentChange}
+                onForgetMemory={handleForgetGeniffyMemory}
+                onRecallMemory={handleRecallGeniffyMemory}
+                memoryRecallText={geniffyRecallText}
+                memoryRecallBusy={geniffyRecallBusy}
+              />
             </div>
           )}
         </main>

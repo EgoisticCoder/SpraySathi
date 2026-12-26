@@ -192,6 +192,76 @@ export async function parseBottleLabel({
 }): Promise<LabelParseBundle> {
   let effectiveOcr = ocrText;
 
+  // Use the same Groq vision endpoint as the legacy scanner when an image is
+  // available. This path is optional: missing credentials, timeout, or an
+  // unreadable result all continue through the local QR/OCR parser below.
+  if (imageDataUrl && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+    try {
+      const candidates = products.slice(0, 45).map((product) => ({
+        id: product.id,
+        brand: product.brand,
+        chemical: product.active_ingredient || product.chemical || '',
+        aliases: product.popular_brands || [],
+        packet: product.toxicity_triangle || ''
+      }));
+      const res = await fetch('/api/vision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(12000),
+        body: JSON.stringify({ image: imageDataUrl, candidates, qrText })
+      });
+      if (res.ok) {
+        const vision = await res.json();
+        const visionProduct = products.find((product) => product.id === vision?.productId) || null;
+        const brand = String(vision?.brandName || visionProduct?.brand || '').trim();
+        const active = String(vision?.chemicalComposition || visionProduct?.active_ingredient || visionProduct?.chemical || '').trim();
+        const visible = String(vision?.visibleText || '').trim();
+        const batch = String(vision?.batchCode || '').trim() || null;
+        const mfg = String(vision?.mfgDate || '').trim() || null;
+        const expiry = String(vision?.expiryDate || vision?.expiryMonth || '').trim() || null;
+        const qrFields = parseRule19Qr(qrText);
+        const hasVisionData = Boolean(brand || active || visible || batch || mfg || expiry || vision?.productId);
+        if (hasVisionData) {
+          const status = (brand || active || visible || batch || mfg || expiry) ? 'PARTIAL' : 'UNREADABLE';
+          const raw = {
+            status,
+            brand_name: brand || visible || null,
+            active_ingredient: active || null,
+            formulation: /\b(WP|WG|WDG|SG|SC|SL|EC|CG|CS|EW|OD|SP)\b/i.exec(active)?.[1] || null,
+            cir_reg_no: null,
+            batch_no: batch,
+            mfg_date: mfg,
+            expiry_date: expiry,
+            net_content: null,
+            toxicity_triangle: null,
+            qr_url: null,
+            unreadable_fields: ['cir_reg_no', 'net_content'],
+            confidence: Number(vision?.confidence) || 0,
+            provider: 'remote_vlm'
+          };
+          const parsedCheck = LabelParserOutputSchema.safeParse(sanitizeLabelParseResult(raw, 'remote_vlm'));
+          if (parsedCheck.success) {
+            const mismatch = detectQrOcrMismatch(qrFields, {
+              batch_no: parsedCheck.data.batch_no,
+              mfg_date: parsedCheck.data.mfg_date,
+              expiry_date: parsedCheck.data.expiry_date
+            });
+            return {
+              parsed: parsedCheck.data,
+              qrFields,
+              mismatch,
+              matchedProduct: matchProductFromParsed(parsedCheck.data, effectiveOcr, qrText, products),
+              fallbackUsed: false,
+              ocrText: effectiveOcr
+            };
+          }
+        }
+      }
+    } catch {
+      // Offline, no provider key, or timeout: continue to local QR/OCR.
+    }
+  }
+
   // Attempt server proxy (which invokes MODEL_PARSER_URL if configured, else local text parser)
   if (typeof navigator === 'undefined' || navigator.onLine !== false) {
     try {

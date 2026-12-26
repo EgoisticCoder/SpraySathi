@@ -145,7 +145,8 @@ export const ScannerView: React.FC<ScannerViewProps> = ({ products, strings, onR
         setQualityWarn(assessImageQuality(canvas).warning);
         qr = (await decodeQrFromCanvas(canvas)) || '';
       }
-      const bundle = await parseBottleLabel({ imageDataUrl: dataUrl, qrText: qr, products, useLocalOcr: true });
+      const visionImage = ctx ? canvas.toDataURL('image/jpeg', 0.82) : dataUrl;
+      const bundle = await parseBottleLabel({ imageDataUrl: visionImage, qrText: qr, products, useLocalOcr: true });
       setResult(bundle);
     } catch {
       setErrorMsg('Could not read that image. Try another photo in shade or search manually.');

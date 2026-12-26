@@ -195,25 +195,93 @@ export async function startVoiceCapture({
   rec.interimResults = false;
   rec.maxAlternatives = 1;
   let finished = false;
+  let gotTranscript = false;
+  let fallbackStarted = false;
+  let recorder: MediaRecorder | null = null;
+  const chunks: Blob[] = [];
+  let recorderTimer = 0;
+
+  // Keep a short recording in parallel so browsers that expose but fail Web
+  // Speech can still use the server side Saaras fallback.
+  if (canRecord && stream) {
+    try {
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : '';
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data?.size > 0) chunks.push(ev.data);
+      };
+      recorder.start();
+      recorderTimer = window.setTimeout(() => {
+        if (recorder?.state === 'recording') recorder.stop();
+      }, 9000);
+    } catch {
+      recorder = null;
+    }
+  }
+
+  const stopRecorder = () => {
+    if (recorderTimer) clearTimeout(recorderTimer);
+    recorderTimer = 0;
+    if (recorder?.state === 'recording') {
+      try { recorder.stop(); } catch { /* ignore */ }
+    }
+  };
+
+  const startSarvamFallback = async () => {
+    if (fallbackStarted || gotTranscript || finished || !recorder) return;
+    fallbackStarted = true;
+    // MediaRecorder dispatches its final dataavailable before stop.
+    const recorderStopped = new Promise<void>((resolve) => {
+      if (recorder?.state === 'inactive') resolve();
+      else recorder?.addEventListener('stop', () => resolve(), { once: true });
+    });
+    stopRecorder();
+    await recorderStopped;
+    if (!chunks.length || gotTranscript) {
+      cleanup();
+      if (!gotTranscript) onError('Could not hear clearly. Try again or search by bottle name.');
+      return;
+    }
+    finished = true;
+    stopMeter();
+    stopStream(stream);
+    onTranscribing();
+    try {
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      const text = await transcribeViaSarvam(blob, speechCode);
+      if (text) onTranscript(text);
+      else onError('Could not hear clearly. Tap the avatar and speak closer to the mic.');
+    } catch {
+      onError('Voice service unreachable right now. Search by bottle name or scan QR.');
+    }
+  };
 
   const cleanup = () => {
     if (finished) return;
     finished = true;
+    stopRecorder();
     stopMeter();
     stopStream(stream);
   };
 
   rec.onresult = (event) => {
     const transcript = event.results?.[0]?.[0]?.transcript || '';
+    gotTranscript = Boolean(transcript.trim());
     cleanup();
     if (transcript.trim()) onTranscript(transcript.trim());
     else onError('Could not hear clearly. Try again or search by bottle name.');
   };
   rec.onerror = () => {
-    cleanup();
-    onError('Could not hear clearly. Tap the avatar or voice button to try again.');
+    void startSarvamFallback();
   };
-  rec.onend = () => cleanup();
+  rec.onend = () => {
+    if (!gotTranscript && recorder) void startSarvamFallback();
+    else cleanup();
+  };
   rec.start();
 
   return {

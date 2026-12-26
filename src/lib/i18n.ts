@@ -58,6 +58,14 @@ export interface UiStrings {
   mismatchWarn: string;
   fallbackManual: string;
   emptyDiary: string;
+  memoryTitle: string;
+  memoryDescription: string;
+  memoryEnable: string;
+  memoryDisable: string;
+  memoryUnavailable: string;
+  memoryForget: string;
+  memoryRecall: string;
+  memoryEmpty: string;
   spendLabel: string;
   tanksLabel: string;
   repeatWarningTitle: string;
@@ -117,6 +125,14 @@ export const UI_STRINGS: Record<LangCode, UiStrings> = {
     mismatchWarn: 'QR and printed date do not match — inspect for old stock or tampering',
     fallbackManual: 'Label scratched? Search by name or speak instead.',
     emptyDiary: 'No sprays saved yet. Save a confirmed spray to track safe harvest dates and expenses.',
+    memoryTitle: 'Geniffy farm memory',
+    memoryDescription: 'With your consent, confirmed spray diary entries are saved to your private farm memory for future recall.',
+    memoryEnable: 'Remember future sprays online',
+    memoryDisable: 'Stop online memory',
+    memoryUnavailable: 'Geniffy is not configured right now. Your diary stays on this phone.',
+    memoryForget: 'Forget online farm memory',
+    memoryRecall: 'Recall farm memory',
+    memoryEmpty: 'No online farm notes found yet.',
     spendLabel: 'Shop spend (₹, optional)',
     tanksLabel: 'Tanks sprayed',
     repeatWarningTitle: 'Same medicine type sprayed recently',
@@ -174,6 +190,14 @@ export const UI_STRINGS: Record<LangCode, UiStrings> = {
     mismatchWarn: 'QR और छपी तारीख़ मेल नहीं खाती — पुरानी या छेड़छाड़ की गई बोतल की जांच करें',
     fallbackManual: 'लेबल मिटा हुआ है? नाम से खोजें या बोलकर चुनें।',
     emptyDiary: 'अभी कोई छिड़काव सहेजा नहीं गया है। कटाई की तारीख़ और खर्च याद रखने के लिए सहेजें।',
+    memoryTitle: 'Geniffy खेत की याददाश्त',
+    memoryDescription: 'आपकी सहमति से, पुष्टि किए गए स्प्रे डायरी रिकॉर्ड आगे याद रखने के लिए निजी खेत की याददाश्त में सहेजे जाएंगे।',
+    memoryEnable: 'आगे के स्प्रे ऑनलाइन याद रखें',
+    memoryDisable: 'ऑनलाइन याददाश्त बंद करें',
+    memoryUnavailable: 'अभी Geniffy उपलब्ध नहीं है। आपकी डायरी इसी फोन में रहेगी।',
+    memoryForget: 'ऑनलाइन खेत की याददाश्त मिटाएं',
+    memoryRecall: 'खेत की याददाश्त देखें',
+    memoryEmpty: 'ऑनलाइन खेत की कोई जानकारी अभी नहीं मिली।',
     spendLabel: 'खर्च (₹, वैकल्पिक)',
     tanksLabel: 'कितनी टंकियाँ छिड़कीं',
     repeatWarningTitle: 'हाल ही में यही तरह की दवा छिड़की गई थी',
@@ -231,6 +255,14 @@ export const UI_STRINGS: Record<LangCode, UiStrings> = {
     mismatchWarn: 'QR ও ছাপা তারিখ মিলছে না — পুরনো বা নকল স্টক কিনা দেখুন',
     fallbackManual: 'লেবেল ঘষা? নাম লিখে খুঁজুন বা বলুন।',
     emptyDiary: 'এখনও কোনো স্প্রে সেভ করা হয়নি। ফসল তোলার নিরাপদ দিন ও খরচ মনে রাখতে সেভ করুন।',
+    memoryTitle: 'Geniffy খামারের স্মৃতি',
+    memoryDescription: 'আপনার সম্মতিতে নিশ্চিত স্প্রে ডায়েরির তথ্য ভবিষ্যতে মনে রাখার জন্য ব্যক্তিগত খামার স্মৃতিতে সেভ হবে।',
+    memoryEnable: 'পরের স্প্রেগুলি অনলাইনে মনে রাখুন',
+    memoryDisable: 'অনলাইন স্মৃতি বন্ধ করুন',
+    memoryUnavailable: 'এখন Geniffy সেট আপ নেই। আপনার ডায়েরি এই ফোনেই থাকবে।',
+    memoryForget: 'অনলাইন খামারের স্মৃতি মুছুন',
+    memoryRecall: 'খামারের স্মৃতি দেখুন',
+    memoryEmpty: 'এখনও অনলাইনে খামারের কোনো তথ্য পাওয়া যায়নি।',
     spendLabel: 'খরচ (₹, ঐচ্ছিক)',
     tanksLabel: 'কত ট্যাংক স্প্রে হয়েছে',
     repeatWarningTitle: 'সম্প্রতি একই ধরনের ওষুধ স্প্রে করা হয়েছে',
